@@ -20,6 +20,8 @@ class TypeTable;     // TypeTable.h
 struct SourceModule {
     const frontend::SourceFile *file = nullptr;
     const frontend::SyntaxNode *unit = nullptr;
+    // Set when the tree has skipped bodies to parse on use (a standard module).
+    frontend::SyntaxTree *tree = nullptr;
     // A file of the embedded standard library (std/*.sqt, DECISIONS.md K-78): it may define
     // members (`self` parameter) and call hidden primitives; no other file may.
     bool isStandard = false;
@@ -47,6 +49,9 @@ struct CheckOptions {
     // Also report warnings that only `check` and the editor show (an ignored `Result`), for the
     // entry file. An editor check always does; `run`, `build`, `bench` and `exec` never ask.
     bool warnings = false;
+    // Check a function of the standard library only when the program reaches it (most of it is
+    // never used). `run`, `build` and `check` ask; an editor looks at every body.
+    bool lazyStandard = false;
 };
 
 // The result of a check: everything the typed program points into, and the diagnostics.

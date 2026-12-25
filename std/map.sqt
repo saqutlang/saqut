@@ -200,3 +200,13 @@ export class Map<K : Hashable, V> {
         }
     }
 }
+
+// A new map with the keys and values of `entries`, in their order. A key that repeats keeps the
+// place where it came first and the value that came last.
+export Map<K, V> mapOf<K : Hashable, V>(entries : Entry<K, V>[]) {
+    let result : Map<K, V> = new Map<K, V>();
+    for (const entry : Entry<K, V> in entries) {
+        result.set(entry.key, entry.value);
+    }
+    return result;
+}

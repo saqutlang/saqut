@@ -21,6 +21,9 @@ class TypeChecker {
     bool declareTypes();
     void declareValues();
     void checkBodies();
+    void checkBody(FunctionInfo &info);
+    // CheckStandard.cpp: the std bodies that were put off and that the program reaches.
+    void checkReachedStandard();
     void checkWholeProgram();
 
     CheckContext context_;

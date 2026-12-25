@@ -6,15 +6,13 @@ import { args } from "sys";
 
 const SAMPLE : string = "the cat saw the dog and the dog saw a bird then the bird saw the cat";
 
-// Words are what stands between spaces, line ends and punctuation.
+// Words are what stands between white space and punctuation; "The" and "the" count as one.
 Map<string, int> countWords(text : string) {
-    let cleaned : string = text.replace("\n", " ").replace("\t", " ").replace("\r", " ")
-        .replace(".", " ").replace(",", " ").replace("!", " ").replace("?", " ");
+    let cleaned : string = text.toLower().replace(".", " ").replace(",", " ").replace("!", " ")
+        .replace("?", " ");
     let counts : Map<string, int> = new Map<string, int>();
-    for (const word : string in cleaned.split(" ")) {
-        if (word != "") {
-            counts.set(word, counts.getOr(word, 0) + 1);
-        }
+    for (const word : string in cleaned.words()) {
+        counts.set(word, counts.getOr(word, 0) + 1);
     }
     return counts;
 }

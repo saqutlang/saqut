@@ -130,7 +130,15 @@ bool TypeResolver::requireSendable(const SyntaxNode &at, Ty type, const std::str
         message = "`copy` cannot be applied to " + subject;
     else if (use == "spawn")
         message = subject + " cannot be a spawn argument" + detail;
-    report(DiagnosticCode::NotSendable, at, message, "only plain data crosses a thread boundary");
+    std::string hint = "only plain data crosses a thread boundary";
+    // DECISIONS.md K-160: a `Map` or a `Set` stays; its contents travel as an array
+    if (isClass && type.structInfo()->module->isStandard) {
+        if (type.structInfo()->name == "Map")
+            hint = "send its contents: `entries()`";
+        else if (type.structInfo()->name == "Set")
+            hint = "send its contents: `items()`";
+    }
+    report(DiagnosticCode::NotSendable, at, message, hint);
     return false;
 }
 

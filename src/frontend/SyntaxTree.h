@@ -20,17 +20,17 @@
 //   NamedType text=name [type arguments...]   ArrayType [element type]
 //   FunctionType [return type, parameter types...]
 //   Block [statements...]   Let/Const [Declarator...]   Declarator text=name [type|Missing,
-//   initializer?] Assignment text=op [target, value]   ExpressionStatement [expression]   SpawnStatement [call]   Return
-//   [expression?]   Yield [expression] Parameter text=name, variadic [type|Missing]   ParameterList
-//   [Parameter...] Function(exported) text=name [return type, ParameterList,
-//   block | ForeignBody]   ForeignBody text=C symbol [String source] (`: symbol from "source";`)
-//   Struct(exported) text=name [Field...] Field text=name [type, initializer?] (the access level is
-//   in `access`, not in text)   Class(exported) text=name [ClassBase?, ClassInterfaces?,
-//   members...] ClassBase [NamedType]   ClassInterfaces [NamedType...]   MemberGroup access
-//   [members...] Method [return type | Missing (constructor), ParameterList, block | Missing
-//   (interface)] text=name, modifier   Interface(exported) text=name [Method...]   Super (`super`)
-//   Generics (DECISIONS.md L-7.7, 7.10): a Function gets TypeParameters as its 4th child, a
-//   Struct or Class as its first child. TypeParameters [TypeParameter...]   TypeParameter
+//   initializer?] Assignment text=op [target, value]   ExpressionStatement [expression]
+//   SpawnStatement [call]   Return [expression?]   Yield [expression] Parameter text=name, variadic
+//   [type|Missing]   ParameterList [Parameter...] Function(exported) text=name [return type,
+//   ParameterList, block | ForeignBody]   ForeignBody text=C symbol [String source] (`: symbol from
+//   "source";`) Struct(exported) text=name [Field...] Field text=name [type, initializer?] (the
+//   access level is in `access`, not in text)   Class(exported) text=name [ClassBase?,
+//   ClassInterfaces?, members...] ClassBase [NamedType]   ClassInterfaces [NamedType...]
+//   MemberGroup access [members...] Method [return type | Missing (constructor), ParameterList,
+//   block | Missing (interface)] text=name, modifier   Interface(exported) text=name [Method...]
+//   Super (`super`) Generics (DECISIONS.md L-7.7, 7.10): a Function gets TypeParameters as its 4th
+//   child, a Struct or Class as its first child. TypeParameters [TypeParameter...]   TypeParameter
 //   text=name [constraint type?]
 //   Enum(exported) text=name [EnumMember...]   EnumMember text=name (integerValue/hasValue) Import
 //   [ImportSpecifier..., String(path)]   ImportSpecifier text=name (with `as`: the second child is
@@ -42,6 +42,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -70,8 +71,11 @@ struct SyntaxNode {
     bool hasValue = false;     // EnumMember: `= value` was written
     bool variadic = false;     // Parameter: written `...name : T[]`
     std::string_view modifier; // Method: "virtual" | "override" | ""
+    bool deferred = false;     // Block: a body the parser only skipped (`SyntaxTree::deferred`)
     std::vector<const SyntaxNode *> children;
 };
+
+class Parser;
 
 // Owns the nodes; addresses are stable (deque). The tree counts as immutable once the parser is
 // done.
@@ -89,6 +93,10 @@ struct SyntaxTree {
     const SyntaxNode *root = nullptr;
     size_t progressGuardTrips = 0; // parser loop made no progress (must stay 0; tests assert)
     size_t maxDepth = 0;           // deepest recursion level reached while parsing
+    // Kept when function bodies were skipped: it holds the tokens and owns the nodes it parses.
+    std::shared_ptr<Parser> deferred;
+    // Parses a skipped body in place; a block that was parsed before is left as it is.
+    void parseBody(const SyntaxNode &block);
 };
 
 // All nodes (root included) in pre-order; non-recursive (very deep trees cannot overflow the

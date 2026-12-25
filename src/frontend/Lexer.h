@@ -51,6 +51,8 @@ class Lexer {
 
 // The whole stream (trivia and the trailing EndOfFile included).
 std::vector<Token> lexAll(const SourceFile &file, DiagnosticSink &sink);
+// The stream without its trivia, as a parser reads it.
+std::vector<Token> lexSignificant(const SourceFile &file, DiagnosticSink &sink);
 
 // Decoded value of a valid StringLiteral token text (quotes included): escapes are expanded,
 // `{{`→`{`, `}}`→`}`.

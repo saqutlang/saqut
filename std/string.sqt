@@ -239,16 +239,16 @@ export string replace(self : string, target : string, replacement : string) {
 export string trim(self : string) {
     let start : int = 0;
     let stop : int = self.byteLength;
-    while (start < stop && stringIsAsciiSpace(__string_byte(self, start))) {
+    while (start < stop && isSpace(__string_byte(self, start))) {
         start = start + 1;
     }
-    while (stop > start && stringIsAsciiSpace(__string_byte(self, stop - 1))) {
+    while (stop > start && isSpace(__string_byte(self, stop - 1))) {
         stop = stop - 1;
     }
     return __string_slice(self, start, stop - start);
 }
 
-bool stringIsAsciiSpace(value : byte) {
+bool isSpace(value : byte) {
     let code : int = value as int;
     return code == 32 || (code >= 9 && code <= 13);
 }
@@ -377,7 +377,7 @@ export string padEnd(self : string, length : int, fill : string) {
 export string trimStart(self : string) {
     let start : int = 0;
     let size : int = self.byteLength;
-    while (start < size && stringIsAsciiSpace(__string_byte(self, start))) {
+    while (start < size && isSpace(__string_byte(self, start))) {
         start += 1;
     }
     return __string_slice(self, start, size - start);
@@ -386,7 +386,7 @@ export string trimStart(self : string) {
 // The text without trailing ASCII white space (the same characters as `trim`).
 export string trimEnd(self : string) {
     let stop : int = self.byteLength;
-    while (stop > 0 && stringIsAsciiSpace(__string_byte(self, stop - 1))) {
+    while (stop > 0 && isSpace(__string_byte(self, stop - 1))) {
         stop -= 1;
     }
     return __string_slice(self, 0, stop);
@@ -419,7 +419,7 @@ export string[] words(self : string) {
     let size : int = self.byteLength;
     let start : int = 0;
     for (let at : int = 0; at <= size; at += 1) {
-        if (at == size || stringIsAsciiSpace(__string_byte(self, at))) {
+        if (at == size || isSpace(__string_byte(self, at))) {
             if (at > start) {
                 result.push(__string_slice(self, start, at - start));
             }

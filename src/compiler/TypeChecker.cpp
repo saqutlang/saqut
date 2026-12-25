@@ -69,12 +69,23 @@ void TypeChecker::declareValues() {
     modules_.checkMain(*module_->unit);
 }
 
+void TypeChecker::checkBody(FunctionInfo &info) {
+    module_ = info.module;
+    if (module_->tree != nullptr)
+        module_->tree->parseBody(*info.node->children[2]);
+    info.skipped = false;
+    bodies_.checkFunctionBody(info);
+}
+
 void TypeChecker::checkBodies() {
     bodies_.checkModuleValues();
     for (auto &info : program_.functions) {
-        module_ = info->module;
-        if (!info->foreign)
-            bodies_.checkFunctionBody(*info);
+        if (info->foreign)
+            continue;
+        if (program_.lazyStandard && info->module->isStandard)
+            info->skipped = true;
+        else
+            checkBody(*info);
     }
     for (auto &info : program_.structs)
         if (info->classInfo != nullptr && !info->classInfo->isInterface &&
@@ -88,9 +99,14 @@ void TypeChecker::checkBodies() {
         FunctionInfo &method = *program_.methods[i];
         if (method.node->children[2]->kind == NodeKind::Missing)
             continue; // an interface method
-        module_ = method.module;
-        bodies_.checkFunctionBody(method);
+        // the methods of a std class that is not generic are all compiled (`Random`)
+        if (program_.lazyStandard && method.module->isStandard &&
+            !method.methodOf->typeParameters.empty())
+            method.skipped = true;
+        else
+            checkBody(method);
     }
+    checkReachedStandard();
 }
 
 void TypeChecker::checkWholeProgram() {

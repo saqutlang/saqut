@@ -6,6 +6,8 @@
 #include "compiler/emit/TypeEmitter.h"
 #include "support/CompilerMutation.h"
 
+#include <stdexcept>
+
 namespace saqut::compiler::emit {
 
 using frontend::NodeKind;
@@ -23,7 +25,9 @@ void FunctionDeclarations::declareFunctions() {
 
 void FunctionDeclarations::declareOne(FunctionInfo &info) {
     if (!info.typeParameters.empty() || hirFunctions_.count(&info) != 0 || info.foreign)
-        return; // a generic function is copied per call (functionInstance)
+        return;       // a generic function is copied per call (functionInstance)
+    if (info.skipped) // the checker did not expect this call (check/CheckStandard.cpp)
+        throw std::logic_error("std function " + info.name + " was not checked");
     std::vector<hir::Type *> parameters;
     std::vector<std::string> parameterNames = info.parameterNames;
     for (Ty parameter : info.parameters)
@@ -31,6 +35,12 @@ void FunctionDeclarations::declareOne(FunctionInfo &info) {
     callSites_.addSiteParameters(info, parameters, parameterNames);
     // user functions live under a prefix so they can never clash with runtime symbols or `main`
     std::string symbol = "sqt." + info.module->symbolPrefix() + info.name;
+    // a std member is not in the module's table of names: a helper there may have its name
+    bool member = info.module->isStandard && !info.parameterNames.empty() &&
+                  (info.parameterNames[0] == "self" || info.typeMember);
+    if (member && info.module->functions.count(info.name) != 0 &&
+        compilerMutation() != 985) // mutation 985: the two get one symbol
+        symbol += ".member";
     if (info.overloadIndex != 0) // overloads share a name (#309 round 7)
         symbol += "." + std::to_string(info.overloadIndex);
     hir::Function *function = builder_.declareFunction(symbol, types_.hirType(info.returnType),
@@ -72,6 +82,8 @@ hir::Function *FunctionDeclarations::functionInstance(FunctionInfo &info,
     auto found = instances_.find(key);
     if (found != instances_.end())
         return found->second;
+    if (info.skipped)
+        throw std::logic_error("std function " + info.name + " was not checked");
     TypeBindings bindings;
     std::string debugName = info.name + "<";
     for (size_t i = 0; i < info.typeParameters.size(); ++i) {
@@ -110,6 +122,8 @@ hir::Function *FunctionDeclarations::methodFunction(FunctionInfo &method, Ty cla
     auto found = instances_.find(key);
     if (found != instances_.end())
         return found->second;
+    if (method.skipped)
+        throw std::logic_error("std method " + method.name + " was not checked");
     TypeBindings bindings = bindingsOf(classType);
     hir::TypeDef *definition = types_.structDefinition(classType);
     std::vector<hir::Type *> parameters{definition->type};
