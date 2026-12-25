@@ -13,10 +13,6 @@
 #include "runtime/cycles.h"
 #include "runtime/rt.h"
 
-#ifdef SAQUT_ASAN_BUILD
-#include <sanitizer/allocator_interface.h>
-#endif
-
 #include <algorithm>
 #include <csignal>
 #include <cstdio>
@@ -98,6 +94,11 @@ extern "C" int64_t sqtTestProbe(int64_t n) { return n + 1; }
 namespace saqut::rt {
 extern "C" int64_t rt_os_process_memory();
 }
+
+#ifdef SAQUT_ASAN_BUILD
+// of the ASan runtime; declared here because not every toolchain ships its header
+extern "C" size_t __sanitizer_get_current_allocated_bytes();
+#endif
 
 // What the process holds, for tests of growth (tests/std/memprobe.sqt): the resident set; under
 // ASan the bytes of the live heap blocks, because there a freed block stays resident in quarantine.
