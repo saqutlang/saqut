@@ -55,7 +55,8 @@ void timeIsUpForOrphan(int64_t id) {
     const Orphan &child = found->second;
     siginfo_t info{};
     // one that ended in time keeps what it started, as when `exec` sees it end
-    if (waitid(P_PIDFD, static_cast<id_t>(child.pidfd), &info, WEXITED | WNOHANG | WNOWAIT) != 0 ||
+    // (P_PID, not P_PIDFD, which glibc before 2.36 lacks: not reaped yet, so the number is this child)
+    if (waitid(P_PID, static_cast<id_t>(child.pid), &info, WEXITED | WNOHANG | WNOWAIT) != 0 ||
         info.si_pid != 0)
         return;
     if (child.ownGroup)

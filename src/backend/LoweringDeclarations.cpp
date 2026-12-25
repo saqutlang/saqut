@@ -75,6 +75,8 @@ void FunctionDeclarer::addDefinitionAttributes(const Function &f, llvm::Function
         F->addFnAttr("target-cpu", target_.cpu);
     if (!target_.features.empty())
         F->addFnAttr("target-features", target_.features);
+    if (!target_.tune.empty())
+        F->addFnAttr("tune-cpu", target_.tune);
     // keep the frame pointer if there is debug or a GC frame (for stack walk/backtrace)
     if (f.gcSlots || debug_)
         F->addFnAttr("frame-pointer", "all");

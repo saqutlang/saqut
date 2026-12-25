@@ -14,6 +14,9 @@ Install
 
       ln -s "$PWD/saqut-@VERSION@-linux-x86_64/bin/saqut" ~/.local/bin/saqut
 
+Programs built with `saqut build` run on every x86-64 processor. `--cpu` (see
+  `saqut help`) builds for newer ones only; `run` uses this computer's processor.
+
 VS Code extension (if a .vsix file is in this directory)
 
       code --install-extension saqut-lang-*.vsix

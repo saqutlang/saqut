@@ -187,6 +187,8 @@ SAQUT_RUNTIME_FUNCTION(NONE, STRING, rt_arg, I64)
 // ---- experiment counters and the AOT entry points (rt.cpp)
 SAQUT_EXPERIMENT_FUNCTION(VOID, rt_exp_retain)
 SAQUT_EXPERIMENT_FUNCTION(VOID, rt_exp_release)
+// cpu_features.cpp: emitted only for `build --cpu` targets beyond plain x86-64
+SAQUT_INTERNAL_FUNCTION(VOID, rt_cpu_require, I64, TEXT)
 SAQUT_INTERNAL_FUNCTION(VOID, rt_aot_init, I32, ARGUMENT_VECTOR)
 SAQUT_INTERNAL_FUNCTION(I64, rt_aot_run)
 SAQUT_INTERNAL_FUNCTION(I32, rt_aot_finish, I64)

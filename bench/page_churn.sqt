@@ -1,0 +1,22 @@
+// Allocator bench: 20440 objects stay alive and fill ten 64 KiB pages of the 32 byte class exactly
+// (2044 blocks each), then one object of the same class is allocated and released 20 million times.
+class Item {
+    public value : int;
+    Item(value : int) {
+        this.value = value;
+    }
+}
+int main() {
+    let held : Item[] = [];
+    for (let i : int = 0; i < 20440; i += 1) {
+        held.push(new Item(i));
+    }
+    let sum : long = 0;
+    for (let i : int = 0; i < 20000000; i += 1) {
+        let item : Item = new Item(i & 1023);
+        sum = sum + (item.value as long);
+    }
+    print(sum as string);
+    print(held.length as string);
+    return 0;
+}
