@@ -113,6 +113,7 @@ int64_t httpReply(int64_t id, int status, const HttpFields &fields, const std::s
     HttpExchange exchange;
     if (!httpClaim(id, exchange, why))
         return -1;
+    ResourceHold held(netCloseConnection, heldForWriting(exchange.connection));
     if (httpBodyNeverComes(exchange.connection))
         exchange.keepAlive = false;
     const HttpTimes &times = exchange.server->times;

@@ -1,0 +1,183 @@
+// A thread dies while it writes a response to a client that does not read: `reply`, `start`,
+// `write` of a copied body and `close` of a response the server then lingers on. The server closes
+// the connection.
+// OUTPUT: reply: closed true
+// OUTPUT: start: closed true
+// OUTPUT: write: closed true
+// OUTPUT: close: closed true
+// STDERR: array index out of bounds
+// LEAK_EXPECTED
+import { httpListen, HttpServer, HttpExchange, HttpRequest, HttpBody, HttpHeader,
+         HttpResponse } from "http";
+import { tcpConnect, tcpListen, Connection, Listener } from "net";
+import { list } from "fs";
+import { sleep, setPreemption } from "thread";
+
+int descriptors() {
+    let names : string[] = list("/proc/self/fd") catch e {
+        print(e.message);
+        yield [];
+    };
+    return names.length;
+}
+
+// The panic of a thread is no event a program can wait for, so the count is looked at again.
+bool settles(wanted : int) {
+    for (let i : int = 0; i < 1000; i += 1) {
+        if (descriptors() == wanted) {
+            return true;
+        }
+        sleep(10);
+    }
+    return false;
+}
+
+// 16 MiB: more than the buffers of both sockets take.
+string big() {
+    let text : string = "xxxxxxxxxxxxxxxx";
+    for (let i : int = 0; i < 20; i += 1) {
+        text = text + text;
+    }
+    return text;
+}
+
+HttpExchange taken(server : HttpServer) {
+    let next : opt<HttpExchange> = server.accept() catch e {
+        print(e.message);
+        yield null;
+    };
+    let request : HttpRequest = {method = "", path = "", query = "", headers = [], body = []};
+    return next ?? {id = 0 as long, request = request, address = ""};
+}
+
+// `kind`: 0 `reply`, 1 `start`, 3 `close`; `writing` says that the next call parks for good.
+void answer(kind : int, server : HttpServer, go : channel<int>, die : channel<int>,
+            writing : channel<int>) {
+    go.onMessage(void(v : int) {
+        let exchange : HttpExchange = taken(server);
+        let none : HttpHeader[] = [];
+        if (kind == 0) {
+            let response : HttpResponse = {status = 200, headers = none, body = big() as byte[]};
+            die.send(0);
+            writing.send(1);
+            exchange.reply(response) catch e {
+                print(e.message);
+            };
+        } else if (kind == 1) {
+            let headers : HttpHeader[] = [{name = "X-Big", value = big()}];
+            die.send(0);
+            writing.send(1);
+            let body : HttpBody = exchange.start(200, headers) catch e {
+                print(e.message);
+                return;
+            };
+        } else {
+            let body : HttpBody = exchange.start(200, none) catch e {
+                print(e.message);
+                return;
+            };
+            die.send(0);
+            writing.send(1);
+            body.close() catch e {
+                print(e.message);
+            };
+        }
+        print("the response went out");
+    });
+    go.send(1);
+    die.receive();
+    let none : int[] = [];
+    print(none[0]);
+}
+
+// Writes with a body it does not own.
+void push(body : HttpBody, go : channel<int>, die : channel<int>, writing : channel<int>) {
+    go.onMessage(void(v : int) {
+        let data : byte[] = big() as byte[];
+        die.send(0);
+        writing.send(1);
+        body.write(data) catch e {
+            print(e.message);
+        };
+        print("the response went out");
+    });
+    go.send(1);
+    die.receive();
+    let none : int[] = [];
+    print(none[0]);
+}
+
+// Reads until the server closes; false when it does not.
+bool drain(client : Connection) {
+    client.setTimeout(20000);
+    while (true) {
+        let part : byte[] = client.read(65536) catch e {
+            return e.message.contains("reset");
+        };
+        if (part.isEmpty()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The first wait on a socket opens the runtime's own descriptors: not counted.
+Result<void> warmUp() {
+    let listener : Listener = tcpListen("127.0.0.1", 0)?;
+    let c : Connection = tcpConnect("127.0.0.1", listener.port, 5000)?;
+    c.close();
+    listener.close();
+    return;
+}
+
+Result<bool> run(kind : int, server : HttpServer) {
+    let before : int = descriptors();
+    let client : Connection = tcpConnect("127.0.0.1", server.port, 5000)?;
+    let request : string = "GET / HTTP/1.1\r\nHost: a\r\n";
+    if (kind == 3) {
+        request = request + "Connection: close\r\n";
+    }
+    client.write((request + "\r\n") as byte[])?;
+    let go : channel<int> = channel<int>(1);
+    let die : channel<int> = channel<int>(1);
+    let writing : channel<int> = channel<int>(1);
+    let body : opt<HttpBody> = null;
+    if (kind == 2) {
+        let next : opt<HttpExchange> = server.accept()?;
+        let exchange : HttpExchange = next else { return false; };
+        let none : HttpHeader[] = [];
+        body = exchange.start(200, none)?;
+        let owned : HttpBody = body else { return false; };
+        spawn push(copy owned, go, die, writing);
+    } else {
+        spawn answer(kind, copy server, go, die, writing);
+    }
+    writing.receive();
+    // only the client's end is left: the server's went with the thread
+    let back : bool = settles(before + 1);
+    let closed : bool = back && drain(client);
+    client.close();
+    return closed;
+}
+
+int main() {
+    setPreemption(false);
+    let server : HttpServer = httpListen("127.0.0.1", 0) catch e {
+        print(e.message);
+        return 1;
+    };
+    let names : string[] = ["reply", "start", "write", "close"];
+    warmUp() catch e {
+        print(e.message);
+        return 1;
+    };
+    for (let kind : int = 0; kind < 4; kind += 1) {
+        let closed : bool = run(kind, server) catch e {
+            print(e.message);
+            yield false;
+        };
+        print(names[kind] + ": closed " + closed.toString());
+    }
+    server.close();
+    return 0;
+}

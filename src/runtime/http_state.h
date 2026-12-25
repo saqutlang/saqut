@@ -5,6 +5,7 @@
 #include "runtime/http_request_parser.h"
 #include "runtime/isolate.h"
 #include "runtime/net_table.h"
+#include "support/CompilerMutation.h"
 
 #include <deque>
 #include <map>
@@ -24,7 +25,7 @@ struct HttpServerState {
     HttpTimes times{};
     size_t connectionLimit = 0;
     HttpLimits limits;
-    bool streamBodies = false; // `accept` returns after the header section
+    bool streamBodies = false;  // `accept` returns after the header section
     size_t openConnections = 0; // in the runtime: a handler that panics cannot forget to count
     bool closed = false;
     std::unordered_set<int64_t> reading; // connections that wait for (the rest of) a request
@@ -38,8 +39,8 @@ struct HttpConnection : NetAttachment {
     std::shared_ptr<HttpServerState> server;
     int64_t id = 0;
     HttpRequestParser parser;
-    std::string buffered;  // bytes of the next request that came early
-    bool answered = false; // a reply went out: the connection is a kept one
+    std::string buffered;   // bytes of the next request that came early
+    bool answered = false;  // a reply went out: the connection is a kept one
     bool continued = false; // `100 Continue` went out for the request being read
 
     void closed() override;
@@ -80,6 +81,12 @@ struct HttpTable {
 };
 
 HttpTable &httpTable(); // never destroyed, like the table of `net`
+
+// What a writer of a response holds listed (`ResourceHold`, resources.h): a claimed exchange is in
+// no list, and the write may park. Mutation 1026: it is not listed (0 is no connection).
+inline int64_t heldForWriting(int64_t connection) {
+    return compilerMutation() == 1026 ? 0 : connection;
+}
 
 // Sends `response`, then closes in two steps (RFC 9112 §9.6): the outgoing direction first, then
 // what still arrives is read and dropped for a short while, so that the peer gets the answer and

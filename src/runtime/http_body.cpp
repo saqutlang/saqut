@@ -61,6 +61,7 @@ bool httpStart(int64_t id, int status, const HttpFields &fields, std::string &wh
     if (!httpClaim(id, body.exchange, why))
         return false;
     HttpExchange &exchange = body.exchange;
+    ResourceHold held(netCloseConnection, heldForWriting(exchange.connection));
     body.bodiless = status == 204 || status == 304;
     body.discarded = exchange.head;
     body.framing = length >= 0 ? length : exchange.http10 ? kHttpUntilClose : kHttpChunked;
@@ -80,6 +81,8 @@ bool httpBodyWrite(int64_t id, const std::string &data, std::string &why) {
     HttpOutgoingBody body;
     if (!take(id, data.size(), body, why))
         return false;
+    // a writer with a copy of the body does not own it
+    ResourceHold held(netCloseConnection, heldForWriting(body.exchange.connection));
     bool sent = true;
     // an empty chunk would end a chunked body; mutation 995
     if (!body.discarded && !body.bodiless && (!data.empty() || compilerMutation() == 995)) {
@@ -116,6 +119,7 @@ int64_t httpBodyClose(int64_t id, std::string &why) {
     }
     resourceForget(httpAbandon, id);
     HttpExchange &exchange = body.exchange;
+    ResourceHold held(netCloseConnection, heldForWriting(exchange.connection));
     if (!body.discarded && !body.bodiless) {
         // mutation 996: a body shorter than declared is taken for complete
         if (body.framing >= 0 && body.written < body.framing && compilerMutation() != 996) {
