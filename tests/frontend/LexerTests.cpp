@@ -227,6 +227,16 @@ TEST(string_unknown_escape) {
     CHECK_EQ(lex("\"\\\xC4\x9F\"").codes(), std::string("InvalidEscape")); // `\ğ`
 }
 
+TEST(string_hex_escape_hints) {
+    Lexed nul = lex("\"a\\x00b\"");
+    REQUIRE(nul.sink.diagnostics().size() == 1u);
+    CHECK(nul.sink.diagnostics()[0].suggestion.starts_with("a NUL byte"));
+    Lexed high = lex("\"a\\x80b\"");
+    REQUIRE(high.sink.diagnostics().size() == 1u);
+    CHECK_EQ(high.sink.diagnostics()[0].suggestion,
+             std::string("write the non-ASCII character directly"));
+}
+
 TEST(string_braced_single_error) {
     Lexed open = lex("\"{x}\"");
     CHECK_EQ(open.kinds(), std::string("Error"));

@@ -1,7 +1,7 @@
 // String literal: single line, escapes `\n \t \r \\ \" \xHH`, `{{`/`}}` are literal braces, a
 // single `{`/`}` is reserved for interpolation (an error). Rules from issue #311 step 2 (DECIDED).
-// `\x`: only 01..7F, because strings are UTF-8 and NUL-terminated (DECISIONS.md K-5); strict choice,
-// confirmed in the report.
+// `\x`: only 01..7F, because strings are UTF-8 and NUL-terminated (DECISIONS.md K-5); strict
+// choice, confirmed in the report.
 #include "frontend/FrontendMutation.h"
 #include "frontend/Lexer.h"
 #include "frontend/Utf8.h"
@@ -42,7 +42,10 @@ bool Lexer::scanEscape() {
             if (value == 0 || value > 0x7F) {
                 report(DiagnosticCode::InvalidEscape, begin, position_,
                        "the `\\x` value must be in 01..7F (strings are UTF-8 and NUL-terminated)",
-                       "write the non-ASCII character directly");
+                       // mutation 1113: a NUL byte gets the hint of a byte above 7F
+                       value == 0 && frontendMutation() != 1113
+                           ? "a NUL byte cannot be put into a string; keep such bytes in a `byte[]`"
+                           : "write the non-ASCII character directly");
                 return false;
             }
             return true;
