@@ -59,7 +59,7 @@ void FlowChecker::checkDeclaration(const SyntaxNode &node) {
                 report(DiagnosticCode::TypeMismatch, *declarator->children[1],
                        "cannot initialize " + std::string(tyName(declared)) + " variable `" +
                            std::string(declarator->text) + "` with " + tyName(actual),
-                       "convert explicitly with `as`");
+                       TypeResolver::conversionHint(declared, actual));
         }
         record(*declarator, declared); // the emitter converts the value to the declared type
         // The initializer is checked before the name enters scope: `let x : int = x;` is an error.
@@ -160,7 +160,7 @@ void FlowChecker::checkAssignment(const SyntaxNode &node) {
         if (!types_.accepts(targetType, value))
             report(DiagnosticCode::TypeMismatch, *node.children[1],
                    "cannot assign " + tyName(value) + " to " + tyName(targetType) + what,
-                   "convert explicitly with `as`");
+                   TypeResolver::conversionHint(targetType, value));
         return;
     }
     std::string op(node.text.substr(0, node.text.size() - 1)); // `+=` -> `+`
@@ -245,7 +245,7 @@ void FlowChecker::checkReturn(const SyntaxNode &node) {
     } else if (actual != Ty::Error && expected != Ty::Error && !types_.accepts(expected, actual)) {
         report(DiagnosticCode::ReturnTypeMismatch, node,
                owner + " returns " + tyName(expected) + ", found " + tyName(actual),
-               "convert explicitly with `as`");
+               TypeResolver::conversionHint(expected, actual));
     }
 }
 

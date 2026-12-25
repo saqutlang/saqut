@@ -27,6 +27,8 @@ class TypeResolver : private CheckerPart {
     std::string notSendableReason(Ty type, std::unordered_set<const void *> &visiting) const;
     bool requireSendable(const frontend::SyntaxNode &at, Ty type, const std::string &use);
     bool accepts(Ty target, Ty actual) const;
+    // the hint of a value of the wrong type: `as`, or for a `Map` or a `Set` what gives an array
+    static std::string conversionHint(Ty target, Ty actual);
     Ty errorType() const;
     void unify(Ty parameter, Ty actual, const FunctionInfo &target, TypeBindings &bindings);
     static FunctionInfo boundSignature(const FunctionInfo &function, Ty owner);

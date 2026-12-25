@@ -156,6 +156,20 @@ bool TypeResolver::accepts(Ty target, Ty actual) const {
            compilerMutation() != 46; // mutation 46: no T -> opt<T>
 }
 
+std::string TypeResolver::conversionHint(Ty target, Ty actual) {
+    bool isClass = actual.is(TyKind::Struct) && actual.structInfo()->classInfo != nullptr;
+    if (isClass && actual.structInfo()->module->isStandard) { // no `as` leaves a collection
+        bool map = actual.structInfo()->name == "Map";
+        if (map || actual.structInfo()->name == "Set") {
+            if (!target.is(TyKind::Array))
+                return "";
+            return map ? "take its contents: `keys()`, `values()` or `entries()`"
+                       : "take its contents: `items()`";
+        }
+    }
+    return "convert explicitly with `as`";
+}
+
 Ty TypeResolver::errorType() const { return Ty::structOf(program_.errorStruct); }
 
 // Binds the callee's type parameters by matching a parameter type against an argument type.
