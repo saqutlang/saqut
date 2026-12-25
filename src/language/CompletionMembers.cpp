@@ -102,6 +102,11 @@ void valueMembers(CompletionItems &items, const compiler::CheckedProgram &checke
     Ty base = probe.subject;
     if (base == Ty::Error)
         return;
+    if (base.is(TyKind::Struct) && base.structInfo()->externHandle) { // its field has no name
+        if (base.structInfo()->closer != nullptr)
+            items.plain("close", "void close()", SymbolKind::Method);
+        return;
+    }
     for (const char *name : {"length", "push", "capacity", "byteLength", "get"})
         builtin(items, name, compiler::valueMember(base, name));
     bool optionalText = base.is(TyKind::Optional) && hasText(base.element());

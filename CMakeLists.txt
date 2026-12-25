@@ -145,6 +145,8 @@ if(Python3_FOUND)
     set_tests_properties(lsp-auto-import PROPERTIES TIMEOUT 600)
     add_test(NAME lsp-signature-help COMMAND ${Python3_EXECUTABLE} -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp/test_signature_help.py" $<TARGET_FILE:saqut>)
     set_tests_properties(lsp-signature-help PROPERTIES TIMEOUT 600)
+    add_test(NAME lsp-extern COMMAND ${Python3_EXECUTABLE} -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp/test_extern.py" $<TARGET_FILE:saqut>)
+    set_tests_properties(lsp-extern PROPERTIES TIMEOUT 600)
     add_test(NAME lsp-references COMMAND ${Python3_EXECUTABLE} -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp/test_references.py" $<TARGET_FILE:saqut>)
     set_tests_properties(lsp-references PROPERTIES TIMEOUT 600)
     # `build` and `bench` leave nothing behind when interrupted

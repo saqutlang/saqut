@@ -19,6 +19,7 @@ SymbolKind kindOf(const SyntaxNode &node) {
                    ? SymbolKind::Constructor
                    : SymbolKind::Method;
     case NodeKind::Struct:
+    case NodeKind::ExternHandle:
         return SymbolKind::Struct;
     case NodeKind::Class:
         return SymbolKind::Class;
@@ -45,6 +46,7 @@ class Outline {
         case NodeKind::Function:
         case NodeKind::Method:
         case NodeKind::Struct:
+        case NodeKind::ExternHandle:
         case NodeKind::Class:
         case NodeKind::Interface:
         case NodeKind::Enum:

@@ -242,7 +242,7 @@ enum class Transfer {
 // for editor checking (CheckOptions::editor).
 // What the checker saw at the placeholder an editor writes at the cursor (kProbeName).
 struct Probe {
-    enum class Kind { None, Member, TypeMember, Name, Type, Field };
+    enum class Kind { None, Member, TypeMember, Name, Type, Field, ExternBlock };
     Kind kind = Kind::None;
     Ty subject = Ty::Error; // Member: the object's type; TypeMember: the type; Field: the struct
     // Name: the variables in scope (inner declarations hide outer ones)

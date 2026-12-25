@@ -117,6 +117,7 @@ void ModuleDeclarer::declareExternHandles(const SyntaxNode &block) {
         }
         auto info = std::make_unique<StructInfo>();
         info->name = name;
+        info->node = item;
         info->module = module_;
         info->externHandle = true;
         info->handleType = static_cast<int32_t>(program_.externHandles.size());

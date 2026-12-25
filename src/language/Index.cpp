@@ -139,6 +139,7 @@ void IndexWalker::declaration(const SyntaxNode &node) {
     case NodeKind::Function:
     case NodeKind::Method:
     case NodeKind::Struct:
+    case NodeKind::ExternHandle:
     case NodeKind::Class:
     case NodeKind::Interface:
     case NodeKind::Enum:

@@ -396,6 +396,10 @@ std::string MemberChecker::fieldList(const StructInfo &info) {
 // `object.<cursor>`
 void MemberChecker::probeMember(const SyntaxNode &node) {
     const SyntaxNode &object = *node.children[0];
+    if (object.kind == NodeKind::Name && isExternName(object)) {
+        context_.probe(Probe::Kind::ExternBlock, Ty::Void); // `name.` of `extern optional`
+        return;
+    }
     Ty typeName = typeNameOf(object);
     if (typeName != Ty::Error) {
         context_.probe(Probe::Kind::TypeMember, typeName);
