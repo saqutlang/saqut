@@ -60,6 +60,8 @@ Ty CallChecker::checkCall(const SyntaxNode &node) {
     if (it->second.size() > 1)
         return checkOverloadedCall(node, it->second);
     FunctionInfo &target = *it->second.front();
+    if (target.external)
+        return checkExternCall(node, target);
     if (!target.typeParameters.empty()) { // DECISIONS.md L-7.7
         Ty result = checkGenericCall(node, target);
         if (result != Ty::Error)

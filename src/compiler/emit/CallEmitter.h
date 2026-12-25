@@ -11,6 +11,7 @@ class ConversionEmitter;
 class CountingEmitter;
 class ExpressionEmitter;
 class ExternEmitter;
+class ForeignEmitter;
 class FunctionDeclarations;
 class IntrinsicEmitter;
 class LambdaEmitter;
@@ -24,16 +25,16 @@ class CallEmitter {
   public:
     CallEmitter(EmitterContext &context, ArrayEmitter &arrays, CallSiteEmitter &callSites,
                 ConversionEmitter &conversions, CountingEmitter &counting,
-                ExpressionEmitter &expressions, ExternEmitter &externs,
+                ExpressionEmitter &expressions, ExternEmitter &externs, ForeignEmitter &foreign,
                 FunctionDeclarations &functions, IntrinsicEmitter &intrinsics,
                 LambdaEmitter &lambdas, LocalEmitter &locals, LockGuardEmitter &lockGuard,
                 ObjectEmitter &objects, ResultEmitter &results, TypeEmitter &types)
         : context_(context), program_(context.program), builder_(context.builder),
           state_(context.state), roots_(context.roots), arrays_(arrays), callSites_(callSites),
           conversions_(conversions), counting_(counting), expressions_(expressions),
-          externs_(externs), functions_(functions), intrinsics_(intrinsics), lambdas_(lambdas),
-          locals_(locals), lockGuard_(lockGuard), objects_(objects), results_(results),
-          types_(types) {}
+          externs_(externs), foreign_(foreign), functions_(functions), intrinsics_(intrinsics),
+          lambdas_(lambdas), locals_(locals), lockGuard_(lockGuard), objects_(objects),
+          results_(results), types_(types) {}
     Val emitCall(const frontend::SyntaxNode &node);
     Val emitCallTo(const frontend::SyntaxNode &node, FunctionInfo &target,
                    const std::vector<const frontend::SyntaxNode *> &argumentNodes);
@@ -62,6 +63,7 @@ class CallEmitter {
     CountingEmitter &counting_;
     ExpressionEmitter &expressions_;
     ExternEmitter &externs_;
+    ForeignEmitter &foreign_;
     FunctionDeclarations &functions_;
     IntrinsicEmitter &intrinsics_;
     LambdaEmitter &lambdas_;

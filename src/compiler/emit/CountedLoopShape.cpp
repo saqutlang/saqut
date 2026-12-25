@@ -18,6 +18,9 @@ bool assignsName(const SyntaxNode &node, std::string_view name) {
     if (node.kind == NodeKind::Assignment && !node.children.empty() &&
         node.children[0]->kind == NodeKind::Name && node.children[0]->text == name)
         return true;
+    if (node.kind == NodeKind::OutArgument && node.children[0]->text == name &&
+        compilerMutation() != 1072) // mutation 1072: `out i` leaves a loop counter "unchanged"
+        return true;
     for (const SyntaxNode *child : node.children)
         if (child != nullptr && assignsName(*child, name))
             return true;

@@ -4,6 +4,7 @@
 #include "compiler/emit/CallbackEmitter.h"
 #include "compiler/emit/ConstructorEmitter.h"
 #include "compiler/emit/FlowEmitter.h"
+#include "compiler/emit/ForeignEmitter.h"
 #include "compiler/emit/FunctionDeclarations.h"
 #include "compiler/emit/GlobalEmitter.h"
 #include "compiler/emit/OwnedParameterAnalysis.h"
@@ -172,6 +173,8 @@ void BodyEmitter::emitMainWrapper() {
     builder_.beginFunction(wrapper);
     builder_.clearCurrentLocation();
     hir::Function *user = functions_.functionOf(program_.main);
+    if (foreign_.loader() != nullptr) // the libraries, before any global initializer (K-164)
+        builder_.call(foreign_.loader(), {});
     if (globals_.initializer() != nullptr &&
         compilerMutation() != 111) // mutation 111: globals stay zero
         builder_.call(globals_.initializer(), {});

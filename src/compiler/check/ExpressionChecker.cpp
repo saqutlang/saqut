@@ -45,6 +45,12 @@ Ty ExpressionChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
         return record(node, checkExpression(*node.children[0], hint));
     case NodeKind::ShareArgument: // send and spawn arguments are checked by checkArgumentValue
         return checkShareKeyword(node, hint);
+    case NodeKind::OutArgument:
+        report(DiagnosticCode::InvalidOperandType, node,
+               "`out` is only written before an argument of an `out` parameter",
+               "`out` parameters belong to the functions of an `extern` block");
+        checkExpression(*node.children[0], Ty::Error);
+        return Ty::Error;
     case NodeKind::CopyArgument:
         return checkCopyKeyword(node, hint);
     case NodeKind::Name:

@@ -111,6 +111,12 @@ void ThreadChecker::checkSpawn(const SyntaxNode &node) {
     if (result == Ty::Error)
         return;
     auto target = program_.callTargets.find(&call);
+    if (target != program_.callTargets.end() && target->second->external) {
+        report(DiagnosticCode::InvalidSpawn, node,
+               "`spawn` cannot call the C function `" + target->second->name + "` directly",
+               "call it from a saQut function and spawn that function");
+        return;
+    }
     if (target == program_.callTargets.end() || target->second->builtin ||
         target->second->primitive || target->second->variadic ||
         // a std module may start threads of its own functions (`http`), user code only of the

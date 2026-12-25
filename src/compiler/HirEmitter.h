@@ -24,6 +24,7 @@
 #include "compiler/emit/ExternEmitter.h"
 #include "compiler/emit/FlowEmitter.h"
 #include "compiler/emit/ForEachEmitter.h"
+#include "compiler/emit/ForeignEmitter.h"
 #include "compiler/emit/FunctionDeclarations.h"
 #include "compiler/emit/GlobalEmitter.h"
 #include "compiler/emit/HandleEmitter.h"
@@ -82,9 +83,11 @@ class HirEmitter {
                                          switches_, transfers_, types_};
     emit::OperatorEmitter operators_{context_, counting_, expressions_, flow_, functions_, types_};
     emit::ConversionEmitter conversions_{context_, counting_, optionals_, types_};
-    emit::CallEmitter calls_{context_,     arrays_,    callSites_, conversions_, counting_,
-                             expressions_, externs_,   functions_, intrinsics_,  lambdas_,
-                             locals_,      lockGuard_, objects_,   results_,     types_};
+    emit::CallEmitter calls_{context_,   arrays_,      callSites_, conversions_,
+                             counting_,  expressions_, externs_,   foreign_,
+                             functions_, intrinsics_,  lambdas_,   locals_,
+                             lockGuard_, objects_,     results_,   types_};
+    emit::ForeignEmitter foreign_{context_, cells_, lambdas_, locals_, scopes_, types_};
     emit::ArrayEmitter arrays_{context_, conversions_, counting_,  expressions_, flow_,
                                locals_,  lockGuard_,   operators_, types_};
     emit::MemberEmitter members_{context_,  arrays_,    calls_,       callbacks_, conversions_,
@@ -143,9 +146,9 @@ class HirEmitter {
     emit::LockGuardEmitter lockGuard_{context_, counting_, handles_, locks_, types_};
     emit::GlobalEmitter globals_{context_,   conversions_, counting_,  expressions_,
                                  operators_, scopes_,      transfers_, types_};
-    emit::BodyEmitter bodies_{context_,    callSites_, callbacks_,  constructors_,
-                              flow_,       functions_, globals_,    ownedAnalysis_,
-                              parameters_, scopes_,    statements_, types_};
+    emit::BodyEmitter bodies_{context_, callSites_,  callbacks_, constructors_,  flow_,
+                              foreign_, functions_,  globals_,   ownedAnalysis_, parameters_,
+                              scopes_,  statements_, types_};
 };
 
 } // namespace saqut::compiler

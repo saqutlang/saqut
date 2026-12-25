@@ -9,6 +9,7 @@ class CallSiteEmitter;
 class CallbackEmitter;
 class ConstructorEmitter;
 class FlowEmitter;
+class ForeignEmitter;
 class FunctionDeclarations;
 class GlobalEmitter;
 class OwnedParameterAnalysis;
@@ -20,15 +21,16 @@ class TypeEmitter;
 class BodyEmitter {
   public:
     BodyEmitter(EmitterContext &context, CallSiteEmitter &callSites, CallbackEmitter &callbacks,
-                ConstructorEmitter &constructors, FlowEmitter &flow,
+                ConstructorEmitter &constructors, FlowEmitter &flow, ForeignEmitter &foreign,
                 FunctionDeclarations &functions, GlobalEmitter &globals,
                 OwnedParameterAnalysis &ownedAnalysis, ParameterEmitter &parameters,
                 ScopeEmitter &scopes, StatementEmitter &statements, TypeEmitter &types)
         : context_(context), program_(context.program), builder_(context.builder),
           state_(context.state), fileId_(context.fileId), roots_(context.roots),
           callSites_(callSites), callbacks_(callbacks), constructors_(constructors), flow_(flow),
-          functions_(functions), globals_(globals), ownedAnalysis_(ownedAnalysis),
-          parameters_(parameters), scopes_(scopes), statements_(statements), types_(types) {}
+          foreign_(foreign), functions_(functions), globals_(globals),
+          ownedAnalysis_(ownedAnalysis), parameters_(parameters), scopes_(scopes),
+          statements_(statements), types_(types) {}
     void emitFunction(const PendingBody &body);
     void emitMainWrapper();
 
@@ -47,6 +49,7 @@ class BodyEmitter {
     CallbackEmitter &callbacks_;
     ConstructorEmitter &constructors_;
     FlowEmitter &flow_;
+    ForeignEmitter &foreign_;
     FunctionDeclarations &functions_;
     GlobalEmitter &globals_;
     OwnedParameterAnalysis &ownedAnalysis_;

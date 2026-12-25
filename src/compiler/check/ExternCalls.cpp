@@ -1,0 +1,91 @@
+// CallChecker: a call of a C function of an `extern` block. Its parameters are exact, and the
+// argument of an `out` parameter is written `out x`: whoever reads the call sees that `x` changes.
+#include "compiler/check/BodyChecker.h"
+#include "support/CompilerMutation.h"
+
+namespace saqut::compiler {
+
+using frontend::DiagnosticCode;
+using frontend::NodeKind;
+using frontend::SyntaxNode;
+
+Ty CallChecker::checkExternCall(const SyntaxNode &node, FunctionInfo &target) {
+    size_t count = node.children.size() - 1;
+    if (count != target.parameters.size()) {
+        report(DiagnosticCode::WrongArgumentCount, node,
+               "function `" + target.name + "` takes " + std::to_string(target.parameters.size()) +
+                   " argument(s), found " + std::to_string(count));
+        for (size_t i = 1; i < node.children.size(); ++i)
+            if (node.children[i]->kind != NodeKind::OutArgument)
+                argumentType(*node.children[i]);
+        return Ty::Error;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        const SyntaxNode &argument = *node.children[i + 1];
+        Ty expected = target.parameters[i];
+        if (target.external->parameters[i].out) {
+            checkOutArgument(argument, target, i);
+            continue;
+        }
+        if (argument.kind == NodeKind::SpreadArgument) {
+            report(DiagnosticCode::InvalidVariadic, argument,
+                   "`...` cannot spread into a C function");
+            continue;
+        }
+        if (expected == Ty::Error)
+            context_.expectUnknown(argument);
+        Ty actual = checkArgumentValue(argument, expected);
+        if (actual != Ty::Error && expected != Ty::Error && !types_.accepts(expected, actual))
+            report(DiagnosticCode::TypeMismatch, argument,
+                   "argument " + std::to_string(i + 1) + " of `" + target.name + "`: expected " +
+                       tyName(expected) + ", found " + tyName(actual));
+    }
+    uses_.recordCallTarget(node, target);
+    return target.returnType;
+}
+
+// `out x`: `x` is a local variable of exactly the parameter's type. Its value goes to C first
+// (C may read it, as `compress2` does with the length) and is written when C returns.
+void CallChecker::checkOutArgument(const SyntaxNode &argument, const FunctionInfo &target,
+                                   size_t index) {
+    const std::string where = "argument " + std::to_string(index + 1) + " of `" + target.name + "`";
+    const std::string &parameter = target.parameterNames[index];
+    if (argument.kind != NodeKind::OutArgument) {
+        report(DiagnosticCode::TypeMismatch, argument,
+               where + ": `" + parameter + "` is an `out` parameter, the call writes `out` too",
+               "`out name`, where `name` is a local variable");
+        argumentType(argument);
+        return;
+    }
+    const SyntaxNode &written = *argument.children[0];
+    const Symbol *symbol = written.kind == NodeKind::Name
+                               ? check_.scopes.resolveName(written, std::string(written.text), true)
+                               : nullptr;
+    if (symbol == nullptr) {
+        report(DiagnosticCode::InvalidOperandType, written,
+               where + ": `out` needs a local variable that can be assigned",
+               "`let value : " + tyName(target.parameters[index]) + " = 0;` and pass `out value`");
+        if (written.kind != NodeKind::Name)
+            check_.expressions.checkExpression(written, Ty::Error);
+        return;
+    }
+    Ty expected = target.parameters[index];
+    record(written, symbol->type);
+    record(argument, symbol->type);
+    if (symbol->isConst)
+        report(DiagnosticCode::AssignToConst, written,
+               "cannot pass `" + std::string(written.text) + "` as `out`: it is declared const",
+               "declare it with `let` if the function has to write it");
+    else if (expected != Ty::Error && symbol->type != expected)
+        report(DiagnosticCode::TypeMismatch, written,
+               where + ": `out " + parameter + "` needs a variable of type " + tyName(expected) +
+                   ", `" + std::string(written.text) + "` is " + tyName(symbol->type));
+    else if (symbol->late && !symbol->assigned)
+        report(DiagnosticCode::UninitializedVariable, written,
+               "`" + std::string(written.text) + "` is passed as `out` before it has a value",
+               "give it a value first: the C function may read it");
+    else if (symbol->isParameter) // the emitter gives the parameter a local copy (#332)
+        symbol->owner->assignedParameters[symbol->parameterIndex] = true;
+}
+
+} // namespace saqut::compiler

@@ -50,6 +50,9 @@ void ModuleDeclarer::declareModuleValues(ModuleScope &module) {
             declareFunction(*item);
             module.ownNames.insert(std::string(item->text));
             break;
+        case NodeKind::ExternBlock:
+            declareExternBlock(*item);
+            break;
         case NodeKind::Const:
         case NodeKind::Let:
             for (const SyntaxNode *declarator : item->children) {
@@ -171,7 +174,11 @@ void ModuleDeclarer::importValue(const SyntaxNode &specifier, const ModuleScope 
         (constant->second->exported || compilerMutation() == 67))
         exportedConstant = constant->second;
     if (functions.empty() && exportedConstant == nullptr) {
-        if (from.isStandard && standard_.members().count(name) != 0)
+        if (overloads != from.functions.end() && overloads->second.front()->external)
+            report(DiagnosticCode::InvalidImport, specifier,
+                   "`" + name + "` is a C function of an `extern` block and cannot be imported",
+                   "export a function of " + from.file->name() + " that calls it");
+        else if (from.isStandard && standard_.members().count(name) != 0)
             report(DiagnosticCode::InvalidImport, specifier,
                    "`" + name + "` is a member of a type, not a function you can import",
                    "call it on a value: `value." + name + "(...)`");

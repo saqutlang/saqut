@@ -57,6 +57,7 @@ Val ExpressionEmitter::emitExpressionKind(const SyntaxNode &node) {
         return transfers_.emitCopy(node);
     case NodeKind::ShareArgument:
     case NodeKind::MoveArgument:
+    case NodeKind::OutArgument: // the value C is given first (ForeignEmitter writes it back)
         return emitExpression(*node.children[0]);
     case NodeKind::Integer:
     case NodeKind::Double:

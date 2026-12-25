@@ -92,6 +92,12 @@ void ModuleDeclarer::registerOverload(std::unique_ptr<FunctionInfo> info, const 
     // types again is a duplicate, also when only the return type differs (2.0.2, #330).
     std::vector<FunctionInfo *> &overloads = module_->functions[name];
     for (const FunctionInfo *existing : overloads) {
+        if (existing->external) {
+            report(DiagnosticCode::DuplicateDeclaration, node,
+                   "`" + name + "` is defined twice: it is already a function of an `extern` block",
+                   "a C function has one signature; give the saQut function another name");
+            return;
+        }
         if (!existing->typeParameters.empty() || !info->typeParameters.empty()) {
             report(DiagnosticCode::DuplicateDeclaration, node,
                    "function `" + name +

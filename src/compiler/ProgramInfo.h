@@ -7,6 +7,7 @@
 #include "frontend/Diagnostic.h"
 #include "frontend/SourceFile.h"
 #include "frontend/SyntaxTree.h"
+#include "runtime/foreign_types.h"
 
 #include <memory>
 #include <string>
@@ -83,6 +84,17 @@ enum class Intrinsic {
     SerializeRead,  // __serialize_read(box, data)    puts the value into box; "" or the reason
 };
 
+// The C view of a function of an `extern` block (DECISIONS.md K-164): what each value is on the C
+// side. `parameters` of the FunctionInfo hold the saQut types.
+struct ForeignSignature {
+    struct Parameter {
+        rt::ForeignKind kind;
+        bool out = false; // `out name : type`: C gets the address and may write it
+    };
+    rt::ForeignKind result = rt::ForeignKind::Void;
+    std::vector<Parameter> parameters;
+};
+
 struct FunctionInfo {
     std::string name;
     Ty returnType = Ty::Void;
@@ -102,9 +114,11 @@ struct FunctionInfo {
     // dummy first argument.
     bool typeMember = false;
     Intrinsic intrinsic = Intrinsic::None; // set: not a runtime call, see Intrinsic
-    std::string externName;   // builtins and primitives: the runtime function that implements it
-    bool foreign = false;     // std: declared without a body, `externName` is its C++ symbol
-    size_t overloadIndex = 0; // 0 for the first function of a name; the HIR symbol gets ".N"
+    std::string externName; // builtins and primitives: the runtime function that implements it
+    bool foreign = false;   // std: declared without a body, `externName` is its C++ symbol
+    // set for a function of an `extern` block; `externName` is its C symbol
+    std::shared_ptr<const ForeignSignature> external;
+    size_t overloadIndex = 0;      // 0 for the first function of a name; the HIR symbol gets ".N"
     ModuleScope *module = nullptr; // the file it is declared in
     bool exported = false;
     bool variadic = false; // the last parameter is `...name : T[]` (DECISIONS.md L-4.7)
@@ -284,6 +298,13 @@ struct TypedProgram {
     // The non-generic functions of the std files by name: the conversions of `as` and the letter
     // count of `length` are written there and bound by the emitter (DECISIONS.md K-73).
     std::unordered_map<std::string, FunctionInfo *> standardFunctions;
+    // the `extern` blocks of all files, in the order they are loaded
+    struct ExternLibrary {
+        std::vector<std::string> names; // tried in this order
+        std::string location;           // "file:line" of the block
+        std::vector<FunctionInfo *> functions;
+    };
+    std::vector<ExternLibrary> externLibraries;
     std::vector<std::unique_ptr<FunctionInfo>> primitives; // hidden primitives, `__name` (K-78)
     std::vector<std::unique_ptr<ModuleScope>> modules;     // [0] is the entry file
     std::vector<std::unique_ptr<ModuleValueInfo>> values;

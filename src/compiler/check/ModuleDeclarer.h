@@ -23,9 +23,14 @@ class ModuleDeclarer : private CheckerPart {
     // A declaration without a body (ForeignDeclarations.cpp).
     void declareForeignBody(FunctionInfo &info, const frontend::SyntaxNode &node);
     void declareFunction(const frontend::SyntaxNode &node);
+    // `extern "library" { ... }` (ExternDeclarations.cpp).
+    void declareExternBlock(const frontend::SyntaxNode &block);
     void checkMain(const frontend::SyntaxNode &unit);
 
   private:
+    std::unique_ptr<FunctionInfo> resolveExternSignature(const frontend::SyntaxNode &node);
+    void registerExtern(std::unique_ptr<FunctionInfo> info, const frontend::SyntaxNode &node,
+                        std::vector<FunctionInfo *> &declared);
     void declareModuleValue(const frontend::SyntaxNode &declarator, bool exported, bool isConst);
     bool importType(const frontend::SyntaxNode &specifier, const ModuleScope &from,
                     const std::string &name, const std::string &alias);

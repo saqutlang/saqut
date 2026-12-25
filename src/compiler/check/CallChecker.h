@@ -86,6 +86,10 @@ class CallChecker : private CheckerPart {
     Ty checkErrorCall(const frontend::SyntaxNode &node);
     Ty checkWeakCall(const frontend::SyntaxNode &node);
     Ty checkSerialize(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
+    // A call of a function of an `extern` block (ExternCalls.cpp).
+    Ty checkExternCall(const frontend::SyntaxNode &node, FunctionInfo &target);
+    void checkOutArgument(const frontend::SyntaxNode &argument, const FunctionInfo &target,
+                          size_t index);
     Ty checkPrimitiveCall(const frontend::SyntaxNode &node, FunctionInfo &primitive);
     Ty checkFill(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);
     Ty checkPushReserved(const frontend::SyntaxNode &node, FunctionInfo &intrinsic);

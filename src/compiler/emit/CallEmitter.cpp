@@ -6,6 +6,7 @@
 #include "compiler/emit/CountingEmitter.h"
 #include "compiler/emit/ExpressionEmitter.h"
 #include "compiler/emit/ExternEmitter.h"
+#include "compiler/emit/ForeignEmitter.h"
 #include "compiler/emit/FunctionDeclarations.h"
 #include "compiler/emit/IntrinsicEmitter.h"
 #include "compiler/emit/LambdaEmitter.h"
@@ -46,7 +47,9 @@ Val CallEmitter::emitCallTo(const SyntaxNode &node, FunctionInfo &targetInfo,
     std::vector<Val> arguments = emitArguments(*target, argumentNodes, callBindings);
     context_.locate(node);
     Val result{nullptr, Own::Plain, target->returnType};
-    if (target->builtin)
+    if (target->external)
+        result = foreign_.emitCall(node, *target, argumentNodes, arguments);
+    else if (target->builtin)
         callBuiltin(*target, arguments);
     else if (target->primitive)
         result = callPrimitive(*target, arguments);

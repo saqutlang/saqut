@@ -26,6 +26,7 @@ void HirEmitter::emit() {
     functions_.declareFunctions();
     classes_.declareClasses();
     globals_.declareGlobals();
+    foreign_.emitLoader();
     globals_
         .emitGlobalInitializers(); // before the queue is drained: lambdas in an initializer join it
     // Bodies found on the way (lambdas, generic copies) are appended and emitted in turn.

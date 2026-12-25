@@ -31,7 +31,8 @@ enum class CheckerWarnings {
 // program's own files. `forDebugger`: the module is built for --debug.
 int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
                std::vector<std::string> *files = nullptr,
-               CheckerWarnings warnings = CheckerWarnings::Hidden, bool forDebugger = false);
+               CheckerWarnings warnings = CheckerWarnings::Hidden, bool forDebugger = false,
+               std::vector<std::string> *libraries = nullptr);
 
 // Compiles and runs a .sqt file. The exit code is main's return value; 1 for compile errors,
 // 2 for an unreadable file; panics and leaks use the runtime's own codes (101 / 3).

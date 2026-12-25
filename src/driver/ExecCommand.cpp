@@ -5,6 +5,7 @@
 #include "compiler/ProgramInfo.h"
 #include "driver/ExecProgram.h"
 #include "driver/HirDriver.h"
+#include "driver/LibraryFolders.h"
 #include "driver/ModuleLoader.h"
 #include "driver/SqtDriver.h"
 
@@ -80,6 +81,7 @@ int execCommand(const std::string &text, const backend::JitOptions &options, boo
     if (module == nullptr)
         return 1;
     applyRcOpt(*module, options);
+    searchLibrariesFor(""); // no program file: only the system's and the compiler's libraries
     return runModule(*module, options, dumpLIR, timing, arguments);
 }
 

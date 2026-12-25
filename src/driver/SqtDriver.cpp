@@ -3,8 +3,10 @@
 #include "driver/SqtDriver.h"
 
 #include "compiler/Compiler.h"
+#include "compiler/ProgramInfo.h"
 #include "driver/HirDriver.h"
 #include "driver/ImportHint.h"
+#include "driver/LibraryFolders.h"
 #include "driver/ModuleLoader.h"
 #include "driver/OutputFile.h"
 #include "driver/SourceNames.h"
@@ -65,6 +67,17 @@ frontend::Diagnostic withImportHint(frontend::Diagnostic diagnostic,
     return diagnostic;
 }
 
+// What the `extern` blocks of the program load, each once.
+void noteLibraries(const compiler::TypedProgram &program, std::vector<std::string> &libraries) {
+    for (const auto &library : program.externLibraries) {
+        std::string text;
+        for (const std::string &name : library.names)
+            text += (text.empty() ? "" : " or ") + name;
+        if (std::find(libraries.begin(), libraries.end(), text) == libraries.end())
+            libraries.push_back(text);
+    }
+}
+
 } // namespace
 
 // Each diagnostic is printed against the file its span points into.
@@ -80,7 +93,8 @@ void printDiagnostics(const frontend::DiagnosticSink &sink, const compiler::Sour
 }
 
 int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
-               std::vector<std::string> *files, CheckerWarnings warnings, bool forDebugger) {
+               std::vector<std::string> *files, CheckerWarnings warnings, bool forDebugger,
+               std::vector<std::string> *libraries) {
     frontend::DiagnosticSink sink;
     ModuleLoader loader(sink);
     // tests/std_bodies.sh: every body of the standard library is parsed and checked
@@ -113,6 +127,8 @@ int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
                 files->push_back(source.file->name());
     if (checked.hasErrors())
         return 1;
+    if (libraries != nullptr)
+        noteLibraries(checked.program(), *libraries);
     frontend::DiagnosticSink internal;
     {
         StageTimer timer(CompileStage::Lower);
@@ -134,6 +150,7 @@ int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, b
         std::fputs(hir::print(*module).c_str(), stdout);
         std::fflush(stdout);
     }
+    searchLibrariesFor(path);
     applyRcOpt(*module, options);
     if (options.dumpHirOptimized) {
         std::fputs(hir::print(*module).c_str(), stdout);
@@ -182,10 +199,10 @@ int sqtBuild(const char *path, const backend::JitOptions &options, const char *o
     if (!checkOutputPath(outPath, {path}))
         return 2;
     std::unique_ptr<hir::Module> module;
-    std::vector<std::string> files;
+    std::vector<std::string> files, libraries;
     if (compilerMutation() == 1020) // mutation 1020: `build` does not warn
         warnings = CheckerWarnings::Hidden;
-    if (int code = sqtCompile(path, module, &files, warnings, options.debugger))
+    if (int code = sqtCompile(path, module, &files, warnings, options.debugger, &libraries))
         return code;
     if (!checkOutputPath(outPath, files)) // an imported file is a source too
         return 2;
@@ -195,7 +212,12 @@ int sqtBuild(const char *path, const backend::JitOptions &options, const char *o
         StageTimer timer(CompileStage::Lower);
         applyRcOpt(*module, options);
     }
-    return buildModule(*module, options, outPath);
+    int code = buildModule(*module, options, outPath);
+    // stderr, so that what a script reads from `build` stays as it was
+    if (code == 0 && compilerMutation() != 1070) // mutation 1070: `build` names no library
+        for (const std::string &library : libraries)
+            std::fprintf(stderr, "needs at run time: %s\n", library.c_str());
+    return code;
 }
 
 namespace {
@@ -244,6 +266,7 @@ int sqtDebugRun(const char *path, const std::vector<std::string> &arguments, voi
     std::unique_ptr<hir::Module> module;
     if (int code = sqtCompile(path, module, nullptr, CheckerWarnings::Hidden, true))
         return code;
+    searchLibrariesFor(path);
     backend::JitOptions options;
     options.optLevel = 0;
     options.debugger = true;
