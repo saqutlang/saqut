@@ -6,6 +6,7 @@
 #pragma once
 
 #include "runtime/config.h"
+#include "runtime/foreign_types.h"
 #include "runtime/heap.h"
 #include "runtime/memory.h"
 
@@ -103,6 +104,7 @@ struct GreenThread {
     const void *spawnSite = nullptr;
     void *tsanFiber = nullptr; // ThreadSanitizer builds only (tsan.h)
     std::vector<void *> held;  // what the running frames own (held.cpp)
+    ForeignFrame foreign;      // the `extern` call being prepared (foreign_call.cpp)
 };
 static_assert(offsetof(GreenThread, isolate) == 8 && offsetof(GreenThread, preempt) == 16 &&
                   offsetof(GreenThread, savedStackPointer) == 32 &&

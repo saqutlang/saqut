@@ -1,0 +1,42 @@
+// The values that cross an `extern` call (DECISIONS.md K-164), as the compiler and the runtime
+// name them. The C types of a block (`i8`, `f32`, `size_t`, ...) are kinds of their own.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+
+namespace saqut::rt {
+
+enum class ForeignKind : int32_t {
+    Void,
+    Bool,
+    Byte,
+    Int8,
+    Int16,
+    Uint16,
+    Int32,
+    Uint32,
+    Int64,
+    Uint64,
+    Float32,
+    Float64,
+    String,
+    OptionalString,
+    Array, // the address of the elements of a number array
+};
+
+// The most parameters an `extern` function may have.
+inline constexpr size_t kMaxForeignParameters = 32;
+
+// What a thread has prepared for its next `extern` call, and what the call wrote back.
+struct ForeignFrame {
+    uint64_t words[kMaxForeignParameters]; // the arguments, in the order of the declaration
+    uint64_t cells[kMaxForeignParameters]; // what `out` parameters point to
+    uint64_t realMask = 0;                 // bit i: argument i travels in an SSE register
+    const void *file = nullptr;            // the saQut string of the call site
+    int32_t line = 0;
+    int32_t column = 0;
+    const void *function = nullptr; // the saQut string of the C function's name
+};
+
+} // namespace saqut::rt

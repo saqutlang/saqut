@@ -1,6 +1,6 @@
-#include "runtime/http_client.h"
 #include "runtime/rt.h"
 #include "runtime/RuntimeFunctions.h"
+#include "runtime/http_client.h"
 #include "runtime/net.h"
 #include "runtime/terminal_mode.h"
 #include "runtime/tsan.h"
@@ -63,17 +63,22 @@ const char *stringText(const void *string) {
 }
 
 namespace {
+thread_local std::string tForeignPanic;
 thread_local std::string tRangePanic = "the low limit is greater than the high limit";
-}
+} // namespace
 
 void setRangePanic(std::string_view low, std::string_view high) {
     tRangePanic = "low (" + std::string(low) + ") is greater than high (" + std::string(high) + ")";
 }
 
+void setForeignPanic(std::string text) { tForeignPanic = std::move(text); }
+
 const char *panicMessage(int32_t code) {
     switch (code) {
     case PANIC_RANGE_ORDER:
         return tRangePanic.c_str();
+    case PANIC_FOREIGN:
+        return tForeignPanic.c_str();
     case PANIC_BOUNDS:
         return "array index out of bounds";
     case PANIC_OVERFLOW:

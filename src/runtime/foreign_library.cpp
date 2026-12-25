@@ -1,0 +1,193 @@
+// The libraries of the `extern` blocks, loaded before `main` (DECISIONS.md K-164, K-170). The
+// program hands over one block after the other; a candidate is taken only when it has every
+// function of its block. All that is missing is reported at once and the program does not start.
+// The current directory is never searched.
+#include "runtime/foreign_library.h"
+
+#include "runtime/RuntimeFunctions.h"
+#include "runtime/foreign_stack.h"
+#include "runtime/rt.h"
+#include "runtime/terminal_mode.h"
+#include "support/CompilerMutation.h"
+
+#include <cstdio>
+#include <dlfcn.h>
+#include <link.h>
+#include <mutex>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <vector>
+
+namespace saqut::rt {
+
+namespace {
+
+struct SearchFolders {
+    bool given = false;
+    std::string program, compiler;
+};
+
+struct Block {
+    std::vector<std::string> names, symbols;
+    std::string location;
+};
+
+// Filled and read only before `main`, on one thread.
+struct Loader {
+    SearchFolders folders;
+    Block block;
+    std::vector<void *> addresses; // of the block opened last, in the order of its symbols
+    std::string failures;
+};
+
+Loader &loader() {
+    static Loader *instance = new Loader();
+    return *instance;
+}
+
+std::string executableFolder() {
+    char path[4096];
+    ssize_t length = readlink("/proc/self/exe", path, sizeof path);
+    if (length <= 0 || static_cast<size_t>(length) == sizeof path)
+        return "";
+    std::string binary(path, static_cast<size_t>(length));
+    return binary.substr(0, binary.rfind('/'));
+}
+
+// One place to try; `file` empty: the system's own search for `name`.
+struct Candidate {
+    std::string name, file;
+};
+
+std::vector<Candidate> candidatesOf(const std::string &name) {
+    if (name.find('/') != std::string::npos)
+        return {{name, name}};
+    std::vector<Candidate> list{{name, ""}};
+    const SearchFolders &folders = loader().folders;
+    std::string program = folders.given ? folders.program : executableFolder();
+    // mutation 1074: the program's `lib` folder is not searched
+    if (!program.empty()) {
+        list.push_back({name, program + "/" + name});
+        if (compilerMutation() != 1074)
+            list.push_back({name, program + "/lib/" + name});
+    }
+    if (!folders.compiler.empty())
+        list.push_back({name, folders.compiler + "/" + name});
+    return list;
+}
+
+struct Opening {
+    const Candidate *candidate;
+    void *handle = nullptr;
+    std::string reason;
+    std::vector<void *> addresses;
+};
+
+// Runs on the big stack: a library's constructors are C code like any other.
+void openThere(void *raw) {
+    auto &opening = *static_cast<Opening *>(raw);
+    const Candidate &candidate = *opening.candidate;
+    const std::string &path = candidate.file.empty() ? candidate.name : candidate.file;
+    struct stat found{};
+    if (!candidate.file.empty() && stat(path.c_str(), &found) != 0) {
+        opening.reason = "no such file";
+        return;
+    }
+    opening.handle = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
+    if (opening.handle == nullptr) {
+        const char *error = dlerror();
+        opening.reason = error ? error : "cannot be loaded";
+        return;
+    }
+    // a relative LD_LIBRARY_PATH entry would let the current directory in
+    link_map *map = nullptr;
+    if (candidate.file.empty() && dlinfo(opening.handle, RTLD_DI_LINKMAP, &map) == 0 &&
+        map->l_name[0] != '/' && map->l_name[0] != '\0') {
+        opening.reason = "found only in a relative folder of LD_LIBRARY_PATH (" +
+                         std::string(map->l_name) + "), which is never searched";
+        dlclose(opening.handle);
+        opening.handle = nullptr;
+        return;
+    }
+    std::string missing;
+    for (const std::string &symbol : loader().block.symbols) {
+        void *address = dlsym(opening.handle, symbol.c_str());
+        if (address == nullptr)
+            missing += (missing.empty() ? "" : ", ") + symbol;
+        opening.addresses.push_back(address);
+    }
+    // mutation 1073: a candidate that lacks functions is taken all the same
+    if (!missing.empty() && compilerMutation() != 1073) {
+        opening.reason = "lacks: " + missing;
+        dlclose(opening.handle);
+        opening.handle = nullptr;
+    }
+}
+
+std::string describe(const Candidate &candidate) {
+    return candidate.file.empty() ? candidate.name + " (system)" : candidate.file;
+}
+
+void openBlock() {
+    Loader &state = loader();
+    std::string tried;
+    for (const std::string &name : state.block.names)
+        for (const Candidate &candidate : candidatesOf(name)) {
+            Opening opening{&candidate, nullptr, "", {}};
+            runOnForeignStack(openThere, &opening);
+            if (opening.handle != nullptr) {
+                state.addresses = std::move(opening.addresses);
+                return;
+            }
+            tried += "\n    " + describe(candidate) + ": " + opening.reason;
+        }
+    state.addresses.assign(state.block.symbols.size(), nullptr);
+    std::string names;
+    for (const std::string &name : state.block.names)
+        names += (names.empty() ? "\"" : ", \"") + name + "\"";
+    state.failures += "\n  extern " + names + " at " + state.block.location + ", tried:" + tried;
+}
+
+} // namespace
+
+void setForeignSearchFolders(std::string programFolder, std::string compilerFolder) {
+    loader().folders = {true, std::move(programFolder), std::move(compilerFolder)};
+}
+
+extern "C" {
+
+using namespace saqut::rt;
+
+void rt_foreign_library(void *names, void *location) {
+    Block &block = loader().block;
+    block = {};
+    block.location = stringText(location);
+    std::string_view rest = stringBytes(names);
+    while (!rest.empty()) {
+        size_t end = rest.find('\n');
+        block.names.emplace_back(rest.substr(0, end));
+        rest = end == std::string_view::npos ? std::string_view() : rest.substr(end + 1);
+    }
+}
+
+void rt_foreign_symbol(void *name) { loader().block.symbols.emplace_back(stringText(name)); }
+
+void rt_foreign_open() { openBlock(); }
+
+int64_t rt_foreign_address(int32_t index) {
+    return reinterpret_cast<int64_t>(loader().addresses[static_cast<size_t>(index)]);
+}
+
+void rt_foreign_loaded() {
+    std::string &failures = loader().failures;
+    if (failures.empty())
+        return;
+    std::fflush(stdout);
+    std::fprintf(stderr, "saqut: the program cannot start, a C library it needs is missing:%s\n",
+                 failures.c_str());
+    std::fflush(stderr);
+    endProcess(1);
+}
+
+} // extern "C"
+} // namespace saqut::rt

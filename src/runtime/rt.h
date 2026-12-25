@@ -191,11 +191,14 @@ enum PanicCode : int32_t {
     PANIC_TOML_KIND = 20,        // `toml`: set or push on a value of another kind
     PANIC_CLI_NAME = 21,         // `cli`: a result is asked about a name that was never declared
     PANIC_WALK_CHANGED = 22,     // `Map`/`Set`: a key was added or removed during a walk (K-161)
+    PANIC_FOREIGN = 23,          // an `extern` call cannot pass or return a value; text set before
 };
 
 const char *panicMessage(int32_t code);
 // The text of the PANIC_RANGE_ORDER that the running OS thread raises next.
 void setRangePanic(std::string_view low, std::string_view high);
+// The text of the PANIC_FOREIGN that the running OS thread raises next.
+void setForeignPanic(std::string text);
 // The NUL-terminated bytes of a saQut string.
 const char *stringText(const void *string);
 // All its bytes, zero bytes included.
