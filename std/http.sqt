@@ -926,6 +926,7 @@ export Result<void> replyFile(self : HttpExchange, path : string, headers : Http
     return sent;
 }
 
+// `replyFile` without further header fields.
 export Result<void> replyFile(self : HttpExchange, path : string) {
     let none : HttpHeader[] = [];
     return self.replyFile(path, none);
