@@ -69,6 +69,7 @@ struct Heap {
     Page *largeCache = nullptr; // freed large mappings, singly linked through `next`
     size_t largeCacheBytes = 0;
     Page *partial[2][kClassCount] = {};
+    Page *kept[2][kClassCount] = {}; // empty pages that stayed in `partial` (may be in use again)
     std::atomic<void *> remote{
         nullptr}; // blocks released by other threads, linked through their 2nd word
     Heap *nextRetired = nullptr;
