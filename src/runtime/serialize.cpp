@@ -385,8 +385,8 @@ class Reader {
     // A count of things that take at least `each` bytes of the data.
     uint64_t length(size_t each) {
         uint64_t n = number();
-        // mutation 975: a length is not checked against the data
-        if (compilerMutation() != 975 && (n > (data_.size() - at_) / each || n > INT32_MAX)) {
+        // mutation 1010: a length is not checked against the data
+        if (compilerMutation() != 1010 && (n > (data_.size() - at_) / each || n > INT32_MAX)) {
             fail("a length is larger than the rest of the data");
             return 0;
         }
@@ -395,7 +395,7 @@ class Reader {
     bool flag() {
         const char *byte = take(1);
         if (byte && static_cast<unsigned char>(*byte) > 1 &&
-            compilerMutation() != 976) // mutation 976: any byte is a bool
+            compilerMutation() != 1011) // mutation 1011: any byte is a bool
             fail("a null mark is neither 0 nor 1");
         return byte && *byte != 0;
     }
@@ -403,9 +403,9 @@ class Reader {
     void checkScalars(const SchemaNode &type, const char *bytes, uint64_t count) {
         if (type.kind == 'b') {
             for (uint64_t i = 0; i < count; ++i)
-                if (static_cast<unsigned char>(bytes[i]) > 1 && compilerMutation() != 976)
+                if (static_cast<unsigned char>(bytes[i]) > 1 && compilerMutation() != 1011)
                     return fail("a bool is neither 0 nor 1");
-        } else if (type.kind == '<' && compilerMutation() != 977) { // mutation 977: any enum value
+        } else if (type.kind == '<' && compilerMutation() != 1012) { // mutation 1012: any enum value
             for (uint64_t i = 0; i < count; ++i) {
                 int32_t value;
                 std::memcpy(&value, bytes + i * 4, 4);
@@ -468,8 +468,8 @@ class Reader {
         }
         if (mark >= kFirstBackReference) {
             uint64_t index = mark - kFirstBackReference;
-            // mutation 978: a reference to an object of another type is accepted
-            if (index >= types_.size() || (types_[index] != node && compilerMutation() != 978))
+            // mutation 1013: a reference to an object of another type is accepted
+            if (index >= types_.size() || (types_[index] != node && compilerMutation() != 1013))
                 return fail("a reference to an object that is not there");
             if (build_) {
                 ObjHeader *object = objects_[index];
@@ -556,8 +556,8 @@ std::string readInto(ArrayHeader *box, std::string_view data, std::string_view t
         return "this is not serialized data";
     uint64_t digest;
     std::memcpy(&digest, data.data() + kMagic.size(), 8);
-    // mutation 979: data of another type is read
-    if (digest != digestOf(typeText) && compilerMutation() != 979)
+    // mutation 1014: data of another type is read
+    if (digest != digestOf(typeText) && compilerMutation() != 1014)
         return "the data was written from another type";
     Schema schema(typeText);
     std::string_view body = data.substr(kMagic.size() + 8);

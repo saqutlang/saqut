@@ -14,8 +14,9 @@ namespace {
 // The structs of std that stand for something of the operating system: a number that means
 // nothing in another run (DECISIONS.md K-139).
 bool isHandleStruct(const StructInfo &info) {
-    static constexpr std::string_view kHandles[] = {"Connection",   "Listener",   "Process",
-                                                    "ProcessInput", "HttpServer", "HttpExchange"};
+    static constexpr std::string_view kHandles[] = {
+        "Connection", "Listener",     "Process",  "ProcessInput", "File",
+        "HttpServer", "HttpExchange", "HttpBody", "HttpIncoming"};
     if (info.module == nullptr || !info.module->isStandard)
         return false;
     for (std::string_view name : kHandles)
