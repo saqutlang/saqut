@@ -11,12 +11,25 @@ using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
-// The built-in `Error { message : string }` (DECISIONS.md L-8.6), declared before the user's
-// structs.
+// The built-in `Error { message, type, code, cause }` and the enum `ErrorType` of its `type`
+// (DECISIONS.md L-8.6, K-169), declared before the user's types.
 void TypeDeclarer::declareErrorType() {
+    auto kinds = std::make_unique<EnumInfo>();
+    kinds->name = "ErrorType";
+    for (const char *name : {"Other", "NotFound", "AlreadyExists", "PermissionDenied", "TimedOut",
+                             "Closed", "ConnectionFailed", "InvalidData", "InvalidArgument",
+                             "Unsupported", "LimitReached"})
+        kinds->members.push_back({name, static_cast<int64_t>(kinds->members.size())});
+    program_.errorTypeEnum = kinds.get();
+    module_->enums["ErrorType"] = kinds.get();
+    program_.enums.push_back(std::move(kinds));
+
     auto info = std::make_unique<StructInfo>();
     info->name = "Error";
     info->fields.push_back({"message", Ty::String, nullptr});
+    info->fields.push_back({"type", Ty::enumOf(program_.errorTypeEnum), nullptr});
+    info->fields.push_back({"code", Ty::String, nullptr});
+    info->fields.push_back({"cause", Ty::optionalOf(Ty::structOf(info.get())), nullptr});
     program_.errorStruct = info.get();
     module_->structs["Error"] = info.get();
     program_.structs.push_back(std::move(info));

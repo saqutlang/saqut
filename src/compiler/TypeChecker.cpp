@@ -41,6 +41,7 @@ bool TypeChecker::declareTypes() {
     declarer_.declareErrorType();
     for (auto &module : program_.modules) {
         module->structs["Error"] = program_.errorStruct; // built in, visible in every file
+        module->enums["ErrorType"] = program_.errorTypeEnum;
         modules_.declareModuleTypes(*module);
     }
     for (auto &module : program_.modules)

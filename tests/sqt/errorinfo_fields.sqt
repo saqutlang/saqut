@@ -1,0 +1,48 @@
+// The fields of the built-in Error and the four ways to build one (DECISIONS.md K-169).
+// OUTPUT:
+// plain Other [] true
+// gone NotFound [] true
+// busy LimitReached [EBUSY] true
+// reading config NotFound [ENOENT]
+// cause: missing
+// NotFound NotFound
+// literal Other [] true
+// names 3
+void show(e : Error) {
+    print(e.message + " " + e.type.toString() + " [" + e.code + "] " + (e.cause == null).toString());
+}
+
+struct Holder {
+    type : string;
+    code : string;
+    cause : string;
+    stack : string;
+}
+
+int main() {
+    show(Error("plain"));
+    show(Error("gone", ErrorType.NotFound));
+    show(Error("busy", ErrorType.LimitReached, "EBUSY"));
+    let inner : Error = Error("missing", ErrorType.NotFound, "ENOENT");
+    let outer : Error = Error("reading config", inner);
+    print(outer.message + " " + outer.type.toString() + " [" + outer.code + "]");
+    let wrapped : opt<Error> = outer.cause;
+    if (wrapped != null) {
+        print("cause: " + wrapped.message);
+    }
+    let kind : ErrorType = outer.type;
+    switch (kind) {
+    case ErrorType.NotFound:
+        print("NotFound " + kind.toString());
+    default:
+        print("other");
+    }
+    let type : string = "a";
+    let code : string = "b";
+    let cause : string = "c";
+    let holder : Holder = {type = type, code = code, cause = cause, stack = ""};
+    let literal : Error = {message = "literal"};
+    show(literal);
+    print("names " + (holder.type + holder.code + holder.cause).length.toString());
+    return 0;
+}

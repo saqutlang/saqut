@@ -33,10 +33,19 @@ Val StructEmitter::emitStructLiteral(const SyntaxNode &node) {
         fields.push_back({index, value.value});
         given[index] = true;
     }
-    for (size_t i = 0; i < info.fields.size(); ++i)
-        if (!given[i]) // an omitted opt field is null (DECISIONS.md L-7.2)
-            fields.push_back(
-                {static_cast<int>(i), optionals_.optionalNone(types_.fieldType(type, i))});
+    for (size_t i = 0; i < info.fields.size(); ++i) {
+        if (given[i])
+            continue;
+        Ty field = types_.fieldType(type, i);
+        hir::Value *missing = nullptr;
+        if (field.is(TyKind::Optional)) // an omitted opt field is null (DECISIONS.md L-7.2)
+            missing = optionals_.optionalNone(field);
+        else if (field == Ty::String) // the `code` of an Error literal
+            missing = builder_.stringConst("");
+        else // the `type` of an Error literal: ErrorType.Other
+            missing = builder_.constSigned(types_.hirType(field), 0);
+        fields.push_back({static_cast<int>(i), missing});
+    }
     return {builder_.objNew(types_.hirType(type), fields), Own::Owned, type};
 }
 

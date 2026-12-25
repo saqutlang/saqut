@@ -54,8 +54,14 @@ Val SwitchEmitter::emitEnumFrom(const SyntaxNode &node) {
     flow_.startBlock(bad);
     hir::Value *message =
         builder_.stringConst("the value is not a member of " + enumType.enumInfo()->name);
-    Val error{builder_.objNew(types_.hirType(types_.errorTy()), {{0, message}}), Own::Owned,
-              types_.errorTy()};
+    // ErrorType.InvalidData
+    hir::Value *kind = builder_.constSigned(intT, 7);
+    Val error{builder_.objNew(types_.hirType(types_.errorTy()),
+                              {{0, message},
+                               {1, kind},
+                               {2, builder_.stringConst("")},
+                               {3, builder_.constNull(types_.hirType(Ty::optionalOf(types_.errorTy())))}}),
+              Own::Owned, types_.errorTy()};
     counting_.storeRaw(slot, conversions_.resultFailure(resultType, error));
     builder_.br(end);
     flow_.startBlock(end);

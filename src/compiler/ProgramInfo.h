@@ -321,7 +321,8 @@ struct TypedProgram {
     // Name reads of a variable that some lambda assigns: a call may change it under a borrowed
     // read, so the emitter treats such a read like a container read (RC rules 1, 2)
     std::unordered_set<const frontend::SyntaxNode *> sharedReads;
-    StructInfo *errorStruct = nullptr; // the built-in `Error { message : string }`
+    StructInfo *errorStruct = nullptr; // the built-in `Error` (DECISIONS.md K-169)
+    EnumInfo *errorTypeEnum = nullptr; // the built-in `ErrorType`
     std::unordered_set<const frontend::SyntaxNode *> errorCalls; // `Error("...")` call nodes
     std::unordered_set<const frontend::SyntaxNode *> weakCalls;  // `weak(x)` call nodes
     FunctionInfo *main = nullptr;

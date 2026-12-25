@@ -1,0 +1,14 @@
+// Wrong forms of `Error(...)` say what to write (DECISIONS.md K-169).
+struct Error2 { x : int; }
+enum ErrorType { A }
+int main() {
+    let e : Error = Error();
+    let a : Error = Error(1);
+    let b : Error = Error("m", "ENOENT");
+    let c : Error = Error("m", e, "x");
+    let d : Error = Error("m", ErrorType.Other, 3);
+    let f : opt<Error> = null;
+    let g : Error = Error("m", f);
+    g.cause = null;
+    return 0;
+}
