@@ -95,9 +95,9 @@ class HirEmitter {
     emit::ConstructorEmitter constructors_{context_,   conversions_, counting_,  expressions_,
                                            functions_, locals_,      operators_, parameters_,
                                            scopes_,    types_};
-    emit::ObjectEmitter objects_{context_,  cells_,       constructors_, conversions_,
-                                 counting_, expressions_, functions_,    handles_,
-                                 locks_,    parameters_,  transfers_,    types_};
+    emit::ObjectEmitter objects_{context_,    callSites_,   cells_,     constructors_, conversions_,
+                                 counting_,   expressions_, functions_, handles_,      locks_,
+                                 parameters_, transfers_,   types_};
     emit::CastEmitter casts_{context_, expressions_, strings_, types_};
     emit::StringEmitter strings_{context_, callSites_, counting_, externs_, functions_, types_};
     emit::IntrinsicEmitter intrinsics_{context_, callSites_, conversions_, counting_, expressions_,

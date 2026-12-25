@@ -31,6 +31,17 @@ bool walksArray(const TypedProgram &program, const frontend::SyntaxNode &node) {
     return false;
 }
 
+// A walk over a std map or set: it panics when a key was added or removed meanwhile.
+bool walksTable(const TypedProgram &program, const frontend::SyntaxNode &node) {
+    auto loop = program.classLoops.find(&node);
+    if (loop != program.classLoops.end() && loop->second.stale != nullptr)
+        return true;
+    for (const frontend::SyntaxNode *child : node.children)
+        if (walksTable(program, *child))
+            return true;
+    return false;
+}
+
 } // namespace
 
 // Calls `__panic` or a function that takes the call site.
@@ -55,6 +66,14 @@ void CallSiteEmitter::markSiteFunctions() {
         if (info->module->isStandard && info->node != nullptr && !info->builtin &&
             !info->primitive && info->intrinsic == Intrinsic::None &&
             walksArray(program_, *info->node))
+            siteFunctions_.insert(info.get());
+    // `Map.forEach` walks the map itself, so the change it finds is the caller's. Only a generic
+    // class: it has no virtual methods, whose table could not take the hidden parameters.
+    for (auto &info : program_.methods)
+        if (info->module->isStandard && info->node != nullptr && info->methodOf != nullptr &&
+            !info->isConstructor && !info->methodOf->typeParameters.empty() &&
+            walksTable(program_, *info->node) &&
+            compilerMutation() != 1015) // mutation 1015: a change in `forEach` points into std
             siteFunctions_.insert(info.get());
     bool changed = true;
     while (changed) {

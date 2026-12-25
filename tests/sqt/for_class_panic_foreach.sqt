@@ -1,6 +1,7 @@
 // `forEach` walks the map itself: an action that removes a key panics like the loop does.
 // OUTPUT: 1
 // PANIC: panic: map or set changed during for-each
+// PANIC_AT: for_class_panic_foreach.sqt:11:5
 import { Map } from "map";
 
 int main() {

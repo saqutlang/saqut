@@ -1,6 +1,7 @@
 // ObjectEmitter: see ObjectEmitter.h.
 #include "compiler/emit/ObjectEmitter.h"
 #include "compiler/check/TypeResolver.h"
+#include "compiler/emit/CallSiteEmitter.h"
 #include "compiler/emit/CellEmitter.h"
 #include "compiler/emit/ConstructorEmitter.h"
 #include "compiler/emit/ConversionEmitter.h"
@@ -140,6 +141,9 @@ Val ObjectEmitter::emitClassMethodCall(const SyntaxNode &node) {
     std::vector<hir::Value *> arguments;
     for (size_t i = 1; i < operands.size(); ++i)
         arguments.push_back(operands[i].value);
+    if (callSites_.needsSite(function)) // the std method reports its panics at this call
+        for (hir::Value *site : callSites_.siteArguments(node))
+            arguments.push_back(site);
     Ty returnType = context_.typeOf(node);
     hir::Type *returnT = types_.hirType(returnType);
     hir::Instruction *call = dispatchCall(method, returnT, receiver, ownerType, arguments);

@@ -1,0 +1,47 @@
+// The panic of `forEach` points at the user's call: here a field, inside a loop, a function and an
+// outer `forEach`, with the key added. A walk that only changes values and an early `return` in
+// the action do not panic, and a panic of the action keeps its own place.
+// OUTPUT: 12 14
+// OUTPUT: 2
+// OUTPUT: 0
+// PANIC: panic: map or set changed during for-each
+// PANIC_AT: for_class_panic_foreach_nested.sqt:19:13
+import { Map } from "map";
+
+class Holder {
+    public values : Map<string, int> = new Map<string, int>();
+}
+
+void addInside(holder : Holder, keys : Map<int, int>) {
+    for (let i : int = 0; i < 3; i += 1) {
+        keys.forEach(void(key : int, value : int) {
+            print(i);
+            holder.values.forEach(void(name : string, count : int) {
+                holder.values.set("c", 3);
+            });
+        });
+    }
+}
+
+int main() {
+    let holder : Holder = new Holder();
+    holder.values.set("a", 1);
+    holder.values.set("b", 2);
+    holder.values.forEach(void(name : string, count : int) {
+        holder.values.set(name, count + 10);
+        if (name == "a") {
+            return;
+        }
+        holder.values.set(name, count + 12);
+    });
+    print((holder.values.getOr("a", 0) + 1).toString() + " " + holder.values.getOr("b", 0).toString());
+    let empty : Map<string, int> = new Map<string, int>();
+    empty.forEach(void(name : string, count : int) {
+        empty.set("x", 1);
+    });
+    print(holder.values.length());
+    let keys : Map<int, int> = new Map<int, int>();
+    keys.set(1, 1);
+    addInside(holder, keys);
+    return 0;
+}

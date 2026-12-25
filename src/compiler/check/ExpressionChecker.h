@@ -36,6 +36,7 @@ class ExpressionChecker : private CheckerPart {
     Ty checkUnary(const frontend::SyntaxNode &node, Ty hint);
     Ty checkBinary(const frontend::SyntaxNode &node, Ty hint);
     Ty checkCast(const frontend::SyntaxNode &node);
+    Ty wideCastContext(const frontend::SyntaxNode &node);
     Ty checkArrayLiteral(const frontend::SyntaxNode &node, Ty hint);
     Ty checkStructLiteral(const frontend::SyntaxNode &node, Ty hint);
 

@@ -76,9 +76,15 @@ void FlowChecker::checkClassForEach(const SyntaxNode &node, Ty declared, Ty sequ
             loop.key = walkMethod(source, walker, "key", keyType);
         } else if (key != nullptr && key->access == "public" && key->function->parameters.empty() &&
                    compilerMutation() != 868) { // mutation 868: a map is walked with one name
+            // `keys()` is offered only when the class has it (mutation 1016: always)
+            MethodInfo *keys = TypeResolver::findMethod(sequence.structInfo(), "keys");
+            bool walksKeys =
+                keys != nullptr && keys->access == "public" && keys->function->parameters.empty();
+            std::string hint = "write a name for the key and one for the value";
+            if (walksKeys || compilerMutation() == 1016)
+                hint += ", or walk `keys()`";
             report(DiagnosticCode::TypeMismatch, node,
-                   "`" + tyName(sequence) + "` gives a key and a value in each round",
-                   "write a name for the key and one for the value, or walk `keys()`");
+                   "`" + tyName(sequence) + "` gives a key and a value in each round", hint);
         }
     }
     // the first name takes the key when there are two
