@@ -39,7 +39,6 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 3. **Getter ve setter (2.1)**; `defer` (2.1 önerisi).
 4. **İyileştirme özeti, grafikle.**
 5. **LSP eksikleri:** import edenlerde de "kullanımları bul", yeniden adlandırma.
-   **Belge yorumları (kullanıcı, 2026-12-25: "JSDoc, PHPDoc gibi, gelecek planlarına ekleyelim"):** bugün bildirimin üstündeki `//` satırları editörde görünür (`src/frontend/DeclarationText.cpp` `commentAbove`), `/** … */` görünmez (denendi). Gelecek: `/** */`, `@param`, `@returns` (parametre açıklaması imza yardımında o parametreyle), `saqut check`'te adı tutmayan `@param` uyarısı; ardından kullanıcının kendi kodundan belge üretmek (`saqut docs`; komut yüzeyi kullanıcıya sorulur).
 6. **HTTPS/TLS:** 2.0'da yok, önünde nginx çalışır; FFI gelince sistemdeki OpenSSL ile yapılıp yapılamayacağı bakılır.
 7. **2.2:** `Symbol`. **Konuşulacak, karar değil:** `static`'in kapsamı, `is` ve birleşik tipler, struct'ın `Map` anahtarı olması, derlenmiş std'nin önbelleği.
 

@@ -8,6 +8,7 @@
 
 | Özellik | Örnek | Durum | Site: güncellenecek yer |
 |---|---|---|---|
+| Blok yorum editörde görünür | bildirimin üstündeki `/** … */` ya da `/* … */` içine yazılan her şey üzerine gelince, tamamlamada ve imza yardımında çıkar (`//` gibi); `@param` gibi etiketler olduğu gibi gösterilir, ayrıca işlenmez (kullanıcı, 2026-12-25) | birleşti, denetlendi | bekliyor: editör kurulumu |
 | Kısa ömürlü tek nesne döngüsü daha hızlı | aynı boydaki nesneler sayfaları doldurmuşken `new`/bırak döngüsü | birleşti, denetlendi | anlatılmaz (sürüm notu) |
 | Sondaki virgül | `[1, 2,]`, `enum E { A, B, }` | birleşti, denetlendi | bekliyor: diziler, enum |
 | `run` ve `build` da uyarı gösterir | `saqut run x.sqt`: bakılmayan `Result` uyarısı stderr'e, program başlamadan önce; çıkış kodu ve stdout aynı | birleşti, denetlendi | bekliyor: hatalar ("saqut check and the editor warn" cümlesi), komut satırı |
