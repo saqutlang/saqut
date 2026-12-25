@@ -138,6 +138,8 @@ int64_t httpClientSend(const HttpClientRequest &request, std::string &why) {
             if (incoming->connection < 0)
                 return -1;
         }
+        // the request's own connection, on behalf of the thread that asks
+        ResourceHold held(netCloseConnection, incoming->connection);
         bool silent = true;
         if (!exchange(*incoming, request, silent, why)) {
             why = timedOut(*incoming, why);
@@ -156,6 +158,7 @@ int64_t httpClientSend(const HttpClientRequest &request, std::string &why) {
         std::lock_guard<std::mutex> lock(table().lock);
         int64_t id = ++table().last;
         table().responses[id] = incoming;
+        resourceOpened(httpClientClose, id); // a leaf lock
         return id;
     }
 }

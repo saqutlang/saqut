@@ -4,6 +4,7 @@
 // a closed `File` gets an error instead of reaching a file opened later.
 #include "ForeignPrototypes.h"
 #include "runtime/RuntimeFunctions.h"
+#include "runtime/abandon.h"
 #include "runtime/ffi.h"
 #include "runtime/ffi_file.h"
 #include "runtime/heap.h"
@@ -22,7 +23,8 @@ namespace saqut::rt {
 
 struct OpenFile {
     std::mutex lock;
-    int descriptor = -1; // -1: closed
+    int descriptor = -1;    // -1: closed
+    bool abandoned = false; // the thread that was opening it died
     // What `readLine` has read ahead: [start, size) is not handed out yet, so the offset of the
     // descriptor is this many bytes beyond the position the program sees.
     std::string buffer;
@@ -95,7 +97,15 @@ void openWork(FileJob &job) {
         job.error = errno;
         return;
     }
-    job.file->descriptor = descriptor;
+    {
+        std::lock_guard<std::mutex> lock(job.file->lock);
+        // mutation 1024: a job that ends after its thread died keeps the file open
+        if (job.file->abandoned && compilerMutation() != 1024) {
+            ::close(descriptor);
+            return;
+        }
+        job.file->descriptor = descriptor;
+    }
     struct stat status{};
     if (::fstat(descriptor, &status) != 0)
         job.error = errno;
@@ -104,6 +114,20 @@ void openWork(FileJob &job) {
     else if (S_ISFIFO(status.st_mode) || S_ISSOCK(status.st_mode))
         job.error = kErrorNotRegular;
 }
+
+// The open that is under way on the pool: whichever of the job and the dying thread comes second
+// closes the descriptor.
+struct OpeningFile : Abandonable {
+    explicit OpeningFile(std::shared_ptr<OpenFile> file) : file(std::move(file)) {}
+    void abandon() override {
+        std::lock_guard<std::mutex> lock(file->lock);
+        file->abandoned = true;
+        if (file->descriptor >= 0)
+            ::close(file->descriptor);
+        file->descriptor = -1;
+    }
+    const std::shared_ptr<OpenFile> file;
+};
 
 // At most `size` bytes: what was read ahead first, then the file until `size` or its end.
 void readWorkOfFile(FileJob &job) {
@@ -253,9 +277,12 @@ int64_t rt_fs_open(void *path, int32_t mode) {
     auto job = fileJob(path, openWork);
     job->number = mode;
     job->file = std::make_shared<OpenFile>();
+    AbandonGuard guard(std::make_shared<OpeningFile>(job->file));
     if (!runFileJob(job))
         return -1;
-    return addFile(job->file);
+    int64_t id = addFile(job->file);
+    resourceOpened(rt_fs_file_close, id);
+    return id;
 }
 
 bool rt_fs_file_read(int64_t id, int32_t maximum, void *into) {

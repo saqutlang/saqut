@@ -2,6 +2,7 @@
 // its caller share the request; the eventfd in it belongs to the caller, who alone closes it.
 #include "runtime/net_resolve.h"
 
+#include "runtime/abandon.h"
 #include "runtime/config.h"
 #include "runtime/watcher.h"
 #include "support/CompilerMutation.h"
@@ -21,7 +22,15 @@ namespace saqut::rt {
 
 namespace {
 
-struct Request {
+struct Request : Abandonable {
+    // The caller died while it waited: the eventfd goes, and the answer finds nobody.
+    void abandon() override {
+        std::lock_guard<std::mutex> guard(lock);
+        if (done >= 0)
+            closeDescriptor(done);
+        done = -1;
+    }
+
     std::string host;
     int port = 0;
     std::mutex lock; // guards the rest
@@ -117,6 +126,7 @@ bool resolveHost(const std::string &host, int port, int64_t deadline,
     // mutation 814: the lookup is not bounded by the timeout
     if (compilerMutation() == 814)
         deadline = kNoDeadline;
+    AbandonGuard guard(request);
     WaitResult armed = armDescriptor(request->done, IoDirection::Read, deadline);
     submit(request);
     WaitResult waited = armed == WaitResult::Ready ? awaitDescriptor() : armed;

@@ -2,6 +2,7 @@
 // lookup and all of them.
 #include "runtime/net.h"
 
+#include "runtime/abandon.h"
 #include "runtime/net_resolve.h"
 #include "runtime/net_socket.h"
 #include "runtime/net_table.h"
@@ -16,6 +17,12 @@ namespace saqut::rt {
 
 namespace {
 
+struct ConnectingSocket : Abandonable {
+    explicit ConnectingSocket(int descriptor) : descriptor(descriptor) {}
+    void abandon() override { closeDescriptor(descriptor); } // the watcher waits for it
+    const int descriptor;
+};
+
 // The connected descriptor, or -1 with `why`.
 int connectTo(const SocketAddress &address, int64_t deadline, std::string &why) {
     int descriptor = openTcpSocket(address.family());
@@ -26,6 +33,7 @@ int connectTo(const SocketAddress &address, int64_t deadline, std::string &why) 
     int error = connect(descriptor, address.get(), address.size) == 0 ? 0 : errno;
     bool timedOut = false;
     if (error == EINPROGRESS || error == EINTR) {
+        AbandonGuard guard(std::make_shared<ConnectingSocket>(descriptor));
         WaitResult waited = armDescriptor(descriptor, IoDirection::Write, deadline);
         if (waited == WaitResult::Ready)
             waited = awaitDescriptor();

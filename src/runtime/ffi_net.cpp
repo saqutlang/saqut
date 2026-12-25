@@ -5,6 +5,7 @@
 #include "runtime/ffi.h"
 #include "runtime/heap.h"
 #include "runtime/net.h"
+#include "runtime/resources.h"
 #include "runtime/rt.h"
 
 #include <new>
@@ -32,27 +33,39 @@ template <class Result, class Body> Result guarded(void *why, Result failed, Bod
     return result;
 }
 
+// What the program itself opened is its thread's at once; std modules that use `net` inside (the
+// accept loop and the client of `http`) do not come through here.
+int64_t listed(int64_t id, ResourceCloser close) {
+    if (id > 0)
+        resourceOpened(close, id);
+    return id;
+}
+
 } // namespace
 
 extern "C" {
 
 int64_t rt_net_listen(void *address, int32_t port, void *why) {
     stackHeadroom();
-    return guarded(why, int64_t(-1), [&](std::string &text) {
+    int64_t id = guarded(why, int64_t(-1), [&](std::string &text) {
         return netListen(std::string(stringBytes(address)), port, text);
     });
+    return listed(id, netCloseListener);
 }
 
 int64_t rt_net_accept(int64_t listener, void *why) {
     stackHeadroom();
-    return guarded(why, int64_t(-1), [&](std::string &text) { return netAccept(listener, text); });
+    int64_t id =
+        guarded(why, int64_t(-1), [&](std::string &text) { return netAccept(listener, text); });
+    return listed(id, netCloseConnection);
 }
 
 int64_t rt_net_connect(void *host, int32_t port, int32_t timeout, void *why) {
     stackHeadroom();
-    return guarded(why, int64_t(-1), [&](std::string &text) {
+    int64_t id = guarded(why, int64_t(-1), [&](std::string &text) {
         return netConnect(std::string(stringBytes(host)), port, timeout, text);
     });
+    return listed(id, netCloseConnection);
 }
 
 bool rt_net_read(int64_t connection, int32_t max, void *into, void *why) {

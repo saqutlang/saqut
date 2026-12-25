@@ -28,6 +28,28 @@ void resourceOwn(ResourceCloser close, int64_t handle, const ObjHeader *carrier)
 void resourceForget(ResourceCloser close, int64_t handle);
 bool resourcesListed();
 
+// What has just been taken from the system is listed at once, before the thread may park or run
+// saQut code again (both can end it); `resourceOwn` with the carrier follows when a std struct
+// holds it.
+void resourceOpened(ResourceCloser close, int64_t handle);
+
+// Lists a numbered handle for as long as a runtime frame holds it. The frames of a dead thread are
+// never unwound, so the entry stays and the panic closes it. Only for numbers that are not used
+// again: a descriptor goes into an `AbandonGuard` (abandon.h).
+class ResourceHold {
+  public:
+    ResourceHold(ResourceCloser close, int64_t handle) : close_(close), handle_(handle) {
+        resourceOpened(close_, handle_);
+    }
+    ~ResourceHold() { resourceForget(close_, handle_); }
+    ResourceHold(const ResourceHold &) = delete;
+    ResourceHold &operator=(const ResourceHold &) = delete;
+
+  private:
+    ResourceCloser close_;
+    int64_t handle_;
+};
+
 // The graph of `root` is about to leave this thread: what its nodes carry is nobody's until
 // `resourceClaim(root)`.
 void resourceSend(const ObjHeader *root, const std::vector<const ObjHeader *> &nodes);

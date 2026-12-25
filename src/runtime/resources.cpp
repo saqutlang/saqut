@@ -107,6 +107,12 @@ void resourceOwn(ResourceCloser close, int64_t handle, const ObjHeader *carrier)
     all.listed.store(all.entries.size(), std::memory_order_relaxed);
 }
 
+void resourceOpened(ResourceCloser close, int64_t handle) {
+    // mutation 1022: it is listed only when a std struct takes it
+    if (compilerMutation() != 1022)
+        resourceOwn(close, handle, nullptr);
+}
+
 void resourceForget(ResourceCloser close, int64_t handle) {
     if (!resourcesListed())
         return;

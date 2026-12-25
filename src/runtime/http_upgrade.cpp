@@ -5,6 +5,7 @@
 #include "runtime/http_response.h"
 #include "runtime/http_state.h"
 #include "runtime/net.h"
+#include "runtime/resources.h"
 
 namespace saqut::rt {
 
@@ -22,11 +23,13 @@ int64_t httpUpgrade(int64_t id, const HttpFields &fields, std::string &why) {
         netCloseConnection(exchange.connection);
         return -1;
     }
+    // the exchange is gone from the list, and the write below may park
+    ResourceHold held(netCloseConnection, exchange.connection);
     HttpFields all = fields;
     all.emplace_back("Connection", "Upgrade");
     netSetTimeout(exchange.connection, exchange.server->times.replyMillis);
-    if (!netWrite(exchange.connection,
-                  serializeResponseHead(101, all, kHttpUntilClose, false), why))
+    if (!netWrite(exchange.connection, serializeResponseHead(101, all, kHttpUntilClose, false),
+                  why))
         return -1;
     netSetTimeout(exchange.connection, 0);
     if (auto attachment = netDetach(exchange.connection))

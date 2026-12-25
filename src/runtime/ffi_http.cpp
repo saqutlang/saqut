@@ -6,6 +6,7 @@
 #include "runtime/heap.h"
 #include "runtime/http_server.h"
 #include "runtime/net.h"
+#include "runtime/resources.h"
 #include "runtime/rt.h"
 
 #include <new>
@@ -46,13 +47,15 @@ int64_t rt_http_open(void *address, int32_t port, void *settings, void *why) {
     try {
         auto *header = static_cast<ArrayHeader *>(settings);
         const auto *values = static_cast<const int64_t *>(header->data);
-        server = httpOpen(std::string(stringBytes(address)), port, {values, values + header->len},
-                          text);
+        server =
+            httpOpen(std::string(stringBytes(address)), port, {values, values + header->len}, text);
     } catch (const std::bad_alloc &) {
         text = "out of memory";
     }
     if (server < 0)
         fillBytes(why, text);
+    else
+        resourceOpened(httpClose, server);
     return server;
 }
 
@@ -77,15 +80,20 @@ void rt_http_serve(int64_t connection) {
 
 int64_t rt_http_accept(int64_t server) {
     stackHeadroom();
-    return httpAccept(server);
+    int64_t exchange = httpAccept(server);
+    if (exchange > 0)
+        resourceOpened(httpAbandon, exchange);
+    return exchange;
 }
 
 // `texts` <- method, path, query, address, then name and value of every field.
 bool rt_http_request(int64_t exchange, void *texts, void *body) {
     stackHeadroom();
     HttpRequestData request;
-    if (!httpTakeRequest(exchange, request))
+    if (!httpTakeRequest(exchange, request)) {
+        resourceForget(httpAbandon, exchange); // over before it was handed out
         return false;
+    }
     std::vector<std::string> strings = {std::move(request.method), std::move(request.path),
                                         std::move(request.query), std::move(request.address)};
     for (auto &[name, value] : request.headers) {
@@ -168,6 +176,8 @@ int64_t rt_http_upgrade(int64_t exchange, void *fields, void *why) {
     int64_t result = -1;
     try {
         result = httpUpgrade(exchange, pairsOf(fields), text);
+        if (result > 0)
+            resourceOpened(netCloseConnection, result);
     } catch (const std::bad_alloc &) {
         text = "out of memory";
     }

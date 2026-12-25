@@ -3,10 +3,12 @@
 // on the descriptor watcher, never with `SIGCHLD`.
 #include "ForeignPrototypes.h"
 #include "runtime/RuntimeFunctions.h"
+#include "runtime/abandon.h"
 #include "runtime/environment.h"
 #include "runtime/ffi.h"
 #include "runtime/heap.h"
 #include "runtime/process.h"
+#include "runtime/resources.h"
 #include "runtime/rt.h"
 #include "runtime/scheduler.h"
 #include "runtime/sigpipe.h"
@@ -234,13 +236,20 @@ int64_t deadlineIn(int milliseconds) {
     return milliseconds > 0 ? nowNanos() + int64_t{milliseconds} * 1000000 : kNoDeadline;
 }
 
+// On the watcher's thread: a child of a dead `exec` ended.
+void reapAbandoned(int64_t ticket) {
+    int pidfd = static_cast<int>(ticket >> 32);
+    reapChild(static_cast<pid_t>(ticket & 0xffffffff));
+    close(pidfd);
+}
+
 // One `exec`: the pipes and the pidfd in an epoll descriptor of its own, which the watcher waits
 // for; so writing the input and reading both outputs happen at the same time.
-class Exec {
+class Exec : public Abandonable {
   public:
     Exec(std::string input, SpawnSettings settings, int timeout)
         : settings_(std::move(settings)), timeout_(timeout), input_(std::move(input)) {}
-    ~Exec() {
+    ~Exec() override {
         if (child_.pid > 0 && !reaped_) {
             killChild(child_.pid, settings_.ownGroup);
             reapChild(child_.pid);
@@ -254,6 +263,27 @@ class Exec {
     }
     Exec(const Exec &) = delete;
     Exec &operator=(const Exec &) = delete;
+
+    // The thread died while the child ran: the pipes close, the child is left to run and is
+    // reaped when it ends (K-139).
+    void abandon() override {
+        if (epoll_ >= 0)
+            closeDescriptor(epoll_);
+        epoll_ = -1;
+        closeAndForget(child_.in);
+        closeAndForget(child_.out);
+        closeAndForget(child_.err);
+        if (child_.pid > 0 && !reaped_) {
+            int64_t ticket = (static_cast<int64_t>(child_.pidfd) << 32) | child_.pid;
+            if (watchOnce(child_.pidfd, reapAbandoned, ticket))
+                child_.pidfd = -1;
+        }
+        child_.pid = -1; // no longer this object's to kill
+        // the object itself stays with the dead frame: its buffers need not
+        input_ = std::string();
+        output[0] = std::string();
+        output[1] = std::string();
+    }
 
     int run(std::vector<std::string> &arguments, bool withInput) {
         if (int error = spawnChild(arguments, withInput, settings_, child_))
@@ -645,11 +675,12 @@ int32_t rt_process_exec(void *program, void *args, void *input, int32_t hasInput
             auto *array = static_cast<ArrayHeader *>(input);
             std::string bytes(static_cast<const char *>(array->data),
                               static_cast<size_t>(hasInput != 0 ? array->len : 0));
-            Exec exec(std::move(bytes), std::move(settings), timeout);
-            error = exec.run(arguments, hasInput != 0);
-            results[0] = std::move(exec.output[0]);
-            results[1] = std::move(exec.output[1]);
-            code = exec.code;
+            auto exec = std::make_shared<Exec>(std::move(bytes), std::move(settings), timeout);
+            AbandonGuard guard(exec);
+            error = exec->run(arguments, hasInput != 0);
+            results[0] = std::move(exec->output[0]);
+            results[1] = std::move(exec->output[1]);
+            code = exec->code;
         }
     } catch (const std::bad_alloc &) {
         error = ENOMEM;
@@ -677,6 +708,8 @@ int64_t rt_process_start(void *program, void *args, void *directory, int32_t has
                                settings);
         if (error == 0)
             id = startProcess(arguments, settings, timeout, error);
+        if (id > 0)
+            resourceOpened(processAbandon, id);
     } catch (const std::bad_alloc &) {
         error = ENOMEM;
     }
@@ -730,6 +763,9 @@ void processAbandon(int64_t id) {
     {
         std::lock_guard<std::mutex> lock(processes().lock);
         if (Running *process = find(id)) {
+            // pipes that no channel has taken yet: the thread died between start and attach
+            closeAndForget(process->out);
+            closeAndForget(process->err);
             outputs[0] = process->outSource;
             outputs[1] = process->errSource;
         }
