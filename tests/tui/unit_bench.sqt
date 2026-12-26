@@ -1,0 +1,49 @@
+// Reading what `saqut bench --profile` prints: known lines become rows, the others stay.
+import { check, finish } from "check.sqt";
+import { benchRows, placedRows, BenchRow, BenchKind } from "../../tools/tui/data/bench_report.sqt";
+
+const REPORT : string = "big.sqt: 10 runs at -O3\n  min     2.04 s\n  median  2.08 s\n  max     2.40 s\n\n  compile 173.2 ms\n    read and parse            2.4 ms\n    functions compiled         32   (3 yours)\n\n  only 40 samples: the percentages are rough\n\n  where the time goes\n    threads and locks     2%\n    your code            98%\n\n  functions\n    crunch               98%   big.sqt:3\n    close of MdCtx        1%   openssl.sqt:24\n    something new here\nsaqut: the profiled program left no samples";
+
+int countOf(rows : BenchRow[], kind : BenchKind) {
+    let found : int = 0;
+    for (const row : BenchRow in rows) {
+        if (row.kind == kind) {
+            found += 1;
+        }
+    }
+    return found;
+}
+
+string texts(rows : BenchRow[]) {
+    let words : string[] = [];
+    for (const row : BenchRow in rows) {
+        words.push(row.text);
+    }
+    return words.join("|");
+}
+
+int main() {
+    let rows : BenchRow[] = benchRows(REPORT.split("\n"));
+    check("three times", countOf(rows, BenchKind.Time) == 3);
+    check("shares of kinds and functions", countOf(rows, BenchKind.Share) == 4);
+    let placed : int[] = placedRows(rows);
+    check("functions lead somewhere", placed.length == 2 && rows[placed[0]].place == "big.sqt:3" &&
+          rows[placed[0]].text == "crunch" && rows[placed[0]].percent == 98);
+    check("a name with spaces", rows[placed[1]].text == "close of MdCtx");
+    let all : string = texts(rows);
+    check("unknown lines stay", all.contains("something new here") &&
+          all.contains("left no samples") && all.contains("big.sqt: 10 runs") &&
+          all.contains("percentages are rough") && all.contains("functions compiled"));
+    check("the compile stages come last", rows[rows.length - 1].text.contains("functions compiled"));
+    let lines : int = 0;
+    for (const line : string in REPORT.split("\n")) {
+        if (line.trim() != "") {
+            lines += 1;
+        }
+    }
+    check("no line is lost", rows.length == lines);
+    check("nothing printed, no rows", benchRows([""]).isEmpty());
+    let odd : BenchRow[] = benchRows(["  where the time goes", "    half %", "    x y%", "  min soon"]);
+    check("odd lines are not read as shares", countOf(odd, BenchKind.Share) == 0 && odd.length == 4);
+    return finish("bench");
+}

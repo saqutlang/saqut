@@ -14,7 +14,14 @@ void defaults() {
     check("run", commandText(requestOf(newForm(Task.Run, "app.sqt"))) == "saqut run app.sqt");
     check("build", commandText(requestOf(newForm(Task.Build, "app.sqt"))) ==
           "saqut build app.sqt -o app");
-    check("bench", commandText(requestOf(newForm(Task.Bench, "app.sqt"))) == "saqut bench app.sqt");
+    check("bench", commandText(requestOf(newForm(Task.Bench, "app.sqt"))) == "saqut bench app.sqt --profile");
+    let off : Form = newForm(Task.Bench, "app.sqt");
+    off.profile = false;
+    off.level = 1;
+    check("bench without the profile", commandText(requestOf(off)) == "saqut bench app.sqt -O1");
+    off.profile = true;
+    check("bench with a level and the profile", line(requestOf(off)) == "bench|app.sqt|-O1|--profile");
+    check("rows of bench", rowsOf(Task.Bench).length == 4);
     check("profiling", commandText(requestOf(newForm(Task.Profile, "app.sqt"))) ==
           "saqut lab app.sqt");
     check("check takes no options", line(newRequest(Command.Check, "a.sqt")) == "check|a.sqt");
