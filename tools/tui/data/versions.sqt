@@ -1,0 +1,29 @@
+// What the corner of the screen says: the compiler's version and the system. The compiler does not
+// tell which LLVM it was built with, so none is shown.
+import { exec, findProgram, ExecResult } from "process";
+import { env } from "sys";
+import { osName, osArch } from "os";
+
+// The compiler to run: `SAQUT` (set by the launcher) or the one in PATH.
+export string compilerPath() {
+    let chosen : string = env("SAQUT") ?? "";
+    if (chosen != "") {
+        return chosen;
+    }
+    return findProgram("saqut") ?? "saqut";
+}
+
+export string compilerVersion(compiler : string) {
+    let result : ExecResult = exec(compiler, ["--version"]) catch e {
+        return "saQut not found";
+    };
+    let words : string[] = (result.output as string).trim().split(" ");
+    if (result.code != 0 || words.length < 2) {
+        return "saQut version unknown";
+    }
+    return "saQut " + words[words.length - 1];
+}
+
+export string systemName() {
+    return osName() + " " + osArch();
+}

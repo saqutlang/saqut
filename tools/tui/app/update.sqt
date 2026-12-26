@@ -1,0 +1,71 @@
+// One event changes the state. Timers it needs are started here.
+import { SIGHUP, SIGINT, SIGTERM, SIGCONT, SIGWINCH } from "process";
+import { size, Size } from "terminal";
+import { decode, giveUp, isWaiting } from "../input/decoder.sqt";
+import { InputEvent } from "../input/event.sqt";
+import { Model } from "model.sqt";
+import { Event, EventKind } from "event.sqt";
+import { after } from "sources.sqt";
+import { handleInput } from "actions.sqt";
+
+const ESCAPE_WAIT : int = 40;
+const INTRO_FRAME : int = 25;
+
+export void startModel(model : Model, events : channel<Event>) {
+    spawn after(events, INTRO_FRAME, EventKind.Tick, 0);
+}
+
+void measure(model : Model) {
+    let now : Size = size() catch e {
+        return; // keep the last size
+    };
+    model.columns = now.columns;
+    model.rows = now.rows;
+}
+
+void applyInput(model : Model, inputs : InputEvent[]) {
+    for (const input : InputEvent in inputs) {
+        handleInput(model, input);
+        if (model.quit) {
+            return;
+        }
+    }
+}
+
+void signal(model : Model, number : int) {
+    if (number == SIGWINCH || number == SIGCONT) {
+        measure(model);
+    } else if (number == SIGHUP || number == SIGINT || number == SIGTERM) {
+        model.quit = true;
+        model.exitCode = 128 + number;
+    }
+}
+
+export void update(model : Model, events : channel<Event>, next : Event) {
+    switch (next.kind) {
+        case EventKind.Input: {
+            applyInput(model, decode(model.decoder, next.data));
+            model.escapeTimer += 1;
+            if (isWaiting(model.decoder)) {
+                spawn after(events, ESCAPE_WAIT, EventKind.EscapeTimeout, model.escapeTimer);
+            }
+        }
+        case EventKind.InputClosed: {
+            model.quit = true;
+        }
+        case EventKind.EscapeTimeout: {
+            if (next.number == model.escapeTimer) {
+                applyInput(model, giveUp(model.decoder));
+            }
+        }
+        case EventKind.Signal: {
+            signal(model, next.number);
+        }
+        case EventKind.Tick: {
+            if (model.grown < 100) {
+                model.grown += 10;
+                spawn after(events, INTRO_FRAME, EventKind.Tick, 0);
+            }
+        }
+    }
+}

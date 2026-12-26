@@ -1,0 +1,38 @@
+// The bottom line: keys that can also be clicked.
+import { Frame, fill, drawText, paint } from "../screen/frame.sqt";
+import { TEXT, DIM, SURFACE, PINK, STYLE_BOLD } from "../screen/color.sqt";
+
+export struct Hint {
+    keys : string;
+    label : string;
+    action : string;
+}
+
+export struct HintSpot {
+    first : int;
+    last : int;
+    action : string;
+}
+
+// Draws as many hints as fit and returns where each one is, for the mouse.
+export HintSpot[] drawFooter(frame : Frame, hints : Hint[], message : string) {
+    let row : int = frame.rows - 1;
+    fill(frame, row, 0, 1, frame.columns, paint(TEXT, SURFACE));
+    let spots : HintSpot[] = [];
+    let column : int = 1;
+    for (const hint : Hint in hints) {
+        let first : int = column;
+        if (first + hint.keys.length + hint.label.length + 1 >= frame.columns) {
+            break;
+        }
+        column = drawText(frame, row, column, frame.columns, hint.keys,
+                          paint(PINK, SURFACE, STYLE_BOLD));
+        column = drawText(frame, row, column + 1, frame.columns, hint.label, paint(DIM, SURFACE));
+        spots.push({first = first, last = column - 1, action = hint.action});
+        column += 2;
+    }
+    if (message != "" && column + 4 < frame.columns) {
+        drawText(frame, row, column, frame.columns - 1, message, paint(TEXT, SURFACE));
+    }
+    return spots;
+}

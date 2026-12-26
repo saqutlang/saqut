@@ -1,0 +1,34 @@
+// The two lines on top: the name in the colors of the site, the versions in the corner, and a rule
+// that grows once when the screen opens.
+import { Frame, fill, drawText, paint } from "../screen/frame.sqt";
+import { TEXT, DIM, SURFACE, BACKGROUND, STYLE_BOLD, gradient } from "../screen/color.sqt";
+import { widthOf } from "../screen/text.sqt";
+
+export const HEADER_ROWS : int = 2;
+
+// `grown`: how much of the rule is drawn, 0 to 100. `versions` are cut from the left side of the
+// corner when there is no room.
+export void drawHeader(frame : Frame, versions : string[], grown : int) {
+    fill(frame, 0, 0, 1, frame.columns, paint(TEXT, SURFACE));
+    let name : string = "saQut";
+    let column : int = drawText(frame, 0, 1, frame.columns, "◆ ",
+                                paint(gradient(0, 8), SURFACE, STYLE_BOLD));
+    for (let i : int = 0; i < name.length; i += 1) {
+        column = drawText(frame, 0, column, frame.columns, name.at(i),
+                          paint(gradient(i, name.length), SURFACE, STYLE_BOLD));
+    }
+    let shown : string = versions.join(" · ");
+    let first : int = 0;
+    while (first < versions.length - 1 && widthOf(shown) > frame.columns - column - 3) {
+        first += 1;
+        shown = versions.slice(first, versions.length).join(" · ");
+    }
+    let start : int = frame.columns - widthOf(shown) - 1;
+    if (start > column + 1) {
+        drawText(frame, 0, start, frame.columns, shown, paint(DIM, SURFACE));
+    }
+    let length : int = frame.columns * grown / 100;
+    for (let x : int = 0; x < length; x += 1) {
+        drawText(frame, 1, x, frame.columns, "━", paint(gradient(x, frame.columns), BACKGROUND));
+    }
+}

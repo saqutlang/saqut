@@ -1,0 +1,27 @@
+// Everything that can happen arrives in one channel as one of these; only the main loop changes
+// the state.
+
+export enum EventKind {
+    Input,
+    InputClosed,
+    Signal,
+    // Nothing more arrived after an unfinished escape sequence.
+    EscapeTimeout,
+    Tick
+}
+
+// `data`: input bytes. `number`: the signal, or which timer this is.
+export struct Event {
+    kind : EventKind;
+    data : byte[];
+    number : int;
+}
+
+export Event event(kind : EventKind, data : byte[], number : int) {
+    return {kind = kind, data = data, number = number};
+}
+
+export Event event(kind : EventKind, number : int) {
+    let nothing : byte[] = [];
+    return {kind = kind, data = nothing, number = number};
+}

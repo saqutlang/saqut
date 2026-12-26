@@ -1,0 +1,26 @@
+// The whole state of the screen. Only the main loop writes it.
+import { Frame } from "../screen/frame.sqt";
+import { Decoder, newDecoder } from "../input/decoder.sqt";
+import { HintSpot } from "../views/footer.sqt";
+
+export struct Model {
+    columns : int;
+    rows : int;
+    versions : string[];
+    message : string;
+    // How much of the opening transition has run, 0 to 100.
+    grown : int;
+    hintSpots : HintSpot[];
+    decoder : Decoder;
+    escapeTimer : int;
+    quit : bool;
+    suspend : bool;
+    exitCode : int;
+}
+
+export Model newModel(columns : int, rows : int, versions : string[]) {
+    let spots : HintSpot[] = [];
+    return {columns = columns, rows = rows, versions = versions, message = "", grown = 0,
+            hintSpots = spots, decoder = newDecoder(), escapeTimer = 0, quit = false,
+            suspend = false, exitCode = 0};
+}

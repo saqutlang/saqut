@@ -1,0 +1,35 @@
+// The terminal screen of saQut (docs/PLAN.md, terminal screen). Run it through `saqut-tui`, which
+// also gives the terminal back after a panic or a crash.
+//     saqut run tools/tui/main.sqt [-- directory]
+import { exec, exit, ExecResult } from "process";
+import { isTTY } from "terminal";
+import { write } from "stdout";
+import { TerminalScreen } from "screen/terminal_screen.sqt";
+import { detectColorMode } from "screen/color.sqt";
+import { compilerPath, compilerVersion, systemName } from "data/versions.sqt";
+import { runScreen } from "app/loop.sqt";
+
+// What `saqut` alone does when there is no terminal: the help, exit code 2.
+Result<void> printHelp(compiler : string) {
+    let help : ExecResult = exec(compiler, ["help"])?;
+    write(help.output as string)?;
+    return;
+}
+
+int main() {
+    let compiler : string = compilerPath();
+    if (!isTTY()) {
+        printHelp(compiler) catch e {
+            print(e.message);
+        };
+        return 2;
+    }
+    let screen : TerminalScreen = {mode = detectColorMode(), shown = null};
+    let versions : string[] = [compilerVersion(compiler), systemName()];
+    let code : int = runScreen(screen, versions) catch e {
+        print(e.message);
+        yield 2;
+    };
+    exit(code);
+    return code;
+}

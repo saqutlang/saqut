@@ -1,0 +1,30 @@
+// The threads that feed the event channel. They only send; they never touch the state.
+import { read } from "stdin";
+import { sleep } from "thread";
+import { Event, EventKind, event } from "event.sqt";
+
+export void readInput(events : channel<Event>) {
+    while (true) {
+        let bytes : byte[] = read(4096) catch e {
+            events.send(event(EventKind.InputClosed, 0));
+            return;
+        };
+        if (bytes.isEmpty()) {
+            events.send(event(EventKind.InputClosed, 0));
+            return;
+        }
+        events.send(event(EventKind.Input, bytes, 0));
+    }
+}
+
+export void forwardSignals(received : channel<int>, events : channel<Event>) {
+    for (const number : int in received) {
+        events.send(event(EventKind.Signal, number));
+    }
+}
+
+// One shot: a timer that is not running costs nothing.
+export void after(events : channel<Event>, milliseconds : int, kind : EventKind, number : int) {
+    sleep(milliseconds);
+    events.send(event(kind, number));
+}

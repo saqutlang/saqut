@@ -1,0 +1,31 @@
+// What a key or a click does.
+import { InputEvent, Key, MouseAction } from "../input/event.sqt";
+import { HintSpot } from "../views/footer.sqt";
+import { Model } from "model.sqt";
+
+void runAction(model : Model, action : string) {
+    if (action == "quit") {
+        model.quit = true;
+    }
+}
+
+void click(model : Model, input : InputEvent) {
+    if (input.row == model.rows - 1) {
+        for (const spot : HintSpot in model.hintSpots) {
+            if (input.column >= spot.first && input.column <= spot.last) {
+                runAction(model, spot.action);
+                return;
+            }
+        }
+    }
+}
+
+export void handleInput(model : Model, input : InputEvent) {
+    if (input.key == Key.Interrupt || (input.key == Key.Letter && input.letter == "q")) {
+        model.quit = true;
+    } else if (input.key == Key.Suspend) {
+        model.suspend = true;
+    } else if (input.key == Key.Mouse && input.mouse == MouseAction.Press && input.button == 0) {
+        click(model, input);
+    }
+}

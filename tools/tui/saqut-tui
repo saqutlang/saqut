@@ -1,0 +1,42 @@
+#!/bin/sh
+# Starts the terminal screen and gives the terminal back however it ends, a panic or a crash of the
+# screen included. The screen's error output is kept and shown after the screen is left: written
+# on the alternate screen it would be lost.
+#     saqut-tui [directory]
+here=$(dirname "$(readlink -f "$0")")
+SAQUT=${SAQUT:-saqut}
+export SAQUT
+
+if ! [ -t 0 ] || ! [ -t 1 ]; then
+    "$SAQUT" help
+    exit 2
+fi
+
+saved=$(stty -g)
+errors=$(mktemp) || exit 2
+child=
+
+restore() {
+    printf '\033[?1006l\033[?1002l\033[?1000l\033[?7h\033[0m\033[?25h\033[?1049l'
+    stty "$saved" 2>/dev/null
+    cat "$errors" >&2
+    rm -f "$errors"
+}
+forward() {
+    [ -n "$child" ] && kill -s "$1" "$child" 2>/dev/null
+}
+trap 'forward HUP' HUP
+trap 'forward INT' INT
+trap 'forward TERM' TERM
+
+exec 3<&0
+"$SAQUT" run "$here/main.sqt" -- "$@" <&3 2>"$errors" &
+child=$!
+# a trapped signal ends `wait` early: wait again while the screen is still there
+while :; do
+    wait "$child"
+    code=$?
+    kill -0 "$child" 2>/dev/null || break
+done
+restore
+exit "$code"

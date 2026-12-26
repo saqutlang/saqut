@@ -1,0 +1,18 @@
+// State to frame. No terminal is needed.
+import { Frame, newFrame } from "../screen/frame.sqt";
+import { drawHeader } from "../views/header.sqt";
+import { drawFooter, Hint } from "../views/footer.sqt";
+import { isTooSmall, drawTooSmall } from "../views/too_small.sqt";
+import { Model } from "model.sqt";
+
+export Frame render(model : Model) {
+    let frame : Frame = newFrame(model.columns, model.rows);
+    if (isTooSmall(frame)) {
+        drawTooSmall(frame);
+        return frame;
+    }
+    drawHeader(frame, model.versions, model.grown);
+    let hints : Hint[] = [{keys = "q", label = "quit", action = "quit"}];
+    model.hintSpots = drawFooter(frame, hints, model.message);
+    return frame;
+}
