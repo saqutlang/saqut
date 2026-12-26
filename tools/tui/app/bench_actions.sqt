@@ -3,7 +3,10 @@ import { placedRows, BenchRow } from "../data/bench_report.sqt";
 import { sourceOf, SourcePlace } from "../data/source_place.sqt";
 import { Command } from "../data/request.sqt";
 import { Job } from "../data/job_state.sqt";
-import { Tab, resultRows } from "../views/console.sqt";
+import { Tab } from "../views/console.sqt";
+import { resultRows, hasRows } from "../data/result.sqt";
+import { newRequest } from "../data/request.sqt";
+import { startRequest } from "commands.sqt";
 import { benchHeight } from "../views/bench_view.sqt";
 import { scrolledTo, Pane, Box } from "../views/layout.sqt";
 import { Model } from "model.sqt";
@@ -18,7 +21,7 @@ export bool onResult(model : Model) {
     let job : Job = model.job else {
         return false;
     };
-    return job.command == Command.Bench && model.tab == Tab.Monitor && model.console &&
+    return hasRows(job.command) && model.tab == Tab.Monitor && model.console &&
            (model.screen == Screen.Running ||
             (model.screen == Screen.Project && model.focus == Pane.Source));
 }
@@ -75,5 +78,16 @@ export void openResult(model : Model, events : channel<Event>, editor : bool) {
         model.edit = place;
     } else {
         showPlace(model, events, place);
+    }
+}
+
+// `t`: the same file built or benched several ways.
+export void compare(model : Model, events : channel<Event>) {
+    let job : Job = model.job else { return; };
+    let command : Command = job.command;
+    if (command == Command.Build) {
+        startRequest(model, events, newRequest(Command.CompareBuild, job.request.file));
+    } else if (command == Command.Bench) {
+        startRequest(model, events, newRequest(Command.CompareBench, job.request.file));
     }
 }

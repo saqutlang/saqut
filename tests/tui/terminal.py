@@ -186,8 +186,14 @@ class Terminal:
     def close(self):
         if not self.exited():
             for pid in session_processes(self.pid):
-                os.kill(pid, signal.SIGKILL)
-            os.kill(self.pid, signal.SIGKILL)
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            try:  # it may have ended in between
+                os.kill(self.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
             os.waitpid(self.pid, 0)
         os.close(self.master)
         os.close(self.slave)

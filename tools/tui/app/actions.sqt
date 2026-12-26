@@ -7,7 +7,7 @@ import { Command } from "../data/request.sqt";
 import { lineCount, lineAt } from "../data/output_log.sqt";
 import { diagnosticOf, Diagnostic } from "../data/diagnostic.sqt";
 import { startCommand, stopCommand } from "commands.sqt";
-import { onResult, moveResult, openResult } from "bench_actions.sqt";
+import { onResult, moveResult, openResult, compare } from "bench_actions.sqt";
 import { isSplit, isRunning, consoleBox } from "queries.sqt";
 import { Screen } from "screens.sqt";
 import { scrolledTo, bodyRows, Pane } from "../views/layout.sqt";
@@ -287,6 +287,12 @@ export void runAction(model : Model, events : channel<Event>, action : string) {
         case "bench": startCommand(model, events, Command.Bench);
         case "check": startCommand(model, events, Command.Check);
         case "stop": stopCommand(model);
+        case "why": startCommand(model, events, Command.Why);
+        case "compare": {
+            if (onResult(model)) {
+                compare(model, events);
+            }
+        }
         case "editor": {
             if (onResult(model)) {
                 openResult(model, events, true);
@@ -315,6 +321,8 @@ string actionOfKey(letter : string) {
         case "m": return "monitor";
         case "o": return "output";
         case "e": return "editor";
+        case "t": return "compare";
+        case "y": return "why";
         default: return "";
     }
     return "";

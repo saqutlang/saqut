@@ -1,0 +1,40 @@
+// The result view of a job: which commands have one, and its rows.
+import { Job } from "job_state.sqt";
+import { Command } from "request.sqt";
+import { lineCount, lineAt } from "output_log.sqt";
+import { benchRows, BenchRow, BenchKind } from "bench_report.sqt";
+import { buildRows } from "build_report.sqt";
+
+// Whether there is a first tab beside the plain output.
+export bool hasFirstTab(command : Command) {
+    return command == Command.Run || command == Command.Bench || command == Command.Build ||
+           command == Command.CompareBuild || command == Command.CompareBench;
+}
+
+export bool hasRows(command : Command) {
+    return hasFirstTab(command) && command != Command.Run;
+}
+
+export BenchRow[] resultRows(job : Job) {
+    let lines : string[] = [];
+    for (let i : int = 0; i < lineCount(job.log); i += 1) {
+        lines.push(lineAt(job.log, i));
+    }
+    if (job.command == Command.Bench || job.command == Command.CompareBench) {
+        return benchRows(lines);
+    }
+    let rows : BenchRow[] = [];
+    for (const fact : string in job.facts) {
+        rows.push({kind = BenchKind.Time, text = fact, percent = 0, place = ""});
+    }
+    if (job.command == Command.CompareBuild) {
+        for (const line : string in lines) {
+            rows.push({kind = BenchKind.Plain, text = line, percent = 0, place = ""});
+        }
+        return rows;
+    }
+    for (const row : BenchRow in buildRows(lines)) {
+        rows.push(row);
+    }
+    return rows;
+}

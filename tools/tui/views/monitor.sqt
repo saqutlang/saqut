@@ -73,8 +73,24 @@ Box drawTail(frame : Frame, body : Box, log : OutputLog) {
             width = body.width};
 }
 
+// What the finished run used, as far as it was sampled.
+Box drawTotals(frame : Frame, whole : Box, metrics : Metrics) {
+    let hundredths : long = metrics.ticks;
+    let text : string = "peak memory " + memoryText(metrics.peak) + " · processor time " +
+                        (hundredths / 100).toString() + "." +
+                        (hundredths % 100).toString().padStart(2, "0") + " s (at the last sample)";
+    drawClipped(frame, whole.row, whole.column + 1, whole.column + whole.width, text,
+                paint(TEXT, BACKGROUND, STYLE_BOLD));
+    return {row = whole.row + 2, column = whole.column, height = whole.height - 2,
+            width = whole.width};
+}
+
 export void drawMonitor(frame : Frame, whole : Box, job : Job) {
-    let body : Box = drawTail(frame, whole, job.log);
+    let area : Box = whole;
+    if (job.phase == Phase.Done && !job.metrics.memory.isEmpty()) {
+        area = drawTotals(frame, whole, job.metrics);
+    }
+    let body : Box = drawTail(frame, area, job.log);
     let left : int = body.column + 1;
     let width : int = body.width - 2;
     let right : int = left + width;

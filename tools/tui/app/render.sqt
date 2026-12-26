@@ -21,6 +21,7 @@ import { Model } from "model.sqt";
 import { layoutOf, isRunning, targetFile, consoleBox } from "queries.sqt";
 import { Screen } from "screens.sqt";
 import { Command } from "../data/request.sqt";
+import { hasRows } from "../data/result.sqt";
 import { onResult } from "bench_actions.sqt";
 import { drawMenu, menuBox } from "../views/menu.sqt";
 import { drawOptions, optionsBox } from "../views/options.sqt";
@@ -105,7 +106,7 @@ string resultName(model : Model) {
     let job : Job = model.job else {
         return "monitor";
     };
-    return if (job.command == Command.Bench) { yield "result"; } else { yield "monitor"; };
+    return if (hasRows(job.command)) { yield "result"; } else { yield "monitor"; };
 }
 
 // The keys of the screen shown, on the bottom line.
@@ -133,7 +134,7 @@ Hint[] hintsOf(model : Model) {
             let first : Hint = if (isRunning(model)) { yield hint("s", "STOP", "stop"); }
                                else { yield hint("esc", "back to the options", "back"); };
             if (onResult(model)) {
-                return [first, hint("↑↓", "function", ""), hint("⏎", "show line", ""),
+                return [first, hint("t", "compare", "compare"), hint("⏎", "show line", ""),
                         hint("e", "editor", "editor"), hint("o", "output", "output"),
                         hint("m", "result", "monitor"), hint("q", "quit", "quit")];
             }

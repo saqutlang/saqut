@@ -67,17 +67,17 @@ def test_build_options_write_the_command(top):
     click_on(t, "○ v3")
     t.wait_for("-o 'my app' --cpu v3", "a processor")
     click_on(t, " -O1 ")
-    t.wait_for("--cpu v3 -O1", "a level")
+    t.wait_for("--cpu v3 --trace -O1", "a level")
     click_on(t, "Output name")
     t.send("-q")
-    t.wait_for("-o 'my app-q' --cpu v3 -O1", "q is a letter of the name")
+    t.wait_for("-o 'my app-q' --cpu v3 --trace -O1", "q is a letter of the name")
     t.send("\x7f\x7f")
     t.wait_for("-o 'my app' --cpu", "erased")
     click_on(t, "▶ Start")
     t.wait_for("exit 0 after", "built")
     assert os.access(os.path.join(top, "my app"), os.X_OK)
     escape(t, "Output name")
-    assert t.find("--cpu v3 -O1"), "the options are kept"
+    assert t.find("--cpu v3 --trace -O1"), "the options are kept"
     escape(t, HOME)
     # the file is remembered for the next command
     t.send("\x1b[B\r")

@@ -11,7 +11,7 @@ import { diagnosticOf, Diagnostic } from "../data/diagnostic.sqt";
 import { drawMonitor } from "monitor.sqt";
 import { Box } from "layout.sqt";
 import { Spot } from "spot.sqt";
-import { benchRows, BenchRow } from "../data/bench_report.sqt";
+import { hasFirstTab, hasRows, resultRows } from "../data/result.sqt";
 import { drawBench } from "bench_view.sqt";
 
 export enum Tab {
@@ -52,12 +52,12 @@ void drawTabs(frame : Frame, box : Box, job : Job, tab : Tab, focused : bool, sp
     }
     let column : int = box.column + 2;
     let tabs : Tab[] = [Tab.Output];
-    if (job.command == Command.Run || job.command == Command.Bench) {
+    if (hasFirstTab(job.command)) {
         tabs = [Tab.Monitor, Tab.Output];
     }
     for (const one : Tab in tabs) {
         let label : string = if (one == Tab.Output) { yield " o Output "; }
-                             else if (job.command == Command.Bench) { yield " m Result "; }
+                             else if (hasRows(job.command)) { yield " m Result "; }
                              else { yield " m Monitor "; };
         let how_color : int = if (one == tab) { yield ACCENT; } else { yield DIM; };
         let style : int = if (one == tab) { yield STYLE_BOLD | STYLE_UNDERLINE; } else { yield 0; };
@@ -72,7 +72,13 @@ void drawTabs(frame : Frame, box : Box, job : Job, tab : Tab, focused : bool, sp
     drawClipped(frame, box.row, column + 1, right, commandText(job.request), paint(DIM, SURFACE));
 }
 
-int lineColor(text : string) {
+int lineColor(text : string, why : bool) {
+    if (why && text.startsWith("        + ")) {
+        return ACCENT;
+    }
+    if (why && text.startsWith("        - ")) {
+        return WARNING;
+    }
     let found : opt<Diagnostic> = diagnosticOf(text);
     if (found != null) {
         let one : Diagnostic = found else { return TEXT; };
@@ -92,14 +98,6 @@ string shortened(text : string) {
     return basename(one.path) + text.slice(one.path.length, text.length);
 }
 
-export BenchRow[] resultRows(job : Job) {
-    let lines : string[] = [];
-    for (let i : int = 0; i < lineCount(job.log); i += 1) {
-        lines.push(lineAt(job.log, i));
-    }
-    return benchRows(lines);
-}
-
 void drawOutput(frame : Frame, box : Box, job : Job, top : int, selected : int) {
     let right : int = box.column + box.width;
     let count : int = lineCount(job.log);
@@ -115,11 +113,21 @@ void drawOutput(frame : Frame, box : Box, job : Job, top : int, selected : int) 
             drawText(frame, row, box.column, right, "▶", paint(ACCENT, ground, STYLE_BOLD));
         }
         drawClipped(frame, row, box.column + 1, right, shortened(text),
-                    paint(lineColor(text), ground, style));
+                    paint(lineColor(text, job.command == Command.Why), ground, style));
     }
     if (count == 0 && job.phase == Phase.Done) {
         drawText(frame, box.row + 3, box.column + 1, right, "(no output)", paint(DIM, BACKGROUND));
     }
+}
+
+string noteOf(command : Command) {
+    if (command == Command.Build) {
+        return "t: compare processor levels and -O0 / -O3 (six builds)";
+    }
+    if (command == Command.Bench) {
+        return "t: compare -O0 / -O3 · exact time of every function: Profiling in the menu";
+    }
+    return "";
 }
 
 // The status lines under the tabs; then the tab's content.
@@ -147,10 +155,11 @@ export void drawConsole(frame : Frame, box : Box, job : Job, tab : Tab, top : in
         note = "click a line, or ↑↓ and ⏎, to go there";
     }
     drawClipped(frame, box.row + 2, box.column + 1, right, note, paint(DIM, BACKGROUND));
-    if (tab == Tab.Monitor && job.command == Command.Bench) {
+    if (tab == Tab.Monitor && hasRows(job.command)) {
         let result : Box = {row = box.row + 3, column = box.column, height = box.height - 3,
                             width = box.width};
-        drawBench(frame, result, resultRows(job), top, selected, job.phase == Phase.Done, spots);
+        drawBench(frame, result, resultRows(job), top, selected, job.phase == Phase.Done,
+                  noteOf(job.command), spots);
     } else if (tab == Tab.Monitor) {
         let body : Box = {row = box.row + 3, column = box.column, height = box.height - 3,
                           width = box.width};

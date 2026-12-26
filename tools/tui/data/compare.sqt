@@ -1,0 +1,14 @@
+// The shell scripts behind `t`: the same command several times. Their arguments are the compiler and
+// the file; what they build goes to a folder of their own, removed at the end.
+
+export const COMPARE_BUILD : string =
+    "d=$(mktemp -d) || exit 2; trap 'rm -rf \"$d\"' EXIT; trap 'exit 143' TERM INT\n" +
+    "printf '%-10s %-6s %14s %14s\\n' processor level 'size (bytes)' 'compile time'\n" +
+    "for c in v1 v2 v3; do for o in 0 3; do\n" +
+    "  out=$(\"$1\" build \"$2\" -o \"$d/p\" --cpu $c -O$o --trace 2>&1) ||" +
+    " {{ printf '%s\\n' \"$out\"; exit 1; }}\n" +
+    "  t=$(printf '%s\\n' \"$out\" | sed -n 's/^compile time \\(.*\\);.*/\\1/p')\n" +
+    "  printf '%-10s -O%-4s %14s %14s\\n' $c $o $(wc -c <\"$d/p\") \"$t\"\n" +
+    "done; done";
+
+export const COMPARE_BENCH : string = "\"$1\" bench \"$2\" -O0 && \"$1\" bench \"$2\" -O3";

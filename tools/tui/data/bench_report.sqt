@@ -7,7 +7,9 @@ export enum BenchKind {
     // "min", "median" or "max" and its time.
     Time,
     // A share of the time: a kind of work, or a function with its place.
-    Share
+    Share,
+    // One of the timed runs; `percent` is of the slowest.
+    Run
 }
 
 export struct BenchRow {
@@ -60,10 +62,49 @@ opt<BenchRow> shareOf(line : string, withPlace : bool) {
     return row;
 }
 
+// The milliseconds of "run  1.8 ms", -1 for any other line.
+double runTime(line : string) {
+    let words : string[] = line.words();
+    if (words.length != 3 || words[0] != "run") {
+        return -1.0;
+    }
+    let value : double = double.parse(words[1]) catch e {
+        return -1.0;
+    };
+    if (words[2] == "us") {
+        return value / 1000.0;
+    }
+    return if (words[2] == "ms") { yield value; }
+           else if (words[2] == "s") { yield value * 1000.0; }
+           else { yield -1.0; };
+}
+
+void measureRuns(rows : BenchRow[]) {
+    let slowest : double = 0.0;
+    for (const row : BenchRow in rows) {
+        if (row.kind == BenchKind.Run && runTime(row.text) > slowest) {
+            slowest = runTime(row.text);
+        }
+    }
+    for (let i : int = 0; i < rows.length; i += 1) {
+        if (rows[i].kind == BenchKind.Run && slowest > 0.0) {
+            rows[i].percent = (runTime(rows[i].text) * 100.0 / slowest) as<truncate> int;
+        }
+    }
+}
+
+void append(rows : BenchRow[], more : BenchRow[]) {
+    for (const row : BenchRow in more) {
+        rows.push(row);
+    }
+}
+
 // The times and where the time goes first; what the compilation took after them.
 export BenchRow[] benchRows(lines : string[]) {
     let rows : BenchRow[] = [];
     let compile : BenchRow[] = [];
+    // printed before the times, shown after them
+    let runs : BenchRow[] = [];
     let section : string = "";
     for (const line : string in lines) {
         let words : string = line.trim();
@@ -87,6 +128,14 @@ export BenchRow[] benchRows(lines : string[]) {
         }
         if (isTime(line)) {
             rows.push({kind = BenchKind.Time, text = words, percent = 0, place = ""});
+            if (words.startsWith("max")) {
+                append(rows, runs);
+                runs = [];
+            }
+            continue;
+        }
+        if (runTime(line) >= 0.0) {
+            runs.push({kind = BenchKind.Run, text = words, percent = 0, place = ""});
             continue;
         }
         if (section == "where the time goes" || section == "functions") {
@@ -99,9 +148,9 @@ export BenchRow[] benchRows(lines : string[]) {
         }
         rows.push(plain(line));
     }
-    for (const row : BenchRow in compile) {
-        rows.push(row);
-    }
+    append(rows, runs);
+    append(rows, compile);
+    measureRuns(rows);
     return rows;
 }
 

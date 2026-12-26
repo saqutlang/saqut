@@ -78,8 +78,12 @@ int benchCommand(const char *path, const backend::JitOptions &options,
             return reportFailure(errors, code);
         times.push_back(milliseconds);
     }
-    std::sort(times.begin(), times.end());
     std::printf("%s: %d runs at -O%u\n", path, kRuns, options.optLevel);
+    // for a program that draws the runs (saQut's screen); not part of the report
+    if (std::getenv("SAQUT_BENCH_RUNS"))
+        for (double milliseconds : times)
+            printTime("run", milliseconds);
+    std::sort(times.begin(), times.end());
     printTime("min", times.front());
     printTime("median", (times[(kRuns - 1) / 2] + times[kRuns / 2]) / 2);
     printTime("max", times.back());

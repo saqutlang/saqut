@@ -6,7 +6,12 @@ export enum Command {
     Build,
     Bench,
     Check,
-    Lab
+    Lab,
+    // `ir --why`: what was optimized, by source line.
+    Why,
+    // Several builds or benches in a row, to compare them.
+    CompareBuild,
+    CompareBench
 }
 
 export const CPU_NAMES : string[] = ["v1", "v2", "v3", "v4", "native"];
@@ -37,6 +42,9 @@ export string commandName(command : Command) {
         case Command.Bench: return "bench";
         case Command.Check: return "check";
         case Command.Lab: return "lab";
+        case Command.Why: return "ir";
+        case Command.CompareBuild: return "build";
+        case Command.CompareBench: return "bench";
     }
     return "";
 }
@@ -57,8 +65,14 @@ export string[] argumentsOf(request : Request) {
             line.push(request.cpu);
         }
     }
-    if (request.command != Command.Check && request.command != Command.Lab &&
-        request.level != DEFAULT_LEVEL) {
+    if (request.command == Command.Build) {
+        line.push("--trace");
+    }
+    if (request.command == Command.Why) {
+        line.push("--why");
+    }
+    if ((request.command == Command.Run || request.command == Command.Build ||
+         request.command == Command.Bench) && request.level != DEFAULT_LEVEL) {
         line.push("-O" + request.level.toString());
     }
     if (request.profile) {
@@ -87,6 +101,12 @@ export string shellQuote(text : string) {
 }
 
 export string commandText(request : Request) {
+    if (request.command == Command.CompareBuild) {
+        return "saqut build " + shellQuote(request.file) + " --trace, v1 v2 v3 at -O0 and -O3";
+    }
+    if (request.command == Command.CompareBench) {
+        return "saqut bench " + shellQuote(request.file) + ", -O0 then -O3";
+    }
     let words : string[] = ["saqut"];
     for (const argument : string in argumentsOf(request)) {
         words.push(shellQuote(argument));

@@ -7,8 +7,6 @@ import { BenchRow, BenchKind } from "../data/bench_report.sqt";
 import { Box } from "layout.sqt";
 import { Spot } from "spot.sqt";
 
-const NOTE : string = "exact time of every function: Profiling in the menu (a measured run)";
-
 // Rows of the result itself; the last line of the box is the note.
 export int benchHeight(box : Box) {
     return box.height - 1;
@@ -35,7 +33,7 @@ void drawShare(frame : Frame, row : int, box : Box, one : BenchRow, ground : int
 
 // `chosen`: the row that is selected, -1 for none. `done`: the command has ended.
 export void drawBench(frame : Frame, box : Box, rows : BenchRow[], top : int, chosen : int,
-                      done : bool, spots : Spot[]) {
+                      done : bool, note : string, spots : Spot[]) {
     let right : int = box.column + box.width;
     if (rows.isEmpty()) {
         drawClipped(frame, box.row, box.column + 1, right,
@@ -57,6 +55,13 @@ export void drawBench(frame : Frame, box : Box, rows : BenchRow[], top : int, ch
         }
         switch (one.kind) {
             case BenchKind.Share: drawShare(frame, row, box, one, ground, style);
+            case BenchKind.Run: {
+                let after : int = drawText(frame, row, box.column + 2, right,
+                                           one.text.padEnd(18, " "), paint(TEXT, ground, style));
+                for (let step : int = 0; step < one.percent / 5; step += 1) {
+                    drawText(frame, row, after + step, right, "━", paint(ACCENT, ground));
+                }
+            }
             case BenchKind.Heading:
                 drawClipped(frame, row, box.column + 1, right, one.text,
                             paint(DIM, ground, style | STYLE_BOLD));
@@ -72,6 +77,6 @@ export void drawBench(frame : Frame, box : Box, rows : BenchRow[], top : int, ch
                         action = "bench:" + (top + i).toString()});
         }
     }
-    drawClipped(frame, box.row + box.height - 1, box.column + 1, right, NOTE,
+    drawClipped(frame, box.row + box.height - 1, box.column + 1, right, note,
                 paint(DIM, BACKGROUND));
 }

@@ -13,7 +13,7 @@ string line(request : Request) {
 void defaults() {
     check("run", commandText(requestOf(newForm(Task.Run, "app.sqt"))) == "saqut run app.sqt");
     check("build", commandText(requestOf(newForm(Task.Build, "app.sqt"))) ==
-          "saqut build app.sqt -o app");
+          "saqut build app.sqt -o app --trace");
     check("bench", commandText(requestOf(newForm(Task.Bench, "app.sqt"))) == "saqut bench app.sqt --profile");
     let off : Form = newForm(Task.Bench, "app.sqt");
     off.profile = false;
@@ -30,11 +30,11 @@ void defaults() {
 void choices() {
     let build : Form = newForm(Task.Build, "app.sqt");
     build.cpu = "v3";
-    check("processor", commandText(requestOf(build)) == "saqut build app.sqt -o app --cpu v3");
+    check("processor", commandText(requestOf(build)) == "saqut build app.sqt -o app --cpu v3 --trace");
     build.cpu = "native";
     build.level = 1;
     check("processor and level", line(requestOf(build)) ==
-          "build|app.sqt|-o|app|--cpu|native|-O1");
+          "build|app.sqt|-o|app|--cpu|native|--trace|-O1");
     let run : Form = newForm(Task.Run, "app.sqt");
     run.level = 0;
     run.cpu = "v4";
@@ -52,7 +52,7 @@ void names() {
           defaultOutput("a.sqt") == "a" && defaultOutput("") == "");
     let form : Form = newForm(Task.Build, "my app.sqt");
     check("a space is quoted", commandText(requestOf(form)) ==
-          "saqut build 'my app.sqt' -o 'my app'");
+          "saqut build 'my app.sqt' -o 'my app' --trace");
     check("the arguments are not quoted", argumentsOf(requestOf(form))[1] == "my app.sqt");
     check("a quote in a name", shellQuote("it's") == "'it'\\''s'");
     check("what a shell would read", shellQuote("a;rm $x") == "'a;rm $x'" &&
