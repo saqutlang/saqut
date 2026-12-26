@@ -32,7 +32,8 @@ std::string calledName(const SyntaxNode &callee) {
 
 } // namespace
 
-// Only the entry file: an imported file shows its own warnings when it is checked itself.
+// The entry file; `check` also looks at the user's imported files. `run`, `build` and an editor
+// leave an imported file to show its own warnings when it is checked itself.
 void FlowChecker::warnIgnoredResult(const SyntaxNode &statement, Ty type) {
     const SyntaxNode *call = &statement;
     // mutation 577: a call in parentheses is not seen
@@ -40,7 +41,10 @@ void FlowChecker::warnIgnoredResult(const SyntaxNode &statement, Ty type) {
         call = call->children[0];
     if (!program_.wantsWarnings || call->kind != NodeKind::Call || !type.is(TyKind::Result))
         return;
-    if (module_->index != 0 && compilerMutation() != 574) // mutation 574: imports warn too
+    // mutation 1178: `check` is silent about imports
+    bool imports = (program_.wholeFileSet && compilerMutation() != 1178) ||
+                   compilerMutation() == 574; // mutation 574: imports warn too
+    if (module_->index != 0 && (!imports || module_->isStandard))
         return;
     if (compilerMutation() == 573 && type.element() == Ty::Void) // mutation 573
         return;

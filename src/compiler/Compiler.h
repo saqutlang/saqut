@@ -50,6 +50,9 @@ struct CheckOptions {
     // Also report the warnings of the type checker (an ignored `Result`), for the entry file. An
     // editor check always does; `check`, `run` and `build` ask (DECISIONS.md K-165).
     bool warnings = false;
+    // `check` (any file may be looked at): no `main` is needed, and the warnings of the imported
+    // files of the user are reported too, never those of the standard library.
+    bool wholeFileSet = false;
     // `run` and `build`: a program with errors shows its errors without these warnings.
     bool warningsNeedCleanProgram = false;
     // Check a function of the standard library only when the program reaches it (most of it is
