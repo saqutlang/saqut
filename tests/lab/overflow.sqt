@@ -1,0 +1,9 @@
+// A stack overflow is a panic like any other: the report is still written.
+int down(n : int) {
+    let below : int[] = [down(n + 1)];
+    return below[0];
+}
+int main() {
+    print(down(0));
+    return 0;
+}

@@ -1,0 +1,11 @@
+// A large standard library function is not inlined: a wait inside it has no line of the
+// program's around it, and its place is the function of the program that was running.
+import { exec, ExecResult } from "process";
+void run() {
+    let result : Result<ExecResult> = exec("sleep", ["0.05"]);
+    print("done");
+}
+int main() {
+    run();
+    return 0;
+}

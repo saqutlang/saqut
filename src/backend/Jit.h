@@ -11,6 +11,10 @@
 #include <string>
 #include <vector>
 
+namespace saqut::lab {
+struct Plan;
+}
+
 namespace saqut::backend {
 
 class PassTimes;
@@ -28,6 +32,8 @@ struct JitOptions {
     // AOT only, `bench --profile` (K-146): line information and frame pointers, and the program
     // samples itself into this file. Empty: not profiled.
     std::string profileOutput;
+    // AOT only, `saqut lab` (K-179): what to count and time. Null: not measured.
+    std::shared_ptr<const lab::Plan> lab;
     // `run --perf`: write /tmp/perf-<pid>.map, with these names for the symbols (backend/PerfMap.h).
     bool perfMap = false;
     std::map<std::string, std::string> perfNames;

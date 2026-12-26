@@ -1,0 +1,26 @@
+// What the report calls things: C calls made inside the standard library, the runs of a thread
+// and the types behind channels, arrays and spawned arguments.
+import { sha256 } from "openssl";
+struct Item { name : string; price : int; }
+int crunch(n : int) {
+    let s : int = 0;
+    for (let i : int = 0; i < n; i += 1) { s = (s * 31 + i) % 1000003; }
+    return s;
+}
+void worker(jobs : channel<int>, results : channel<int>) {
+    for (const j : int in jobs) { results.send(crunch(j)); }
+}
+int main() {
+    let jobs : channel<int> = channel<int>(4);
+    let results : channel<int> = channel<int>(100);
+    for (let i : int = 0; i < 6; i += 1) { spawn worker(jobs, results); }
+    for (let i : int = 0; i < 60; i += 1) { jobs.send(500000); }
+    jobs.close();
+    let sum : int = 0;
+    for (let i : int = 0; i < 60; i += 1) { sum = (sum + (results.receive() ?? 0)) % 1000; }
+    let items : Item[] = [];
+    for (let i : int = 0; i < 20000; i += 1) { items.push({name = "n" + (i as string), price = i}); }
+    for (let i : int = 0; i < 5; i += 1) { const d : byte[] = sha256(("abc" + (i as string)) as byte[]) ?? []; print(d.length); }
+    print(sum); print(items.length);
+    return 0;
+}

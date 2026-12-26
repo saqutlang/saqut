@@ -1,0 +1,43 @@
+// Forty calls into C from two places, then references passed around and objects made.
+extern "libz.so.1" {
+    long crc32(seed : long, data : byte[], count : int);
+    long adler32(seed : long, data : byte[], count : int);
+}
+class Node {
+    public value : int;
+    public next : opt<Node>;
+    Node(value : int, next : opt<Node>) {
+        this.value = value;
+        this.next = next;
+    }
+}
+void early(data : byte[]) {
+    for (let i : int = 0; i < 39; i += 1) {
+        let sum : long = crc32(0, data, data.length);
+    }
+}
+void late(data : byte[]) {
+    let sum : long = adler32(1, data, data.length);
+}
+Node build(count : int) {
+    let head : Node = new Node(0, null);
+    for (let i : int = 1; i < count; i += 1) {
+        head = new Node(i, head);
+    }
+    return head;
+}
+void keep(all : Node[], one : Node) {
+    for (let i : int = 0; i < 100; i += 1) {
+        all.push(one);
+    }
+}
+int main() {
+    let data : byte[] = [1, 2, 3];
+    early(data);
+    late(data);
+    let list : Node = build(1000);
+    let all : Node[] = [];
+    keep(all, list);
+    print(all.length);
+    return 0;
+}

@@ -1,0 +1,36 @@
+// Many threads that wait on a channel and on the clock while they move between processors: no
+// call is lost, and time spent waiting is not time spent running.
+import { sleep, setMaxRunning } from "thread";
+int step(x : int) {
+    return x + 1;
+}
+void work(out : channel<int>, rounds : int) {
+    let total : int = 0;
+    for (let i : int = 0; i < rounds; i += 1) {
+        total = step(total);
+        if (i % 1000 == 0) {
+            sleep(1);
+        }
+    }
+    out.send(total);
+}
+void slow(out : channel<int>) {
+    sleep(60);
+    out.send(1);
+}
+int main() {
+    setMaxRunning(4);
+    let out : channel<int> = channel<int>(0);
+    for (let i : int = 0; i < 16; i += 1) {
+        spawn work(out, 20000);
+    }
+    let sum : int = 0;
+    for (let i : int = 0; i < 16; i += 1) {
+        sum += out.receive() ?? 0;
+    }
+    print(sum);
+    let last : channel<int> = channel<int>(0);
+    spawn slow(last);
+    print(last.receive() ?? 0);
+    return 0;
+}

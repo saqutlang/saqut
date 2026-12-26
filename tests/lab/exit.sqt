@@ -1,0 +1,16 @@
+// `exit` inside a function; standard input and the arguments reach the program.
+import { exit } from "process";
+import { args } from "sys";
+import { readLine } from "stdin";
+void leave() {
+    exit(7);
+}
+int main() {
+    let line : opt<string> = readLine() catch e {
+        yield null;
+    };
+    print(line ?? "nothing");
+    print(args().join(","));
+    leave();
+    return 0;
+}

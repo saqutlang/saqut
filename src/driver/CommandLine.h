@@ -13,6 +13,7 @@ struct CommandLine {
     std::string command;
     const char *file = nullptr;
     const char *outPath = nullptr;
+    const char *livePath = nullptr;       // `lab --live`
     const char *function = nullptr;       // `ir --fn`
     const char *cpu = nullptr;            // `build --cpu`, `ir --cpu`
     bool assembly = false;                // `ir --asm`

@@ -9,6 +9,14 @@
 
 namespace saqut::backend::lowering {
 
+// `saqut lab` reads the note after optimization; the optimizer does not look at it.
+inline void keepNote(llvm::Instruction *at, const lir::Instruction &I) {
+    if (!I.note.empty())
+        at->setMetadata(
+            "saqut.note",
+            llvm::MDNode::get(at->getContext(), llvm::MDString::get(at->getContext(), I.note)));
+}
+
 class InstructionFamily {
   protected:
     explicit InstructionFamily(ValueLowering &values) : values_(values) {}

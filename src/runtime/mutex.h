@@ -12,6 +12,11 @@
 namespace saqut::rt {
 
 struct Memory;
+#ifdef SAQUT_LAB
+namespace lab {
+struct Object;
+}
+#endif
 
 inline constexpr uint64_t kWaiting = uint64_t(1) << 63;
 
@@ -29,6 +34,9 @@ struct Mutex : Handle {
     bool poisoned = false;           // the owner died inside (guarded by `lock`)
     int64_t value = 0;
     bool references = false;
+#ifdef SAQUT_LAB
+    lab::Object *lab = nullptr;
+#endif
 };
 
 inline Mutex &asMutex(void *handle) { return *static_cast<Mutex *>(static_cast<Handle *>(handle)); }

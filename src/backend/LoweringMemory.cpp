@@ -109,6 +109,7 @@ llvm::Value *MemoryLowering::store(const Instruction &I) {
     if (I.ordering != Ordering::NotAtomic)
         S->setAtomic(ordering(I.ordering));
     tagMemoryClass(S, I.memoryClass);
+    keepNote(S, I);
     return nullptr;
 }
 
@@ -122,8 +123,10 @@ llvm::Value *MemoryLowering::elementAddress(const Instruction &I) {
 }
 
 llvm::Value *MemoryLowering::atomicReadModifyWrite(const Instruction &I) {
-    return b_.CreateAtomicRMW(rmwOp(I.rmw), op(I, 0), op(I, 1), llvm::MaybeAlign(),
-                              ordering(I.ordering));
+    auto *changed = b_.CreateAtomicRMW(rmwOp(I.rmw), op(I, 0), op(I, 1), llvm::MaybeAlign(),
+                                       ordering(I.ordering));
+    keepNote(changed, I);
+    return changed;
 }
 
 llvm::Value *MemoryLowering::compareExchange(const Instruction &I) {

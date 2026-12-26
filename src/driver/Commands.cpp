@@ -7,6 +7,7 @@
 #include "driver/ExecCommand.h"
 #include "driver/HirDriver.h"
 #include "driver/IrCommand.h"
+#include "driver/LabCommand.h"
 #include "driver/LirDriver.h"
 #include "driver/SqtDriver.h"
 #include "driver/TraceCommand.h"
@@ -107,15 +108,19 @@ int checkFlags(const Request &request) {
         return code;
     if (int code = checkCpuFlag(request))
         return code;
-    if (line.outPath && request.command != "build")
+    if (request.command == "lab" && line.options.debugger)
+        return mistake("--debug does not go with lab");
+    if (line.outPath && request.command != "build" && request.command != "lab")
         return mistake("-o belongs to build: saqut build <file.sqt> -o <output>");
+    if (line.livePath && request.command != "lab")
+        return mistake("--live belongs to lab: saqut lab <file.sqt> --live <path>");
     if ((line.function || line.assembly) && request.command != "ir")
         return mistake("--fn and --asm belong to ir: saqut ir <file.sqt> [--fn <name>] [--asm]");
     // mutation 510: the flag is silently dropped
     if (line.profile && request.command != "bench" && compilerMutation() != 510)
         return mistake("--profile belongs to bench: saqut bench <file.sqt> --profile");
     if (!line.programArgs.empty() && request.command != "run" && request.command != "bench" &&
-        request.command != "exec")
+        request.command != "exec" && request.command != "lab")
         return mistake("arguments after `--` are for a program: saqut run <file.sqt> -- ...");
     if (line.runtimeFlag && request.command != "run" && request.command != "exec")
         return mistake("--cycles only works with run: an executable has its own settings");
@@ -193,11 +198,21 @@ int inspect(const Request &request) {
     return benchCommand(request.file, line.options, line.programArgs, line.profile);
 }
 
+// A temporary command of the laboratory branch (K-179): not in the help text.
+int lab(const Request &request) {
+    if (!request.isSource())
+        return mistake("lab needs a .sqt file: saqut lab <file.sqt> [-o report.txt]");
+    openStandardDescriptors();
+    return labCommand(request.file, request.line.options,
+                      {request.line.outPath, request.line.livePath}, request.line.programArgs);
+}
+
 // The commands that work on one file.
 int runFileCommand(const Request &request) {
     const std::string &command = request.command;
     bool known = command == "run" || command == "build" || command == "check" || command == "ir" ||
-                 command == "bench" || command == "exec" || command == "fmt" || command == "lower";
+                 command == "bench" || command == "exec" || command == "fmt" || command == "lower" ||
+                 command == "lab";
     if (!known) {
         std::fprintf(stderr,
                      "saqut: unknown command '%s' (run, build, check, ir, bench, exec, docs, lsp, "
@@ -225,6 +240,8 @@ int runFileCommand(const Request &request) {
         return check(request);
     if (command == "ir" || command == "bench")
         return inspect(request);
+    if (command == "lab")
+        return lab(request);
     if (command == "fmt")
         return request.isHeavyIr() ? hirFmt(request.file) : lirFmt(request.file);
     if (!request.isHeavyIr())

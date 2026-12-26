@@ -204,6 +204,8 @@ std::optional<int> parseCommandLine(int argc, char **argv, CommandLine &line) {
         }
         if (is(argv[i], "-o"))
             code = parseValue(argc, argv, i, line.outPath, "a file name: -o <output>");
+        else if (is(argv[i], "--live"))
+            code = parseValue(argc, argv, i, line.livePath, "a file name: --live <path>");
         else if (is(argv[i], "--fn"))
             code = parseValue(argc, argv, i, line.function, "a function name: --fn <name>");
         else if (is(argv[i], "--cpu"))

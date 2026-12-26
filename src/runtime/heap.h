@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "runtime/lab/Hooks.h"
 #include "runtime/config.h"
 #include "support/CompilerMutation.h"
 
@@ -105,6 +106,7 @@ inline void heapCountReused(Heap *heap, Page *page) {
 // page of its class that has a freed block, and the release of a block whose page stays partly
 // used. Everything else is out of line. Not zeroed; never null (panics on out-of-memory).
 inline void *heapAlloc(Heap *heap, size_t bytes, BlockKind kind) {
+    SAQUT_LAB_HOOK(allocated(bytes));
     if (__builtin_expect(bytes - 1 < 256 && !gHeapSlowOnly, 1)) {
         Page *page = heap->partial[(int)kind][((bytes + 15) >> 4) - 1];
         if (__builtin_expect(page != nullptr && page->freeList != nullptr, 1)) {

@@ -3,6 +3,7 @@
 
 #include "runtime/ffi.h"
 #include "support/CompilerMutation.h"
+#include "runtime/lab/Hooks.h"
 
 #include <atomic>
 #include <cerrno>
@@ -142,6 +143,8 @@ void restoreTerminal() {
 }
 
 void endProcess(int code) {
+    if (compilerMutation() != 1140) // mutation 1140: a panic or `exit` leaves no report
+        lab::programEnding();
     gEnding.store(true);
     if (compilerMutation() != 901)
         restoreTerminal();

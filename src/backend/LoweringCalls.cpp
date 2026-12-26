@@ -42,6 +42,7 @@ llvm::Value *CallLowering::call(const Instruction &I) {
         args.push_back(op(I, i));
     auto *F = maps_.functions.at(I.callee);
     auto *C = b_.CreateCall(F, args, I.type->isVoid() ? "" : n);
+    keepNote(C, I);
     C->setCallingConv(F->getCallingConv()); // a mismatch = UB
     if (I.tail && !shadowStack_.active())
         C->setTailCall();

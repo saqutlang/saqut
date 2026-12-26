@@ -1,0 +1,16 @@
+// A panic ends the program inside a function, another thread still waiting.
+import { sleep } from "thread";
+void idle() {
+    sleep(10000);
+}
+int boom(index : int) {
+    let items : int[] = [1];
+    return items[index];
+}
+int main() {
+    spawn idle();
+    sleep(10);
+    print("before");
+    print(boom(5));
+    return 0;
+}

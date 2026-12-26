@@ -7,6 +7,7 @@
 #include "driver/Linker.h"
 #include "driver/OutputFile.h"
 #include "heavyir/RuntimeDeclarations.h"
+#include "lab/Plan.h"
 #include "lightir/Builder.h"
 #include "support/CompileClock.h"
 #include "support/CompilerMutation.h"
@@ -60,6 +61,14 @@ void addEntryBridge(lir::Module &module, const backend::JitOptions &options) {
     if (profile) // the sampler starts before the runtime has any thread
         builder.call(hir::declareRuntimeFunction(module, hir::RuntimeId::rt_profile_start),
                      {module.addString("saqut.profile.output", options.profileOutput, true)});
+    if (options.lab) { // the lab starts before the runtime has any thread
+        const lab::Plan &plan = *options.lab;
+        builder.call(hir::declareRuntimeFunction(module, hir::RuntimeId::rt_lab_start),
+                     {module.addString("saqut.lab.output", plan.output, true),
+                      module.addString("saqut.lab.table", lab::tableText(plan), true),
+                      module.addString("saqut.lab.program", plan.programFolder, true),
+                      module.addString("saqut.lab.compiler", plan.compilerFolder, true)});
+    }
     builder.call(init, {main->arg(0), main->arg(1)});
     builder.ret(builder.call(finish, {builder.call(run, {})}));
 }
@@ -68,8 +77,10 @@ void addEntryBridge(lir::Module &module, const backend::JitOptions &options) {
 // `out`, so a failure leaves whatever was there.
 int writeExecutable(const lir::Module &module, const backend::JitOptions &options,
                     const std::string &out) {
-    bool profile = !options.profileOutput.empty();
-    if (!checkLinkerFiles(profile))
+    RuntimeKind runtime = options.lab                     ? RuntimeKind::Lab
+                          : !options.profileOutput.empty() ? RuntimeKind::Profile
+                                                           : RuntimeKind::Plain;
+    if (!checkLinkerFiles(runtime))
         return 1;
     BuildDirectory directory;
     if (!directory.create(out))
@@ -87,7 +98,7 @@ int writeExecutable(const lir::Module &module, const backend::JitOptions &option
                                    std::filesystem::copy_options::overwrite_existing, failed);
     {
         StageTimer timer(CompileStage::Link);
-        if (!linkExecutable(object, linked, profile))
+        if (!linkExecutable(object, linked, runtime))
             return 1;
     }
     if (std::rename(linked.c_str(), out.c_str()) != 0) {
@@ -106,7 +117,9 @@ std::unique_ptr<lir::Module> lowerProgram(const hir::Module &module,
                                           const backend::JitOptions &options) {
     StageTimer timer(CompileStage::Lower);
     std::string error;
-    auto lowered = lowerChecked(module, error, options.debugger, !options.profileOutput.empty());
+    // `lab` wants the lines of the calls, without changing the code
+    auto lowered = lowerChecked(module, error, options.debugger, !options.profileOutput.empty(),
+                                options.lab != nullptr, options.lab != nullptr);
     if (!lowered) {
         std::fprintf(stderr, "saqut: %s\n", error.c_str());
         return nullptr;
