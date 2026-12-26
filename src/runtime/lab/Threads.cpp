@@ -38,6 +38,7 @@ struct Session {
     uint64_t startTicks = ticks();
     double startMilliseconds = 0;
     bool written = false;
+    std::unordered_map<uint32_t, std::string> definitions; // places of functions, as sites
 };
 
 // Never destroyed: other threads may still run while the process exits.
@@ -96,6 +97,27 @@ double ticksSoFar(const Session &session) {
     return rate > 0 ? rate : 1;
 }
 
+// Where `recorder` is: the call of its running operation, or else (the call is inside the standard
+// library only) the definition of the innermost function of the program. The lock is held.
+Site placeOf(Session &session, const Recorder &recorder) {
+    if (recorder.site)
+        return recorder.site;
+    auto user = [&](const Node *node) {
+        return recorder.isFunction(node->number) &&
+               session.program.entries[node->number].kind == 'u';
+    };
+    const Node *node = recorder.current;
+    for (size_t i = recorder.callers.size(); !user(node); node = recorder.callers[--i])
+        if (i == 0)
+            return nullptr;
+    std::string &site = session.definitions[node->number];
+    if (site.empty()) {
+        const Entry &entry = session.program.entries[node->number];
+        site = entry.file + ":" + std::to_string(entry.line) + "\t" + entry.name;
+    }
+    return site.c_str();
+}
+
 // The session's lock is held.
 void addWait(Session &session, Recorder &recorder, uint64_t start, uint64_t duration,
              bool preempted, bool unfinished) {
@@ -103,7 +125,7 @@ void addWait(Session &session, Recorder &recorder, uint64_t start, uint64_t dura
     if (!preempted) {
         wait.kind = waitKindOf(session.program.entries[recorder.operation].name);
         wait.object = recorder.object;
-        wait.site = recorder.site;
+        wait.site = placeOf(session, recorder);
     }
     double rate = ticksSoFar(session);
     session.program.waits.leastListed = static_cast<uint64_t>(leastWait() * rate);
@@ -154,8 +176,8 @@ Recorder *recorderHere() { return slot<Recorder>(currentThread(), saqut::lab::kR
 Object *newObject(bool channel, int64_t capacity) {
     Recorder *recorder = recorderHere();
     std::lock_guard<std::mutex> lock(gSession->lock);
-    return gSession->program.waits.newObject(channel, recorder ? recorder->site : nullptr,
-                                             capacity);
+    Site created = recorder ? placeOf(*gSession, *recorder) : nullptr;
+    return gSession->program.waits.newObject(channel, created, capacity);
 }
 
 // The running operation works on `object`.

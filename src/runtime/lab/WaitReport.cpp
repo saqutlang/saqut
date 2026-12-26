@@ -103,10 +103,10 @@ void Waits::writeChannels(std::FILE *out, double rate) const {
     size_t onesided = 0;
     for (const Object *it : channels) {
         const char *what = nullptr;
-        if (it->sends && !it->receives)
+        // mutation 1146: a channel nobody reads is not said
+        if (it->sends && !it->receives && compilerMutation() != 1146)
             what = "sent to, never received from";
-        // mutation 1146: a channel fed by the system is said to be never sent to
-        else if (it->receives && !it->sends && (!it->fed || compilerMutation() == 1146))
+        else if (it->receives && !it->sends && !it->fed)
             what = "received from, never sent to";
         if (!what)
             continue;

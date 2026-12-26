@@ -206,6 +206,7 @@ void timeFunctions(llvm::Module &module, Timers &timers) {
 // The innermost line of the program's own code that leads to `call`: what the user wrote, also
 // when the call is inside an inlined function of the standard library.
 std::string siteOf(const llvm::CallInst &call, const Plan &plan) {
+    std::string site;
     for (const llvm::DILocation *at = call.getDebugLoc().get(); at; at = at->getInlinedAt()) {
         std::filesystem::path file = at->getFilename().str();
         if (file.is_relative() && !at->getDirectory().empty())
@@ -218,11 +219,12 @@ std::string siteOf(const llvm::CallInst &call, const Plan &plan) {
         std::string name = function ? function->getName().str() : std::string();
         if (name.find(".lambda.") != std::string::npos)
             name = "lambda";
-        // mutation 1150: the line of the standard library instead of the program's
-        unsigned line = compilerMutation() == 1150 ? call.getDebugLoc().getLine() : at->getLine();
-        return file.filename().string() + ":" + std::to_string(line) + "\t" + name;
+        site = file.filename().string() + ":" + std::to_string(at->getLine()) + "\t" + name;
+        // mutation 1150: the outermost line of the program instead of the innermost
+        if (compilerMutation() != 1150)
+            break;
     }
-    return {};
+    return site;
 }
 
 // The bytes of a string constant of the program.

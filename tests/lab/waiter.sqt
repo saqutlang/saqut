@@ -1,0 +1,19 @@
+// `napper` runs next to nothing beside the busy loop, but all the waiting is its own.
+import { sleep } from "thread";
+void busy() {
+    let sum : int = 0;
+    for (let i : int = 0; i < 60000000; i += 1) {
+        sum = (sum + i * 7) % 1000003;
+    }
+    print(sum);
+}
+void napper() {
+    for (let i : int = 0; i < 2; i += 1) {
+        sleep(10);
+    }
+}
+int main() {
+    busy();
+    napper();
+    return 0;
+}

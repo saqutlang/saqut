@@ -243,5 +243,15 @@ at_least "unfinished receive is counted" "$(kind_ms 'channel receive')" 10
 at_least "unfinished send is counted" "$(kind_ms 'channel send')" 10
 agrees unfinished.sqt
 
+same_as_run site.sqt
+grep -q 'sleep, nap  site.sqt:5, main thread' report.txt
+check "an inlined function keeps its own line" $? "$report"
+same_as_run byvalue.sqt
+grep -q 'files and processes, run  byvalue.sqt:4, main thread' report.txt
+check "a wait with no line of its own names the function" $? "$report"
+fold=1 same_as_run waiter.sqt
+tree | grep -q '|napper$'
+check "a function that only waits is not folded" $? "$report"
+
 echo "lab: $((checks - failures))/$checks checks passed"
 [ "$failures" = 0 ]
