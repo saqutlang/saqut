@@ -8,6 +8,7 @@
 
 | Özellik | Örnek | Durum | Site: güncellenecek yer |
 |---|---|---|---|
+| Yok sayılan `Result` ipucu `yield` istemez | `handle it with work(...) catch e { ... };` (değerli `Result` için de) | birleşmeyi bekliyor | anlatılmaz (sürüm notu) |
 | Editörde tip adının üstüne gelince üyeleri listelenir | enum'un bütün değerleri, class'ın alan ve metot imzaları (gövdesiz), struct alanları, interface ve `extern` bloğu imzaları | birleşti, denetlendi | editor-setup |
 
 ## 2.0.0-rc.1 (2026-12-26)

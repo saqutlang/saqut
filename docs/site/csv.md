@@ -301,8 +301,7 @@ int main() {
     show("a,b\n1\n");
     show("a,a\n");
     show("");
-    let made : Result<Csv> = newCsv(["a"], [["1", "2"]]);
-    let none : Csv = made catch e {
+    newCsv(["a"], [["1", "2"]]) catch e {
         print(e.message);
         return 0;
     };

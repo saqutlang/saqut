@@ -432,16 +432,14 @@ true
 Giving a name to `tcpListen`, or connecting to a port where nobody listens:
 
 ```saqut title="neterrors.sqt"
-import { tcpListen, tcpConnect, lookup, Listener, Connection } from "net";
+import { tcpListen, tcpConnect, lookup } from "net";
 
 int main() {
-    let connection : Connection = tcpConnect("127.0.0.1", 1, 1000) catch e {
+    tcpConnect("127.0.0.1", 1, 1000) catch e {
         print(e.message);
-        yield {id = 0, remoteAddress = "", remotePort = 0};
     };
-    let server : Listener = tcpListen("localhost", 8080) catch e {
+    tcpListen("localhost", 8080) catch e {
         print(e.message);
-        yield {id = 0, port = 0};
     };
     return 0;
 }

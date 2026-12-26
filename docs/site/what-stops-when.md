@@ -25,9 +25,8 @@ When something goes wrong, one of three things happens:
 import { readFile } from "fs";
 
 int main() {
-    let data : byte[] = readFile("missing.txt") catch e {
+    readFile("missing.txt") catch e {
         print(e.message);
-        yield [];
     };
     let n : int = int.parse("x") ?? 0;
     print(n);

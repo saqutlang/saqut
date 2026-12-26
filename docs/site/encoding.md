@@ -219,9 +219,8 @@ The conversions `text as byte[]` and `bytes as string` exist today. `bytes as st
 import { decode } from "utf8";
 
 int main() {
-    let text : string = decode([104 as byte, 255 as byte]) catch e {
+    decode([104 as byte, 255 as byte]) catch e {
         print(e.message);
-        yield "";
     };
     return 0;
 }
