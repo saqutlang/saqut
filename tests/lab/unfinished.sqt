@@ -1,0 +1,18 @@
+// The program ends by `exit` while a thread still waits to receive and another to send.
+import { sleep } from "thread";
+import { exit } from "process";
+void receiver(input : channel<int>) {
+    let got : int = input.receive() ?? 0;
+}
+void sender(output : channel<int>) {
+    output.send(1);
+}
+int main() {
+    let never : channel<int> = channel<int>(1);
+    let full : channel<int> = channel<int>(0);
+    spawn receiver(never);
+    spawn sender(full);
+    sleep(20);
+    exit(0);
+    return 0;
+}

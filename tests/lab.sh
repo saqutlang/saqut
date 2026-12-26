@@ -169,5 +169,79 @@ lab recursion.sqt --debug
 is "--debug is refused" "$code" 2
 is "not in the help" "$("$SAQUT" help | grep -c 'saqut lab')" 0
 
+# ---- waiting
+# the `by kind` lines: total milliseconds and number of one kind
+kind_ms() { section 'waiting (' | awk -v k="$1" '{ n = $0; sub(/^ *[0-9]+ +[0-9.]+  /, "", n); if (n == k) s = $2 } END { print s + 0 }'; }
+kind_waits() { section 'waiting (' | awk -v k="$1" '{ n = $0; sub(/^ *[0-9]+ +[0-9.]+  /, "", n); if (n == k) s = $1 } END { print s + 0 }'; }
+# the rows of the channel table: waits(send) ms waits(receive) ms values held capacity channel
+channels() { section 'channels (the one' | awk '$1 ~ /^[0-9]+$/ && NF >= 9'; }
+close_to() { # name, a, b: equal up to what rounding to microseconds loses
+  awk -v a="$2" -v b="$3" 'BEGIN { d = a - b; if (d < 0) d = -d; exit !(d < 0.05) }'
+  check "$1" $? "$2 and $3 differ
+$report"
+}
+agrees() { # file: the tree, the kinds and the channel table tell the same
+  local send receive
+  send=$(kind_ms 'channel send')
+  receive=$(kind_ms 'channel receive')
+  close_to "$1: sends in the tree and by kind" "$(column 4 channel.send)" "$send"
+  close_to "$1: receives in the tree and by kind" "$(column 4 channel.receive)" "$receive"
+  close_to "$1: sends by channel and by kind" "$(channels | awk '{ s += $2 } END { print s + 0 }')" "$send"
+  close_to "$1: receives by channel and by kind" "$(channels | awk '{ s += $4 } END { print s + 0 }')" "$receive"
+}
+
+same_as_run channels.sqt
+agrees channels.sqt
+is "the clogging channel is first, with its line" "$(channels | head -1 | awk '{ print $7, $NF }')" "1 (channels.sqt:24)"
+at_least "its senders waited for the slow receiver" "$(channels | head -1 | awk '{ print $2 }')" 30
+section 'channels (the one' | grep -q 'senders wait most in produce  channels.sqt:16'
+check "the waiting function and line are named" $? "$report"
+section 'channels used on one side only' | grep -q 'channels.sqt:26): sent to, never received from'
+check "written and never read" $? "$report"
+section 'channels used on one side only' | grep -q 'channels.sqt:27): received from, never sent to'
+check "read and never written" $? "$report"
+is "values through a channel" "$(channels | awk '/channels.sqt:24\)/ { print $5 }')" 10
+is "capacity 100 channel held values" "$(channels | awk '/channels.sqt:23\)/ { print $6 >= 1 }')" 1
+grep -q 'channel send on channel #2 (channels.sqt:24), produce  channels.sqt:16, thread spawned' report.txt
+check "a long wait says what, where and which thread" $? "$report"
+grep -q '^busiest second: second 0,' report.txt
+check "busiest second" $? "$report"
+
+export SAQUT_LAB_MIN_WAIT=100000
+lab channels.sqt -o report.txt
+is "a high threshold lists no wait" "$(grep -c '^longest waits' report.txt)" 0
+at_least "but still counts them" "$(kind_waits 'channel send')" 8
+unset SAQUT_LAB_MIN_WAIT
+
+same_as_run crowd.sqt
+agrees crowd.sqt
+# 15 values and 6 ends: at most 21 receives of the workers' channel
+[ "$(channels | awk '/crowd.sqt:25\)/ { print $3 }')" -le 21 ]
+check "a receive woken several times waited once" $? "$report"
+[ "$(kind_waits 'channel receive')" -le "$(column 5 channel.receive)" ]
+check "no more waits than operations" $? "$report"
+[ "$(kind_waits 'channel send')" -le "$(column 5 channel.send)" ]
+check "no more waits than sends" $? "$report"
+
+same_as_run mutex.sqt
+is "mutex locks" "$(section 'mutexes' | awk '/mutex #/ { print $1 }')" 8
+at_least "waiting for a lock" "$(kind_ms mutex)" 50
+at_least "the longest hold" "$(section 'mutexes' | awk '/mutex #/ { print $4 }')" 40
+section 'mutexes' | grep -q 'held longest by slowHolder  mutex.sqt:4'
+check "who held the lock longest" $? "$report"
+section 'mutexes' | grep -q 'threads wait most in quick  mutex.sqt:13'
+check "who waited for it" $? "$report"
+
+lab poison.sqt -o report.txt
+is "poison: the program goes on" "$out" on
+at_least "poison: the waiter's wait ended" "$(kind_ms mutex)" 15
+at_least "poison: the dead thread's sleep" "$(kind_ms sleep)" 80
+
+same_as_run unfinished.sqt
+is "unfinished waits are listed" "$(grep -c '(still waiting at the end)' report.txt)" 2
+at_least "unfinished receive is counted" "$(kind_ms 'channel receive')" 10
+at_least "unfinished send is counted" "$(kind_ms 'channel send')" 10
+agrees unfinished.sqt
+
 echo "lab: $((checks - failures))/$checks checks passed"
 [ "$failures" = 0 ]

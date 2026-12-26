@@ -1,0 +1,43 @@
+// Many senders and receivers on four workers. Every value wakes every waiting receiver: one
+// receive that is woken several times still waited once. `close` wakes the ones left.
+import { sleep, setMaxRunning } from "thread";
+void consume(input : channel<int>, done : channel<int>) {
+    let sum : int = 0;
+    while (true) {
+        let got : int = input.receive() ?? -1;
+        if (got < 0) {
+            break;
+        }
+        sum += got;
+    }
+    done.send(sum);
+}
+void feed(output : channel<int>, done : channel<int>) {
+    for (let i : int = 0; i < 5; i += 1) {
+        sleep(3);
+        output.send(1);
+    }
+    done.send(0);
+}
+int main() {
+    setMaxRunning(4);
+    let work : channel<int> = channel<int>(0);
+    let fed : channel<int> = channel<int>(4);
+    let done : channel<int> = channel<int>(8);
+    for (let i : int = 0; i < 6; i += 1) {
+        spawn consume(work, done);
+    }
+    for (let i : int = 0; i < 3; i += 1) {
+        spawn feed(work, fed);
+    }
+    for (let i : int = 0; i < 3; i += 1) {
+        let got : int = fed.receive() ?? 0;
+    }
+    work.close();
+    let sum : int = 0;
+    for (let i : int = 0; i < 6; i += 1) {
+        sum += done.receive() ?? 0;
+    }
+    print(sum);
+    return 0;
+}
