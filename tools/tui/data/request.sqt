@@ -5,7 +5,8 @@ export enum Command {
     Run,
     Build,
     Bench,
-    Check
+    Check,
+    Lab
 }
 
 export const CPU_NAMES : string[] = ["v1", "v2", "v3", "v4", "native"];
@@ -20,13 +21,10 @@ export struct Request {
     output : string;
     cpu : string;
     level : int;
-    // Bench only.
-    profile : bool;
 }
 
 export Request newRequest(command : Command, file : string) {
-    return {command = command, file = file, output = "", cpu = DEFAULT_CPU, level = DEFAULT_LEVEL,
-            profile = false};
+    return {command = command, file = file, output = "", cpu = DEFAULT_CPU, level = DEFAULT_LEVEL};
 }
 
 export string commandName(command : Command) {
@@ -35,6 +33,7 @@ export string commandName(command : Command) {
         case Command.Build: return "build";
         case Command.Bench: return "bench";
         case Command.Check: return "check";
+        case Command.Lab: return "lab";
     }
     return "";
 }
@@ -55,11 +54,9 @@ export string[] argumentsOf(request : Request) {
             line.push(request.cpu);
         }
     }
-    if (request.command != Command.Check && request.level != DEFAULT_LEVEL) {
+    if (request.command != Command.Check && request.command != Command.Lab &&
+        request.level != DEFAULT_LEVEL) {
         line.push("-O" + request.level.toString());
-    }
-    if (request.profile) {
-        line.push("--profile");
     }
     return line;
 }

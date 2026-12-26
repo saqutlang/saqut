@@ -2,7 +2,7 @@
 //     saqut run tools/tui/snapshot.sqt -- <directory> <columns> <rows> <out.html> [step ...]
 // A step is what a user would do: `open=<file>` (in the project), `type=<characters>`, `up`,
 // `down`, `left`, `right`, `enter`, `esc`, `tab`, or `wait=<count>` (until the command that runs
-// has that many measurements, or has ended).
+// has that many measurements, or has ended), or `until=<ms>` (until the measured run is that old).
 import { args } from "sys";
 import { exit } from "process";
 import { writeFile, realPath } from "fs";
@@ -18,6 +18,7 @@ import { InputEvent, Key, keyEvent } from "input/event.sqt";
 import { isRunning } from "app/queries.sqt";
 import { endJob } from "app/commands.sqt";
 import { Job } from "data/job_state.sqt";
+import { LabPicture } from "data/lab_picture.sqt";
 import { NO_SWEEP } from "views/logo.sqt";
 import { render } from "app/render.sqt";
 import { frameToHtml } from "screen/html.sqt";
@@ -53,6 +54,23 @@ void awaitJob(model : Model, events : channel<Event>, wanted : int) {
     }
 }
 
+void awaitPicture(model : Model, events : channel<Event>, milliseconds : int) {
+    keepTicking(model, events);
+    while (isRunning(model)) {
+        let picture : opt<LabPicture> = model.lab.picture;
+        if (picture != null) {
+            let seen : LabPicture = picture else { return; };
+            if (seen.ms >= milliseconds as double) {
+                return;
+            }
+        }
+        let next : Event = events.receive() else {
+            break;
+        };
+        update(model, events, next);
+    }
+}
+
 opt<Key> keyNamed(name : string) {
     switch (name) {
         case "up": return Key.Up;
@@ -74,6 +92,8 @@ Result<void> step(model : Model, events : channel<Event>, text : string) {
         openFile(model, events, path);
     } else if (text.startsWith("wait=")) {
         awaitJob(model, events, int.parse(text.slice(5, text.length))?);
+    } else if (text.startsWith("until=")) {
+        awaitPicture(model, events, int.parse(text.slice(6, text.length))?);
     } else if (text.startsWith("type=")) {
         for (let i : int = 5; i < text.length; i += 1) {
             let input : InputEvent = keyEvent(Key.Letter);

@@ -1,0 +1,198 @@
+// The other tabs of the laboratory: threads, C calls, memory and the program's output.
+import { Frame, drawText, drawClipped, paint } from "../screen/frame.sqt";
+import { TEXT, DIM, BACKGROUND, ACCENT, WARNING, BORDER, STYLE_BOLD } from "../screen/color.sqt";
+import { LabState } from "../data/lab_state.sqt";
+import { LabPicture, WorkerRow, ExternRow } from "../data/lab_picture.sqt";
+import { LabReport, ReportRow } from "../data/lab_report.sqt";
+import { externRows } from "../data/lab_rows.sqt";
+import { OutputLog, lineCount, lineAt } from "../data/output_log.sqt";
+import { milliseconds, count, bytesText, percent, decimals, rightAligned } from "lab_format.sqt";
+import { listRow, RowLook } from "lab_row.sqt";
+import { drawGraph } from "graph.sqt";
+import { scrolledTo, Box } from "layout.sqt";
+import { Spot } from "spot.sqt";
+
+const GRAPH_ROWS : int = 6;
+
+void note(frame : Frame, row : int, text : string) {
+    drawClipped(frame, row, 1, frame.columns, text, paint(DIM, BACKGROUND));
+}
+
+// The bar of one worker: ran, then idle while a thread was ready (the flaw), then idle.
+void workerBar(frame : Frame, row : int, column : int, width : int, one : WorkerRow) {
+    let whole : double = one.running + one.idle;
+    if (one.running < 0.0 || one.idle < 0.0 || whole <= 0.0) {
+        return;
+    }
+    let ran : int = (one.running * width as double / whole + 0.5) as<truncate> int;
+    let flaw : int = 0;
+    if (one.idleReady > 0.0) {
+        flaw = (one.idleReady * width as double / whole + 0.5) as<truncate> int;
+    }
+    for (let i : int = 0; i < width; i += 1) {
+        let color : int = if (i < ran) { yield ACCENT; }
+                          else if (i < ran + flaw) { yield WARNING; }
+                          else { yield BORDER; };
+        drawText(frame, row, column + i, frame.columns, "█", paint(color, BACKGROUND));
+    }
+}
+
+export void drawThreads(frame : Frame, box : Box, lab : LabState, spots : Spot[]) {
+    let picture : LabPicture = lab.picture else {
+        return;
+    };
+    let summary : string = "the scheduler's figures are not in this picture";
+    if (picture.readyShare >= 0.0) {
+        summary = "Threads were ready but waiting for a processor " +
+                  decimals(picture.readyShare, 1) + " % of the time.";
+    }
+    drawClipped(frame, box.row, 1, frame.columns, summary, paint(TEXT, BACKGROUND, STYLE_BOLD));
+    note(frame, box.row + 1, "blue: ran   yellow: idle while a thread was ready   gray: idle");
+    let width : int = if (box.width >= 100) { yield 40; } else { yield box.width / 4; };
+    let height : int = box.height - 3;
+    let chosen : int = lab.cursors[2].chosen;
+    lab.cursors[2].top = scrolledTo(lab.cursors[2].top, chosen, height, picture.workers.length);
+    let top : int = lab.cursors[2].top;
+    for (let i : int = 0; i < height && top + i < picture.workers.length; i += 1) {
+        let one : WorkerRow = picture.workers[top + i];
+        let row : int = box.row + 3 + i;
+        let look : RowLook = listRow(frame, row, top + i == chosen,
+                                     "row:" + (top + i).toString(), spots);
+        drawText(frame, row, 1, frame.columns, "worker " + one.index.toString(),
+                 paint(TEXT, look.ground, look.style));
+        workerBar(frame, row, 12, width, one);
+        let whole : double = one.running + one.idle;
+        let text : string = "ran " + percent(one.running, whole) + " · idle with work waiting " +
+                            milliseconds(one.idleReady);
+        if (one.mainsOwn) {
+            text += " · main's own";
+        }
+        drawClipped(frame, row, 14 + width, frame.columns, text,
+                    paint(DIM, look.ground, look.style));
+    }
+}
+
+// Calls and time by function: the whole run from the report, else of the calls listed.
+string[] externTotals(lab : LabState, rows : ExternRow[]) {
+    let lines : string[] = [];
+    let report : opt<LabReport> = lab.report;
+    if (report != null) {
+        let full : LabReport = report else { return lines; };
+        lines.push("whole run: calls, total ms, function");
+        for (const one : ReportRow in full.cTotals) {
+            lines.push(rightAligned(one.first, 8) + rightAligned(one.second, 11) + "  " + one.name);
+        }
+        return lines;
+    }
+    let names : string[] = [];
+    let calls : int[] = [];
+    let times : double[] = [];
+    for (const one : ExternRow in rows) {
+        let at : int = names.indexOf(one.name) ?? -1;
+        if (at < 0) {
+            at = names.length;
+            names.push(one.name);
+            calls.push(0);
+            times.push(0.0);
+        }
+        calls[at] += 1;
+        times[at] += one.ms;
+    }
+    lines.push("of the calls listed (whole run: after it ends)");
+    for (let i : int = 0; i < names.length; i += 1) {
+        lines.push(rightAligned(calls[i].toString(), 8) +
+                   rightAligned(milliseconds(times[i]), 11) + "  " + names[i]);
+    }
+    return lines;
+}
+
+export void drawCCalls(frame : Frame, box : Box, lab : LabState, spots : Spot[]) {
+    let rows : ExternRow[] = externRows(lab);
+    if (rows.isEmpty()) {
+        note(frame, box.row, "no C function (`extern`) has been called");
+        return;
+    }
+    let totals : string[] = externTotals(lab, rows);
+    let above : int = if (totals.length > box.height / 3) { yield box.height / 3; }
+                      else { yield totals.length; };
+    for (let i : int = 0; i < above; i += 1) {
+        drawClipped(frame, box.row + i, 1, frame.columns, totals[i], paint(TEXT, BACKGROUND));
+    }
+    let first : int = box.row + above + 1;
+    drawClipped(frame, first, 1, frame.columns,
+                "last " + rows.length.toString() + " calls, newest first: at, took, function, where",
+                paint(DIM, BACKGROUND, STYLE_BOLD));
+    let height : int = box.row + box.height - first - 1;
+    let chosen : int = lab.cursors[3].chosen;
+    lab.cursors[3].top = scrolledTo(lab.cursors[3].top, chosen, height, rows.length);
+    let top : int = lab.cursors[3].top;
+    for (let i : int = 0; i < height && top + i < rows.length; i += 1) {
+        let one : ExternRow = rows[top + i];
+        let row : int = first + 1 + i;
+        let look : RowLook = listRow(frame, row, top + i == chosen,
+                                     "row:" + (top + i).toString(), spots);
+        let next : int = drawText(frame, row, 1, frame.columns,
+                                  rightAligned(milliseconds(one.at), 10) +
+                                  rightAligned(milliseconds(one.ms), 10) + "  " + one.name,
+                                  paint(TEXT, look.ground, look.style));
+        drawClipped(frame, row, next + 2, frame.columns, one.place,
+                    paint(DIM, look.ground, look.style));
+    }
+}
+
+export void drawMemory(frame : Frame, box : Box, lab : LabState, spots : Spot[]) {
+    let picture : LabPicture = lab.picture else {
+        return;
+    };
+    drawClipped(frame, box.row, 1, frame.columns,
+                "resident " + bytesText(picture.resident) + " · " + count(picture.allocations) +
+                " allocations, " + bytesText(picture.bytes) + " asked for",
+                paint(TEXT, BACKGROUND, STYLE_BOLD));
+    let graph : Box = {row = box.row + 1, column = 1, height = GRAPH_ROWS, width = box.width - 2};
+    let ceiling : long = 1;
+    for (const value : long in lab.memory) {
+        if (value > ceiling) {
+            ceiling = value;
+        }
+    }
+    drawGraph(frame, graph, lab.memory, ceiling, ACCENT);
+    let row : int = box.row + GRAPH_ROWS + 2;
+    let report : opt<LabReport> = lab.report;
+    if (report == null) {
+        note(frame, row, "which functions allocate most: after it ends");
+        return;
+    }
+    let full : LabReport = report else { return; };
+    note(frame, row, "allocations, bytes, function (whole run)");
+    let height : int = box.row + box.height - row - 1;
+    let chosen : int = lab.cursors[4].chosen;
+    lab.cursors[4].top = scrolledTo(lab.cursors[4].top, chosen, height, full.allocators.length);
+    let top : int = lab.cursors[4].top;
+    for (let i : int = 0; i < height && top + i < full.allocators.length; i += 1) {
+        let one : ReportRow = full.allocators[top + i];
+        let at : int = row + 1 + i;
+        let look : RowLook = listRow(frame, at, top + i == chosen,
+                                     "row:" + (top + i).toString(), spots);
+        drawClipped(frame, at, 1, frame.columns,
+                    rightAligned(one.first, 9) + rightAligned(one.second, 12) + "  " + one.name,
+                    paint(TEXT, look.ground, look.style));
+    }
+}
+
+export void drawProgramOutput(frame : Frame, box : Box, log : OutputLog, lab : LabState,
+                              running : bool) {
+    let total : int = lineCount(log);
+    // the chosen row follows the end until the user moves
+    let top : int = scrolledTo(lab.cursors[5].top, -1, box.height, total);
+    if (lab.cursors[5].chosen == 0) {
+        top = scrolledTo(total, -1, box.height, total);
+    }
+    lab.cursors[5].top = top;
+    for (let i : int = 0; i < box.height && top + i < total; i += 1) {
+        drawClipped(frame, box.row + i, 1, frame.columns, lineAt(log, top + i),
+                    paint(TEXT, BACKGROUND));
+    }
+    if (total == 0 && !running) {
+        note(frame, box.row, "(no output)");
+    }
+}

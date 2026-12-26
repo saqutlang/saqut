@@ -6,7 +6,10 @@ import { openFile } from "open_file.sqt";
 import { Screen } from "screens.sqt";
 import { TerminalScreen, enterScreen, leaveScreen, present } from "../screen/terminal_screen.sqt";
 import { Model, newModel } from "model.sqt";
-import { readInput, forwardSignals } from "sources.sqt";
+import { forwardSignals } from "sources.sqt";
+import { startKeyboard, stopKeyboard } from "keyboard.sqt";
+import { runEditor } from "editor.sqt";
+import { SourcePlace } from "../data/source_place.sqt";
 import { update, keepTicking } from "update.sqt";
 import { stopServer } from "../data/lsp.sqt";
 import { endJob } from "commands.sqt";
@@ -45,6 +48,16 @@ Result<void> loop(model : Model, screen : TerminalScreen, events : channel<Event
         if (model.suspend) {
             suspend(model, screen)?;
         }
+        if (model.edit != null && !model.quit) {
+            let place : SourcePlace = model.edit else { continue; };
+            model.edit = null;
+            runEditor(model, screen, events, place)?;
+            // the window may have changed size under the editor
+            let now : Size = size()?;
+            model.columns = now.columns;
+            model.rows = now.rows;
+            visible = true;
+        }
         if (!model.quit && visible) {
             present(screen, render(model))?;
         }
@@ -71,7 +84,7 @@ export Result<int> runScreen(screen : TerminalScreen, versions : string[], compi
     let now : Size = size()?;
     let model : Model = newModel(now.columns, now.rows, versions, compiler, directory,
                                  basename(directory));
-    spawn readInput(events);
+    startKeyboard(model, events)?;
     spawn forwardSignals(received, events);
     // started on a file: the project, with that file
     if (file != "") {
@@ -82,11 +95,13 @@ export Result<int> runScreen(screen : TerminalScreen, versions : string[], compi
     }
     keepTicking(model, events);
     loop(model, screen, events) catch e {
+        stopKeyboard(model);
         endJob(model);
         stopServer(model.server);
         leaveScreen(screen)?;
         return Error("tui: " + e.message, e);
     };
+    stopKeyboard(model);
     endJob(model);
     stopServer(model.server);
     leaveScreen(screen)?;

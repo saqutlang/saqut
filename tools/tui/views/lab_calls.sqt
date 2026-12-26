@@ -1,0 +1,145 @@
+// The call tree: how long each function took with what it called, on its own, and waiting.
+import { Frame, drawText, drawClipped, paint } from "../screen/frame.sqt";
+import { TEXT, DIM, BACKGROUND, ACCENT, BORDER, STYLE_BOLD } from "../screen/color.sqt";
+import { LabState } from "../data/lab_state.sqt";
+import { LabPicture, CallNode } from "../data/lab_picture.sqt";
+import { Column, TreeRow } from "../data/call_tree.sqt";
+import { callRows } from "../data/lab_rows.sqt";
+import { milliseconds, count, rightAligned } from "lab_format.sqt";
+import { listRow, RowLook } from "lab_row.sqt";
+import { scrolledTo, Box } from "layout.sqt";
+import { Spot } from "spot.sqt";
+
+const NUMBER : int = 10;
+const BAR : int = 10;
+
+// The waited column goes below 80 columns, the bar below 100.
+struct Columns {
+    waited : bool;
+    bar : bool;
+    name : int;
+}
+
+Columns columnsFor(width : int) {
+    let waited : bool = width >= 80;
+    let bar : bool = width >= 100;
+    let name : int = 1 + 2 * NUMBER + (if (waited) { yield NUMBER; } else { yield 0; }) + 8 +
+                     (if (bar) { yield BAR + 1; } else { yield 0; }) + 1;
+    return {waited = waited, bar = bar, name = name};
+}
+
+void heading(frame : Frame, row : int, columns : Columns, sort : Column, spots : Spot[]) {
+    let labels : string[] = ["total", "self", "waited", "calls"];
+    let column : int = 1;
+    for (let i : int = 0; i < 4; i += 1) {
+        if (i == 2 && !columns.waited) {
+            continue;
+        }
+        let width : int = if (i == 3) { yield 8; } else { yield NUMBER; };
+        let chosen : bool = sort as int == i;
+        let label : string = labels[i] + (if (chosen) { yield "▾"; } else { yield " "; });
+        drawText(frame, row, column, frame.columns, rightAligned(label, width),
+                 paint(if (chosen) { yield ACCENT; } else { yield DIM; }, BACKGROUND, STYLE_BOLD));
+        spots.push({row = row, first = column, last = column + width - 1,
+                    action = "sort:" + i.toString()});
+        column += width;
+    }
+    drawText(frame, row, columns.name, frame.columns, "function", paint(DIM, BACKGROUND,
+             STYLE_BOLD));
+}
+
+// Blue for running, gray for waiting, against the largest row of the tree.
+void shareBar(frame : Frame, row : int, column : int, node : CallNode, largest : double,
+              ground : int) {
+    if (largest <= 0.0 || node.total < 0.0) {
+        return;
+    }
+    let waited : double = if (node.waited > 0.0) { yield node.waited; } else { yield 0.0; };
+    let working : int = ((node.total - waited) * BAR as double / largest + 0.5) as<truncate> int;
+    let whole : int = (node.total * BAR as double / largest + 0.5) as<truncate> int;
+    for (let i : int = 0; i < BAR && i < whole; i += 1) {
+        drawText(frame, row, column + i, frame.columns, "━",
+                 paint(if (i < working) { yield ACCENT; } else { yield DIM; }, ground));
+    }
+}
+
+void drawNode(frame : Frame, row : int, columns : Columns, tree : TreeRow, node : CallNode,
+              largest : double, look : RowLook) {
+    let column : int = 1;
+    let values : string[] = [milliseconds(node.total), milliseconds(node.own),
+                             milliseconds(node.waited), count(node.calls)];
+    for (let i : int = 0; i < 4; i += 1) {
+        if (i == 2 && !columns.waited) {
+            continue;
+        }
+        let width : int = if (i == 3) { yield 8; } else { yield NUMBER; };
+        // a group of threads is not called
+        let value : string = if (i == 3 && node.calls == 0.0) { yield ""; }
+                             else { yield values[i]; };
+        drawText(frame, row, column, frame.columns, rightAligned(value, width),
+                 paint(if (i == 2) { yield DIM; } else { yield TEXT; }, look.ground, look.style));
+        column += width;
+    }
+    if (columns.bar) {
+        shareBar(frame, row, column + 1, node, largest, look.ground);
+    }
+    let mark : string = if (!tree.hasChildren) { yield "  "; }
+                        else if (tree.open) { yield "▾ "; }
+                        else { yield "▸ "; };
+    let indent : int = if (tree.depth > 12) { yield 12; } else { yield tree.depth; };
+    let at : int = columns.name + 2 * indent;
+    let next : int = drawText(frame, row, at, frame.columns, mark, paint(DIM, look.ground,
+                                                                          look.style));
+    next = drawClipped(frame, row, next, frame.columns - 1, node.name,
+                       paint(TEXT, look.ground, look.style));
+    if (node.place != "" && next + 3 < frame.columns) {
+        drawClipped(frame, row, next + 2, frame.columns - 1, node.place,
+                    paint(DIM, look.ground, look.style));
+    }
+}
+
+export void drawCalls(frame : Frame, box : Box, lab : LabState, spots : Spot[]) {
+    let picture : LabPicture = lab.picture else {
+        return;
+    };
+    let columns : Columns = columnsFor(box.width);
+    heading(frame, box.row, columns, lab.sort, spots);
+    let rows : TreeRow[] = callRows(lab);
+    let largest : double = 0.0;
+    for (const node : CallNode in picture.nodes) {
+        if (node.total > largest) {
+            largest = node.total;
+        }
+    }
+    let chosen : int = lab.cursors[0].chosen;
+    for (let i : int = 0; i < rows.length; i += 1) {
+        if (rows[i].key == lab.picked) {
+            chosen = i;
+        }
+    }
+    if (chosen >= rows.length) {
+        chosen = rows.length - 1;
+    }
+    let height : int = box.height - 1;
+    lab.cursors[0].chosen = chosen;
+    lab.cursors[0].top = scrolledTo(lab.cursors[0].top, chosen, height, rows.length);
+    let top : int = lab.cursors[0].top;
+    for (let i : int = 0; i < height && top + i < rows.length; i += 1) {
+        let row : int = box.row + 1 + i;
+        let tree : TreeRow = rows[top + i];
+        let look : RowLook = listRow(frame, row, top + i == chosen,
+                                     "row:" + (top + i).toString(), spots);
+        drawNode(frame, row, columns, tree, picture.nodes[tree.node], largest, look);
+        if (tree.hasChildren) {
+            let at : int = columns.name + 2 * (if (tree.depth > 12) { yield 12; }
+                                               else { yield tree.depth; });
+            spots.push({row = row, first = at, last = at + 1,
+                        action = "fold:" + (top + i).toString()});
+        }
+    }
+    if (rows.isEmpty()) {
+        drawText(frame, box.row + 1, 1, frame.columns,
+                 if (lab.search == "") { yield "no calls yet"; }
+                 else { yield "no function matches"; }, paint(DIM, BACKGROUND));
+    }
+}

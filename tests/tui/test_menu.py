@@ -84,9 +84,9 @@ def test_build_options_write_the_command(top):
     t.wait_for("$ saqut bench 'my app.sqt'", "remembered")
     escape(t, HOME)
     t.send("\x1b[B\r")
-    t.wait_for("$ saqut bench 'my app.sqt' --profile", "profiling")
+    t.wait_for("$ saqut lab 'my app.sqt'", "profiling")
     t.send("\r")
-    t.wait_for("exit 0 after", "profiled")
+    t.wait_for("exit 0 after", "measured")
     t.send("q")
     leave(t)
 

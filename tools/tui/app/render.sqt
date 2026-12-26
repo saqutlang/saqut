@@ -15,7 +15,7 @@ import { drawWelcome, Welcome } from "../views/welcome.sqt";
 import { drawConsole, jobStatus } from "../views/console.sqt";
 import { Spot } from "../views/spot.sqt";
 import { Document } from "../data/document.sqt";
-import { Job } from "../data/job_state.sqt";
+import { Job, Phase } from "../data/job_state.sqt";
 import { commandName } from "../data/request.sqt";
 import { Model } from "model.sqt";
 import { layoutOf, isRunning, targetFile, consoleBox } from "queries.sqt";
@@ -23,6 +23,8 @@ import { Screen } from "screens.sqt";
 import { drawMenu, menuBox } from "../views/menu.sqt";
 import { drawOptions, optionsBox } from "../views/options.sqt";
 import { drawDocs, docsBox } from "../views/docs.sqt";
+import { drawLab } from "../views/lab_view.sqt";
+import { commandText } from "../data/request.sqt";
 import { rowsOf, RowKind } from "../data/form.sqt";
 
 export const SPINNER : string[] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
@@ -123,6 +125,16 @@ Hint[] hintsOf(model : Model) {
             return [first, hint("o", "output", "output"), hint("m", "monitor", "monitor"),
                     hint("q", "quit", "quit")];
         }
+        case Screen.Lab: {
+            if (model.lab.asking) {
+                return [hint("⏎", "write", ""), hint("esc", "cancel", "")];
+            }
+            let first : Hint = if (isRunning(model)) { yield hint("s", "STOP", "stop"); }
+                               else { yield hint("esc", "back", "back"); };
+            return [first, hint("⏎", "show line", ""), hint("e", "editor", ""),
+                    hint("/", "search", ""), hint("k", "sort", ""), hint("w", "write", "write"),
+                    hint("q", "quit", "quit")];
+        }
         case Screen.Docs:
             if (model.docs.searching) {
                 return [hint("⏎", "search", ""), hint("esc", "cancel", "back")];
@@ -131,6 +143,26 @@ Hint[] hintsOf(model : Model) {
                     hint("esc", "back", "back"), hint("q", "quit", "quit")];
     }
     return [hint("q", "quit", "quit")];
+}
+
+void drawLabScreen(frame : Frame, model : Model) {
+    let job : Job = model.job else {
+        return;
+    };
+    let running : bool = job.phase != Phase.Done;
+    drawLab(frame, model.lab, job.log, jobStatus(job, monotonicNanos()), commandText(job.request),
+            running, !running && job.code != 0, model.spots);
+}
+
+// The question of `w` in place of a message.
+string messageOf(model : Model) {
+    if (model.screen == Screen.Lab && model.lab.asking) {
+        if (model.lab.replace) {
+            return model.lab.name + " is there already: press y to write over it";
+        }
+        return "write the report to: " + model.lab.name + "▏";
+    }
+    return model.message;
 }
 
 void drawScreen(frame : Frame, model : Model) {
@@ -152,6 +184,8 @@ void drawScreen(frame : Frame, model : Model) {
                             model.chosen, true, monotonicNanos(),
                             SPINNER[model.spinner % SPINNER.length], model.spots);
             }
+        case Screen.Lab:
+            drawLabScreen(frame, model);
         case Screen.Docs:
             drawDocs(frame, docsBox(frame.columns, frame.rows), model.docs, model.spots);
     }
@@ -167,6 +201,6 @@ export Frame render(model : Model) {
     }
     drawHeader(frame, model.versions, model.grown);
     drawScreen(frame, model);
-    drawFooter(frame, hintsOf(model), model.message, model.spots);
+    drawFooter(frame, hintsOf(model), messageOf(model), model.spots);
     return frame;
 }

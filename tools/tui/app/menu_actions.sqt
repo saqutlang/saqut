@@ -20,6 +20,7 @@ import { openDocs } from "docs_actions.sqt";
 const NAME_LIMIT : int = 200;
 
 export void openMenu(model : Model) {
+    model.fromLab = false;
     model.screen = Screen.Menu;
 }
 
@@ -205,7 +206,8 @@ void start(model : Model, events : channel<Event>) {
     }
     model.lastFile = model.form.file;
     if (startRequest(model, events, requestOf(model.form))) {
-        model.screen = Screen.Running;
+        model.screen = if (model.form.task == Task.Profile) { yield Screen.Lab; }
+                       else { yield Screen.Running; };
     }
 }
 

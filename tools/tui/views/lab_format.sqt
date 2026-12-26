@@ -1,0 +1,66 @@
+// Numbers of the laboratory as text. A missing one is a dash.
+
+// Milliseconds: "1.23 s", "450 ms", "2.05 ms".
+export string milliseconds(value : double) {
+    if (value < 0.0) {
+        return "—";
+    }
+    if (value >= 1000.0) {
+        return decimals(value / 1000.0, 2) + " s";
+    }
+    if (value >= 100.0) {
+        return decimals(value, 0) + " ms";
+    }
+    return decimals(value, if (value >= 10.0) { yield 1; } else { yield 2; }) + " ms";
+}
+
+export string decimals(value : double, places : int) {
+    let scale : long = 1;
+    for (let i : int = 0; i < places; i += 1) {
+        scale *= 10;
+    }
+    let scaled : long = (value * scale as double + 0.5) as long;
+    let text : string = (scaled / scale).toString();
+    if (places > 0) {
+        text += "." + (scaled % scale).toString().padStart(places, "0");
+    }
+    return text;
+}
+
+// "12", "34.5k", "1.2M".
+export string count(value : double) {
+    if (value < 0.0) {
+        return "—";
+    }
+    if (value >= 1000000.0) {
+        return decimals(value / 1000000.0, 1) + "M";
+    }
+    if (value >= 100000.0) {
+        return decimals(value / 1000.0, 0) + "k";
+    }
+    return decimals(value, 0);
+}
+
+export string bytesText(value : double) {
+    if (value < 0.0) {
+        return "—";
+    }
+    if (value >= 1048576.0) {
+        return decimals(value / 1048576.0, 1) + " MiB";
+    }
+    if (value >= 1024.0) {
+        return decimals(value / 1024.0, 1) + " KiB";
+    }
+    return decimals(value, 0) + " B";
+}
+
+export string percent(part : double, whole : double) {
+    if (part < 0.0 || whole <= 0.0) {
+        return "—";
+    }
+    return decimals(part * 100.0 / whole, 0) + " %";
+}
+
+export string rightAligned(text : string, width : int) {
+    return text.padStart(width, " ");
+}

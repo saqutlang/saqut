@@ -7,6 +7,9 @@ import { Tab } from "../views/console.sqt";
 import { Node, NodeKind, newNode, readDirectory, visibleRows } from "../data/tree.sqt";
 import { findSources, Sources } from "../data/find_sources.sqt";
 import { Form, Task, newForm } from "../data/form.sqt";
+import { Process } from "process";
+import { SourcePlace } from "../data/source_place.sqt";
+import { LabState, newLabState } from "../data/lab_state.sqt";
 import { Screen, Picker, DocsState, newDocsState } from "screens.sqt";
 import { Document } from "../data/document.sqt";
 import { Outline, emptyOutline, LanguageServer, newLanguageServer } from "../data/lsp.sqt";
@@ -46,6 +49,17 @@ export struct Model {
     form : Form;
     picker : Picker;
     docs : DocsState;
+    lab : LabState;
+    // When the live picture was last read.
+    labRead : long;
+    // The project was opened from the laboratory: esc goes back there.
+    fromLab : bool;
+    // The process that reads the keys, and the number of its events.
+    keyboard : opt<Process>;
+    inputNumber : int;
+    // A place waiting to be opened in the editor.
+    edit : opt<SourcePlace>;
+    quietUntil : long;
     document : opt<Document>;
     sourceTop : int;
     // The line a symbol or an error pointed at, -1 for none.
@@ -83,7 +97,7 @@ export Model newModel(columns : int, rows : int, versions : string[], compiler :
             escapeTimer = 0, focus = Pane.Folder, root = root, entries = visibleRows(root), entry = 0,
             folderTop = 0, sources = findSources(directory), screen = Screen.Menu, menuChoice = 0, lastFile = "",
             form = newForm(Task.Run, ""), picker = {open = false, chosen = 0, top = 0},
-            docs = newDocsState(), sourceTop = 0, marked = -1,
+            docs = newDocsState(), lab = newLabState(), labRead = 0, fromLab = false, keyboard = null, inputNumber = 0, edit = null, quietUntil = 0, sourceTop = 0, marked = -1,
             outline = emptyOutline(), symbol = 0, symbolTop = 0, server = newLanguageServer(),
             watchNumber = 0, jobNumber = 0, taken = channel<bool>(16), console = false,
             tab = Tab.Output, consoleTop = 0, follow = true, chosen = -1, quit = false,

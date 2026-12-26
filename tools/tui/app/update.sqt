@@ -16,6 +16,8 @@ import { receive } from "../data/lsp.sqt";
 import { readDirectory, visibleRows, Node, NodeKind } from "../data/tree.sqt";
 import { Document } from "../data/document.sqt";
 import { dirname } from "path";
+import { Screen } from "screens.sqt";
+import { monotonicNanos } from "time";
 import { scrolledTo, bodyRows } from "../views/layout.sqt";
 
 const ESCAPE_WAIT : int = 40;
@@ -26,6 +28,10 @@ const ANSWER_TICKS : int = 230;
 
 // Ticks only while something moves: an idle screen runs no timer.
 export void keepTicking(model : Model, events : channel<Event>) {
+    // the logo is only on the menu: a sweep nobody sees would wake the program for a second
+    if (model.screen != Screen.Menu) {
+        model.sweep = NO_SWEEP;
+    }
     if (!model.ticking && (model.grown < 100 || model.slide > 0 || model.outline.waiting ||
                            model.sweep != NO_SWEEP || isRunning(model))) {
         model.ticking = true;
@@ -109,6 +115,8 @@ void applyInput(model : Model, events : channel<Event>, inputs : InputEvent[]) {
 void signal(model : Model, number : int) {
     if (number == SIGWINCH || number == SIGCONT) {
         measure(model);
+    } else if (number == SIGINT && monotonicNanos() < model.quietUntil) {
+        return; // meant for the editor
     } else if (number == SIGHUP || number == SIGINT || number == SIGTERM) {
         model.quit = true;
         model.exitCode = 128 + number;
@@ -118,6 +126,9 @@ void signal(model : Model, number : int) {
 export void update(model : Model, events : channel<Event>, next : Event) {
     switch (next.kind) {
         case EventKind.Input: {
+            if (next.number != model.inputNumber) {
+                return;
+            }
             applyInput(model, events, decode(model.decoder, next.data));
             model.escapeTimer += 1;
             if (isWaiting(model.decoder)) {
@@ -125,7 +136,7 @@ export void update(model : Model, events : channel<Event>, next : Event) {
             }
         }
         case EventKind.InputClosed: {
-            model.quit = true;
+            model.quit = next.number == model.inputNumber;
         }
         case EventKind.EscapeTimeout: {
             if (next.number == model.escapeTimer) {

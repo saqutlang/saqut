@@ -1,0 +1,158 @@
+// Which channel holds threads up: the waits of a time window by kind, every channel, and who waits.
+import { Frame, drawText, drawClipped, paint } from "../screen/frame.sqt";
+import { TEXT, DIM, BACKGROUND, ACCENT, STYLE_BOLD } from "../screen/color.sqt";
+import { LabState } from "../data/lab_state.sqt";
+import { LabPicture, ChannelRow, KindWait, CallNode } from "../data/lab_picture.sqt";
+import { LabReport, ReportRow, Waiter } from "../data/lab_report.sqt";
+import { channelRows } from "../data/lab_rows.sqt";
+import { milliseconds, count, rightAligned } from "lab_format.sqt";
+import { listRow, RowLook } from "lab_row.sqt";
+import { scrolledTo, Box } from "layout.sqt";
+import { Spot } from "spot.sqt";
+
+const KIND_ROWS : int = 3;
+const windowNames : string[] = ["1s", "10s", "60s"];
+const windowLabels : string[] = [" 1 s ", " 10 s ", " 1 min ", " all "];
+
+void drawWindows(frame : Frame, row : int, chosen : int, spots : Spot[]) {
+    let column : int = drawText(frame, row, 1, frame.columns, "waits ended in the last",
+                                paint(DIM, BACKGROUND)) + 1;
+    for (let i : int = 0; i < windowLabels.length; i += 1) {
+        let next : int = drawText(frame, row, column, frame.columns, windowLabels[i],
+                                  paint(if (i == chosen) { yield ACCENT; } else { yield DIM; },
+                                        BACKGROUND, if (i == chosen) { yield STYLE_BOLD; }
+                                                    else { yield 0; }));
+        spots.push({row = row, first = column, last = next - 1,
+                    action = "window:" + i.toString()});
+        column = next;
+    }
+}
+
+// The kinds of waiting in the window, longest first. The whole run is only in the report.
+string[] kindLines(lab : LabState) {
+    let lines : string[] = [];
+    if (lab.window == 3) {
+        let report : LabReport = lab.report else {
+            lines.push("the whole run by kind: after it ends");
+            return lines;
+        };
+        for (const one : ReportRow in report.kinds) {
+            lines.push(rightAligned(one.second, 10) + " ms " + rightAligned(one.first, 8) +
+                       " waits  " + one.name);
+        }
+    } else {
+        let picture : LabPicture = lab.picture else { return lines; };
+        let found : KindWait[] = [];
+        for (const one : KindWait in picture.windows) {
+            if (one.window != windowNames[lab.window]) {
+                continue;
+            }
+            let at : int = found.length;
+            found.push(one);
+            while (at > 0 && found[at - 1].ms < one.ms) {
+                found[at] = found[at - 1];
+                at -= 1;
+            }
+            found[at] = one;
+        }
+        for (const one : KindWait in found) {
+            lines.push(rightAligned(milliseconds(one.ms), 13) + " " +
+                       rightAligned(count(one.waits), 8) + " waits  " + one.kind);
+        }
+    }
+    if (lines.isEmpty()) {
+        lines.push("nothing waited");
+    }
+    return lines;
+}
+
+// Who waits on the chosen channel: from the report, or meanwhile the functions seen waiting in
+// channel operations, which the live picture does not tell apart by channel.
+string[] waiterLines(lab : LabState, channel : int) {
+    let lines : string[] = [];
+    let report : opt<LabReport> = lab.report;
+    if (report != null) {
+        let full : LabReport = report else { return lines; };
+        for (const one : Waiter in full.waiters) {
+            if (one.channel == channel) {
+                lines.push(one.text);
+            }
+        }
+        return lines;
+    }
+    let picture : LabPicture = lab.picture else { return lines; };
+    lines.push("per channel and line: after it ends. Now, all channels together:");
+    let above : CallNode[] = [];
+    for (const node : CallNode in picture.nodes) {
+        while (above.length > node.depth && !above.isEmpty()) {
+            above = above.slice(0, above.length - 1);
+        }
+        if (node.name.startsWith("channel.") && node.waited > 0.0 && !above.isEmpty()) {
+            let caller : CallNode = above[above.length - 1];
+            lines.push("  " + caller.name + " (" + caller.place + ") waited " +
+                       milliseconds(node.waited) + " in " + node.name);
+        }
+        above.push(node);
+    }
+    return lines;
+}
+
+void drawChannel(frame : Frame, row : int, one : ChannelRow, look : RowLook) {
+    let wide : bool = frame.columns >= 90;
+    let text : string = "#" + one.number.toString().padEnd(3, " ") +
+                        rightAligned(count(one.senderWaits), 7) +
+                        rightAligned(milliseconds(one.senderMs), 10) +
+                        rightAligned(count(one.receiverWaits), 8) +
+                        rightAligned(milliseconds(one.receiverMs), 10);
+    if (wide) {
+        text += rightAligned(count(one.values), 9) + rightAligned(count(one.mostHeld), 7) +
+                rightAligned(count(one.capacity), 6);
+    }
+    let next : int = drawText(frame, row, 1, frame.columns, text,
+                              paint(TEXT, look.ground, look.style));
+    drawClipped(frame, row, next + 2, frame.columns - 1, one.created,
+                paint(DIM, look.ground, look.style));
+}
+
+export void drawChannels(frame : Frame, box : Box, lab : LabState, spots : Spot[]) {
+    drawWindows(frame, box.row, lab.window, spots);
+    let kinds : string[] = kindLines(lab);
+    let row : int = box.row + 1;
+    for (let i : int = 0; i < KIND_ROWS && i < kinds.length; i += 1) {
+        drawClipped(frame, row, 1, frame.columns, kinds[i], paint(TEXT, BACKGROUND));
+        row += 1;
+    }
+    let heading : string = "ch    senders waited    receivers waited";
+    if (frame.columns >= 90) {
+        heading += "   values   held   cap";
+    }
+    drawClipped(frame, row, 1, frame.columns, heading + "  created (whole run)",
+                paint(DIM, BACKGROUND, STYLE_BOLD));
+    row += 1;
+    let rows : ChannelRow[] = channelRows(lab);
+    // a third of what is left says who waits
+    let rest : int = box.row + box.height - row;
+    let height : int = rest - rest / 3;
+    let chosen : int = lab.cursors[1].chosen;
+    lab.cursors[1].top = scrolledTo(lab.cursors[1].top, chosen, height, rows.length);
+    let top : int = lab.cursors[1].top;
+    for (let i : int = 0; i < height && top + i < rows.length; i += 1) {
+        let look : RowLook = listRow(frame, row + i, top + i == chosen,
+                                     "row:" + (top + i).toString(), spots);
+        drawChannel(frame, row + i, rows[top + i], look);
+    }
+    if (rows.isEmpty()) {
+        drawText(frame, row, 1, frame.columns, "no channel yet", paint(DIM, BACKGROUND));
+        return;
+    }
+    row += if (rows.length < height) { yield rows.length + 1; } else { yield height; };
+    if (chosen < rows.length) {
+        for (const line : string in waiterLines(lab, rows[chosen].number)) {
+            if (row >= box.row + box.height) {
+                break;
+            }
+            drawClipped(frame, row, 3, frame.columns, line, paint(DIM, BACKGROUND));
+            row += 1;
+        }
+    }
+}

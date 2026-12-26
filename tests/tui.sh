@@ -17,7 +17,7 @@ if [ -n "$BUILT" ]; then
     "$SAQUT" build "$here/../tools/tui/main.sqt" -o "$folder/screen" || exit 1
     export SAQUT_TUI_BINARY="$folder/screen"
 fi
-for suite in screen commands menu; do
+for suite in screen commands menu lab; do
     PYTHONDONTWRITEBYTECODE=1 python3 "$here/tui/test_$suite.py" || failed=1
 done
 exit $failed

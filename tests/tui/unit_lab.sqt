@@ -1,0 +1,149 @@
+// Reading what `saqut lab` writes, and the tree and lists made of it.
+import { Map } from "map";
+import { check, finish } from "check.sqt";
+import { parsePicture, LabPicture, MISSING } from "../../tools/tui/data/lab_picture.sqt";
+import { parseReport, LabReport } from "../../tools/tui/data/lab_report.sqt";
+import { shapeOf, hotPath, visibleCalls, TreeShape, TreeRow, Column }
+    from "../../tools/tui/data/call_tree.sqt";
+import { newLabState, LabState } from "../../tools/tui/data/lab_state.sqt";
+import { channelRows, externRows, callRows } from "../../tools/tui/data/lab_rows.sqt";
+import { sourceOf, SourcePlace } from "../../tools/tui/data/source_place.sqt";
+import { newFrame, Frame, rowText } from "../../tools/tui/screen/frame.sqt";
+import { drawChannels } from "../../tools/tui/views/lab_channels.sqt";
+import { Spot } from "../../tools/tui/views/spot.sqt";
+import { Box } from "../../tools/tui/views/layout.sqt";
+import { writeFile, createTempDirectory, removeAll } from "fs";
+
+// `'` for `"` and `[[` `]]` for braces keep the text readable.
+string json(text : string) {
+    return text.replace("'", "\"").replace("<", "{{").replace(">", "}}");
+}
+
+string sample() {
+    return json("<'version': 1, 'sequence': 3, 'ms': 100.5, 'ended': false, 'tree': [" +
+        "<'depth': 0, 'name': 'main thread', 'totalMs': 10, 'selfMs': 0, 'waitedMs': 9, 'calls': 0>," +
+        "<'depth': 1, 'name': 'slow', 'place': 'a.sqt:2', 'totalMs': 1, 'selfMs': 1, 'waitedMs': 0, 'calls': 7>," +
+        "<'depth': 0, 'name': 'workers', 'totalMs': 50, 'selfMs': 0, 'waitedMs': 1, 'calls': 0>," +
+        "<'depth': 1, 'name': 'worker', 'totalMs': 50, 'selfMs': 1, 'waitedMs': 1, 'calls': 2>," +
+        "<'depth': 2, 'name': 'crunch', 'totalMs': 40, 'selfMs': 40, 'waitedMs': 0, 'calls': 90>," +
+        "<'depth': 2, 'name': 'channel.send', 'totalMs': 9, 'selfMs': 9, 'waitedMs': 0, 'calls': 100>" +
+        "], 'channels': [<'number': 1, 'created': 'main  a.sqt:3', 'senderMs': 1, 'receiverMs': 0>," +
+        "<'number': 2, 'created': 'main  a.sqt:4', 'senderMs': 5, 'receiverMs': 1>]," +
+        "'windows': <'1s': <'sleep': <'waits': 1, 'ms': 2>>, '10s': <'mutex': <'waits': 4, 'ms': 30>>>," +
+        "'externs': [<'atMs': 1, 'ms': 0, 'name': 'first'>, <'atMs': 2, 'ms': 0, 'name': 'second'>]>");
+}
+
+string names(rows : TreeRow[], picture : LabPicture) {
+    let words : string[] = [];
+    for (const row : TreeRow in rows) {
+        words.push(picture.nodes[row.node].name);
+    }
+    return words.join(",");
+}
+
+Result<void> pictures() {
+    let picture : LabPicture = parsePicture(sample())?;
+    check("nodes and channels", picture.nodes.length == 6 && picture.channels.length == 2);
+    check("a missing number stays missing", picture.resident == MISSING &&
+          picture.readyShare == MISSING && picture.channels[0].capacity == MISSING);
+    check("a missing list is empty", picture.workers.isEmpty());
+    let bare : LabPicture = parsePicture(json("<'version': 1>"))?;
+    check("a bare picture", bare.nodes.isEmpty() && bare.ms == MISSING && !bare.ended);
+    let odd : LabPicture = parsePicture(json("<'version': 1, 'tree': 5, 'windows': [], 'memory': 3>"))?;
+    check("fields of another kind", odd.nodes.isEmpty() && odd.windows.isEmpty());
+    check("half a file", messageOf(parsePicture(sample().slice(0, 40))) != "");
+    check("another version", messageOf(parsePicture(json("<'version': 2>"))).contains("version 1"));
+    check("not a picture", messageOf(parsePicture("[1]")) != "");
+    return;
+}
+
+string messageOf(result : Result<LabPicture>) {
+    let picture : LabPicture = result catch e {
+        return e.message;
+    };
+    return "";
+}
+
+Result<void> trees() {
+    let picture : LabPicture = parsePicture(sample())?;
+    let shape : TreeShape = shapeOf(picture.nodes);
+    let hot : Map<string, bool> = hotPath(picture.nodes, shape);
+    let none : Map<string, bool> = new Map<string, bool>();
+    check("the busiest path is open", names(visibleCalls(picture.nodes, shape, hot, Column.Total, ""),
+          picture) == "workers,worker,crunch,channel.send,main thread");
+    check("closed shows the roots", names(visibleCalls(picture.nodes, shape, none, Column.Total, ""),
+          picture) == "workers,main thread");
+    check("by waited", names(visibleCalls(picture.nodes, shape, none, Column.Waited, ""),
+          picture) == "main thread,workers");
+    check("by calls", names(visibleCalls(picture.nodes, shape, hot, Column.Calls, ""),
+          picture).contains("channel.send,crunch"));
+    check("search opens the way", names(visibleCalls(picture.nodes, shape, none, Column.Total, "CRUN"),
+          picture) == "workers,worker,crunch");
+    check("nothing matches", visibleCalls(picture.nodes, shape, hot, Column.Total, "zz").isEmpty());
+    let lab : LabState = newLabState();
+    check("no picture, no rows", callRows(lab).isEmpty() && channelRows(lab).isEmpty());
+    lab.picture = picture;
+    check("longest holding channel first", channelRows(lab)[0].number == 2);
+    check("newest C call first", externRows(lab)[0].name == "second");
+    return;
+}
+
+string drawn(lab : LabState) {
+    let frame : Frame = newFrame(100, 20);
+    let spots : Spot[] = [];
+    let box : Box = {row = 0, column = 0, height = 20, width = 100};
+    drawChannels(frame, box, lab, spots);
+    let lines : string[] = [];
+    for (let row : int = 0; row < 20; row += 1) {
+        lines.push(rowText(frame, row));
+    }
+    return lines.join("\n");
+}
+
+Result<void> windows() {
+    let lab : LabState = newLabState();
+    lab.picture = parsePicture(sample())?;
+    lab.window = 0;
+    check("one second", drawn(lab).contains("sleep") && !drawn(lab).contains("mutex"));
+    lab.window = 1;
+    check("ten seconds", drawn(lab).contains("mutex") && !drawn(lab).contains("sleep"));
+    lab.window = 2;
+    check("an empty window", drawn(lab).contains("nothing waited"));
+    lab.window = 3;
+    check("the whole run is not known yet", drawn(lab).contains("after it ends"));
+    lab.report = parseReport("waiting (a wait: ...)\n waits\n       43      18.661  channel send\n");
+    check("the whole run from the report", drawn(lab).contains("channel send"));
+    return;
+}
+
+void reports() {
+    let report : LabReport = parseReport("waiting (a wait: one)\n       waits    total ms  kind\n          43      18.661  channel send\nbusiest second: 1\n\nchannels (x)\n      43      18.661        6       0.257          60          4         4  channel #7 (m.sqt:12)\n        senders wait most in main  m.sqt:15 (43 times)\n\ncalls into C\n       calls    total ms  longest ms  function\n           5       0.670       0.668  extern F\n        called most by x\nlast calls into C\n\nallocations: 3, 4 bytes asked for\n  allocations        bytes  function\n        60041      2962913  main  m.sqt:11\n\nmost called\n");
+    check("kinds", report.kinds.length == 1 && report.kinds[0].name == "channel send");
+    check("who waits", report.waiters.length == 1 && report.waiters[0].channel == 7);
+    check("C totals", report.cTotals.length == 1 && report.cTotals[0].name == "extern F");
+    check("allocators", report.allocators.length == 1 && report.allocators[0].second == "2962913");
+    let empty : LabReport = parseReport("");
+    check("an empty report", empty.kinds.isEmpty() && empty.waiters.isEmpty());
+}
+
+Result<void> places() {
+    let top : string = createTempDirectory("tui-place-")?;
+    writeFile(top + "/a.sqt", [])?;
+    let found : opt<SourcePlace> = sourceOf("main  a.sqt:11 via openssl:107", top + "/a.sqt", top);
+    let place : SourcePlace = found else { check("place", false); return; };
+    check("file and line", place.path == top + "/a.sqt" && place.line == 10);
+    check("runtime has none", sourceOf("runtime", top + "/a.sqt", top) == null);
+    check("a library file has none", sourceOf("openssl:107", top + "/a.sqt", top) == null);
+    check("a file that is not there", sourceOf("b.sqt:1", top + "/a.sqt", top) == null);
+    removeAll(top)?;
+    return;
+}
+
+int main() {
+    pictures() catch e { check("pictures: " + e.message, false); };
+    trees() catch e { check("trees: " + e.message, false); };
+    windows() catch e { check("windows: " + e.message, false); };
+    reports();
+    places() catch e { check("places: " + e.message, false); };
+    return finish("lab data");
+}

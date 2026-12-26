@@ -316,6 +316,9 @@ export void projectInput(model : Model, events : channel<Event>, input : InputEv
         case Key.Escape: {
             if (model.console) {
                 hideConsole(model);
+            } else if (model.fromLab) {
+                model.fromLab = false;
+                model.screen = Screen.Lab;
             } else {
                 model.screen = Screen.Menu;
             }

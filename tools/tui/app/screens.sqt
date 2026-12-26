@@ -7,6 +7,8 @@ export enum Screen {
     Options,
     // A command started from the options: its measurements and output.
     Running,
+    // A measured run and what it showed.
+    Lab,
     Docs
 }
 

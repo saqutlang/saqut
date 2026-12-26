@@ -1,0 +1,74 @@
+// The laboratory: tabs, one line on the state of the run, and the tab's content.
+import { Frame, fill, drawText, drawClipped, paint } from "../screen/frame.sqt";
+import { TEXT, DIM, BACKGROUND, SURFACE, ACCENT, ERROR, STYLE_BOLD, STYLE_UNDERLINE }
+    from "../screen/color.sqt";
+import { LabState, LabTab } from "../data/lab_state.sqt";
+import { OutputLog } from "../data/output_log.sqt";
+import { drawCalls } from "lab_calls.sqt";
+import { drawChannels } from "lab_channels.sqt";
+import { drawThreads, drawCCalls, drawMemory, drawProgramOutput } from "lab_tables.sqt";
+import { Box } from "layout.sqt";
+import { Spot } from "spot.sqt";
+
+const tabNames : string[] = ["Calls", "Channels", "Threads", "C calls", "Memory", "Output"];
+
+export Box labBox(columns : int, rows : int) {
+    return {row = 4, column = 0, height = rows - 5, width = columns};
+}
+
+void drawTabs(frame : Frame, row : int, chosen : int, spots : Spot[]) {
+    fill(frame, row, 0, 1, frame.columns, paint(DIM, SURFACE));
+    let column : int = 0;
+    for (let i : int = 0; i < tabNames.length; i += 1) {
+        // the digit is the key; a narrow screen has no room for it
+        let label : string = if (frame.columns >= 70) {
+                                 yield " " + (i + 1).toString() + " " + tabNames[i] + " ";
+                             } else { yield " " + tabNames[i] + " "; };
+        let next : int = drawText(frame, row, column, frame.columns, label,
+                                  paint(if (i == chosen) { yield ACCENT; } else { yield DIM; },
+                                        SURFACE, if (i == chosen) {
+                                                     yield STYLE_BOLD | STYLE_UNDERLINE;
+                                                 } else { yield 0; }));
+        spots.push({row = row, first = column, last = next - 1, action = "tab:" + i.toString()});
+        column = next;
+    }
+}
+
+// `state`: how the run stands ("running 2.10 s"); `command`: what the user would type.
+export void drawLab(frame : Frame, lab : LabState, log : OutputLog, state : string,
+                    command : string, running : bool, failed : bool, spots : Spot[]) {
+    drawTabs(frame, 2, lab.tab as int, spots);
+    let next : int = drawText(frame, 3, 1, frame.columns, state,
+                              paint(if (failed) { yield ERROR; } else { yield ACCENT; },
+                                    BACKGROUND, STYLE_BOLD));
+    next = drawText(frame, 3, next + 2, frame.columns, "$ " + command, paint(TEXT, BACKGROUND));
+    let tail : string = "measured: slower than a normal run";
+    if (lab.search != "" || lab.searching) {
+        tail = "/" + lab.search + (if (lab.searching) { yield "▏"; } else { yield ""; });
+    }
+    drawClipped(frame, 3, next + 2, frame.columns, tail, paint(DIM, BACKGROUND));
+    let box : Box = labBox(frame.columns, frame.rows);
+    if (lab.tab == LabTab.Output) {
+        drawProgramOutput(frame, box, log, lab, running);
+        return;
+    }
+    if (lab.picture == null) {
+        let why : string = if (lab.problem != "") { yield lab.problem; }
+                           else if (running) { yield "compiling: no measurements yet"; }
+                           else { yield "no measurements"; };
+        drawClipped(frame, box.row, 1, frame.columns, why, paint(DIM, BACKGROUND));
+        return;
+    }
+    switch (lab.tab) {
+        case LabTab.Calls: drawCalls(frame, box, lab, spots);
+        case LabTab.Channels: drawChannels(frame, box, lab, spots);
+        case LabTab.Threads: drawThreads(frame, box, lab, spots);
+        case LabTab.CCalls: drawCCalls(frame, box, lab, spots);
+        case LabTab.Memory: drawMemory(frame, box, lab, spots);
+        case LabTab.Output: {}
+    }
+    if (lab.problem != "") {
+        drawClipped(frame, box.row + box.height - 1, 1, frame.columns, lab.problem,
+                    paint(ERROR, BACKGROUND));
+    }
+}

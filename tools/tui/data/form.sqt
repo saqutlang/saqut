@@ -101,7 +101,8 @@ export Request requestOf(form : Form) {
     let command : Command = switch (form.task) {
         case Task.Run: yield Command.Run;
         case Task.Build: yield Command.Build;
-        case Task.Bench, Task.Profile: yield Command.Bench;
+        case Task.Bench: yield Command.Bench;
+        case Task.Profile: yield Command.Lab;
     };
     let request : Request = newRequest(command, form.file);
     if (form.task != Task.Profile) {
@@ -111,6 +112,5 @@ export Request requestOf(form : Form) {
         request.cpu = form.cpu;
         request.output = form.output;
     }
-    request.profile = form.task == Task.Profile;
     return request;
 }

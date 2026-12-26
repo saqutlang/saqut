@@ -8,6 +8,7 @@ import { Screen } from "screens.sqt";
 import { projectInput, runningInput } from "actions.sqt";
 import { menuInput, optionsInput } from "menu_actions.sqt";
 import { docsInput } from "docs_actions.sqt";
+import { labInput } from "lab_actions.sqt";
 
 export void handleInput(model : Model, events : channel<Event>, input : InputEvent) {
     // a message stays until the next key or click
@@ -34,6 +35,7 @@ export void handleInput(model : Model, events : channel<Event>, input : InputEve
         case Screen.Project: projectInput(model, events, input);
         case Screen.Options: optionsInput(model, events, input);
         case Screen.Running: runningInput(model, events, input);
+        case Screen.Lab: labInput(model, events, input);
         case Screen.Docs: docsInput(model, input);
     }
 }

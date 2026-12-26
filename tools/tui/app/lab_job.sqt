@@ -1,0 +1,97 @@
+// A measured run: `saqut lab` writes a picture four times a second and a report at the end. Both
+// are read here.
+import { readFile, createTempDirectory, removeAll, isFile } from "fs";
+import { join } from "path";
+import { monotonicNanos } from "time";
+import { parsePicture, LabPicture } from "../data/lab_picture.sqt";
+import { parseReport } from "../data/lab_report.sqt";
+import { newLabState, MEMORY_HISTORY, LabState, LabTab } from "../data/lab_state.sqt";
+import { Model } from "model.sqt";
+
+const EVERY : long = 250000000;
+
+// The folder of the last measurement goes: a new one starts, or the screen closes.
+export void clearLab(model : Model) {
+    if (model.lab.folder != "") {
+        removeAll(model.lab.folder) catch e {
+            model.message = "left behind: " + e.message;
+        };
+        model.lab.folder = "";
+    }
+}
+
+export Result<void> prepareLab(model : Model) {
+    clearLab(model);
+    model.lab = newLabState();
+    model.lab.folder = createTempDirectory("saqut-lab-")?;
+    return;
+}
+
+export string livePath(model : Model) {
+    return join([model.lab.folder, "live.json"]);
+}
+
+export string reportPath(model : Model) {
+    return join([model.lab.folder, "report.txt"]);
+}
+
+string contents(path : string) {
+    if (!isFile(path)) {
+        return "";
+    }
+    let bytes : byte[] = readFile(path) catch e {
+        return "";
+    };
+    return bytes as string;
+}
+
+// Takes the picture that is there now. A broken one leaves the last good one in place.
+export void readPicture(model : Model) {
+    let source : string = contents(livePath(model));
+    if (source == "") {
+        return;
+    }
+    let picture : LabPicture = parsePicture(source) catch e {
+        model.lab.problem = "the live picture cannot be read: " + e.message;
+        return;
+    };
+    model.lab.problem = "";
+    let old : opt<LabPicture> = model.lab.picture;
+    if (old != null) {
+        let last : LabPicture = old else { return; };
+        if (last.sequence == picture.sequence) {
+            return;
+        }
+    }
+    model.lab.picture = picture;
+    if (picture.resident >= 0.0) {
+        model.lab.memory.push(picture.resident as long);
+        if (model.lab.memory.length > MEMORY_HISTORY) {
+            model.lab.memory = model.lab.memory.slice(model.lab.memory.length - MEMORY_HISTORY,
+                                                      model.lab.memory.length);
+        }
+    }
+}
+
+export void labTick(model : Model) {
+    let now : long = monotonicNanos();
+    if (now - model.labRead >= EVERY) {
+        model.labRead = now;
+        readPicture(model);
+    }
+}
+
+// The command ended: the last picture and, when the program ended by itself, the report.
+export void finishLab(model : Model) {
+    readPicture(model);
+    model.lab.reportText = contents(reportPath(model));
+    if (model.lab.reportText != "") {
+        model.lab.report = parseReport(model.lab.reportText);
+    }
+    if (model.lab.picture == null) {
+        if (model.lab.problem == "") {
+            model.lab.problem = "no measurements: the program did not start";
+        }
+        model.lab.tab = LabTab.Output;
+    }
+}

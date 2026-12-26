@@ -18,11 +18,17 @@ import { Event, EventKind } from "event.sqt";
 import { forwardOutput, waitForJob } from "sources.sqt";
 import { isRunning, targetFile } from "queries.sqt";
 import { Screen } from "screens.sqt";
+import { prepareLab, clearLab, livePath, reportPath, labTick, finishLab } from "lab_job.sqt";
 
 const SECOND : long = 1000000000;
 const SAMPLE_EVERY : long = 250000000;
 // Before this the started shell may not yet have become the program.
 const SETTLE : long = 30000000;
+
+string[] labFiles(model : Model) {
+    let files : string[] = ["-o", reportPath(model), "--live", livePath(model)];
+    return files;
+}
 
 // The command line of the phase the job is in. Except for `run`, it is the one the screen writes.
 string[] commandLine(model : Model, job : Job) {
@@ -40,6 +46,11 @@ string[] commandLine(model : Model, job : Job) {
     } else if (job.command == Command.Check) {
         // the full path: the diagnostics then say where each file is
         line = [model.compiler, "check", job.file];
+    } else if (job.command == Command.Lab) {
+        // the two files are how the screen reads; the user's own line needs neither
+        line = ["stdbuf", "-oL", model.compiler];
+        line = line.concat(argumentsOf(job.request));
+        line = line.concat(labFiles(model));
     } else {
         line = line.concat(argumentsOf(job.request));
     }
@@ -47,7 +58,9 @@ string[] commandLine(model : Model, job : Job) {
 }
 
 Result<void> startPhase(model : Model, events : channel<Event>, job : Job) {
-    let process : Process = startJob(commandLine(model, job), model.root.path, job.scratch)?;
+    let process : Process = startJob(commandLine(model, job), model.root.path,
+                                    if (job.command == Command.Lab) { yield model.lab.folder; }
+                                    else { yield job.scratch; })?;
     model.jobNumber += 1;
     job.number = model.jobNumber;
     job.pid = process.pid();
@@ -129,6 +142,12 @@ export bool startRequest(model : Model, events : channel<Event>, request : Reque
             return false;
         };
     }
+    if (request.command == Command.Lab) {
+        prepareLab(model) catch e {
+            model.message = "cannot measure: " + e.message;
+            return false;
+        };
+    }
     begin(model, events, job);
     return true;
 }
@@ -189,6 +208,9 @@ void finishPhase(model : Model, events : channel<Event>, job : Job) {
     }
     job.phase = Phase.Done;
     removeScratch(job);
+    if (job.command == Command.Lab) {
+        finishLab(model);
+    }
 }
 
 // The job an event belongs to; null for a late event of an earlier one.
@@ -252,6 +274,9 @@ export void jobTick(model : Model, events : channel<Event>) {
     if (job.stopped && now - job.stoppedAt > SECOND) {
         signalJob(job.pid, "KILL");
     }
+    if (job.command == Command.Lab) {
+        labTick(model);
+    }
     if (job.command == Command.Run && job.phase == Phase.Running && now - job.compiled > SETTLE &&
         now - job.metrics.takenAt >= SAMPLE_EVERY) {
         let found : opt<Sample> = sampleProcess(job.pid);
@@ -264,10 +289,10 @@ export void jobTick(model : Model, events : channel<Event>) {
 
 // The screen closes: nothing it started stays.
 export void endJob(model : Model) {
-    if (!isRunning(model)) {
-        return;
+    if (isRunning(model)) {
+        let job : Job = model.job else { return; };
+        signalJob(job.pid, "KILL");
+        removeScratch(job);
     }
-    let job : Job = model.job else { return; };
-    signalJob(job.pid, "KILL");
-    removeScratch(job);
+    clearLab(model);
 }

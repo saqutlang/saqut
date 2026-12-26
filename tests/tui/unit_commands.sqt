@@ -16,7 +16,7 @@ void defaults() {
           "saqut build app.sqt -o app");
     check("bench", commandText(requestOf(newForm(Task.Bench, "app.sqt"))) == "saqut bench app.sqt");
     check("profiling", commandText(requestOf(newForm(Task.Profile, "app.sqt"))) ==
-          "saqut bench app.sqt --profile");
+          "saqut lab app.sqt");
     check("check takes no options", line(newRequest(Command.Check, "a.sqt")) == "check|a.sqt");
 }
 
@@ -34,7 +34,7 @@ void choices() {
     check("run has a level and no processor", line(requestOf(run)) == "run|app.sqt|-O0");
     let profile : Form = newForm(Task.Profile, "app.sqt");
     profile.level = 0;
-    check("profiling has no options", line(requestOf(profile)) == "bench|app.sqt|--profile");
+    check("profiling has no options", line(requestOf(profile)) == "lab|app.sqt");
     check("rows of build", rowsOf(Task.Build).length == 9);
     check("rows of run and profiling", rowsOf(Task.Run).length == 3 &&
           rowsOf(Task.Profile).length == 2);

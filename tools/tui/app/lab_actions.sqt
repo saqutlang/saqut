@@ -1,0 +1,360 @@
+// Keys and clicks in the laboratory.
+import { writeFile, isFile, isDirectory } from "fs";
+import { join } from "path";
+import { Map } from "map";
+import { InputEvent, Key, MouseAction } from "../input/event.sqt";
+import { LabState, LabTab, TAB_COUNT } from "../data/lab_state.sqt";
+import { LabPicture, ExternRow, ChannelRow } from "../data/lab_picture.sqt";
+import { LabReport } from "../data/lab_report.sqt";
+import { TreeRow, TreeShape, Column, shapeOf } from "../data/call_tree.sqt";
+import { callRows, openRows, channelRows, externRows } from "../data/lab_rows.sqt";
+import { sourceOf, SourcePlace } from "../data/source_place.sqt";
+import { lineCount } from "../data/output_log.sqt";
+import { Job } from "../data/job_state.sqt";
+import { labBox } from "../views/lab_view.sqt";
+import { Box } from "../views/layout.sqt";
+import { Model } from "model.sqt";
+import { Event } from "event.sqt";
+import { Screen } from "screens.sqt";
+import { isRunning } from "queries.sqt";
+import { stopCommand } from "commands.sqt";
+import { hasEditor } from "editor.sqt";
+import { showPlace } from "show_place.sqt";
+import { spotAt, numberOf } from "menu_actions.sqt";
+
+const WHEEL_ROWS : int = 3;
+
+int rowCount(model : Model) {
+    let lab : LabState = model.lab;
+    let picture : LabPicture = lab.picture else {
+        return 0;
+    };
+    switch (lab.tab) {
+        case LabTab.Calls: return callRows(lab).length;
+        case LabTab.Channels: return picture.channels.length;
+        case LabTab.Threads: return picture.workers.length;
+        case LabTab.CCalls: return picture.externs.length;
+        case LabTab.Memory: {
+            let report : LabReport = lab.report else { return 0; };
+            return report.allocators.length;
+        }
+        case LabTab.Output: return 0;
+    }
+    return 0;
+}
+
+void scrollOutput(model : Model, amount : int) {
+    let job : Job = model.job else { return; };
+    let height : int = labBox(model.columns, model.rows).height;
+    let last : int = lineCount(job.log) - height;
+    let top : int = model.lab.cursors[5].top + amount;
+    if (top < 0) {
+        top = 0;
+    }
+    // at the end it follows again
+    model.lab.cursors[5].chosen = if (top >= last) { yield 0; } else { yield 1; };
+    model.lab.cursors[5].top = top;
+}
+
+void choose(model : Model, index : int) {
+    let total : int = rowCount(model);
+    if (index >= total) {
+        index = total - 1;
+    }
+    if (index < 0) {
+        index = 0;
+    }
+    let tab : int = model.lab.tab as int;
+    model.lab.cursors[tab].chosen = index;
+    if (model.lab.tab == LabTab.Calls) {
+        let rows : TreeRow[] = callRows(model.lab);
+        model.lab.picked = if (index < rows.length) { yield rows[index].key; }
+                           else { yield ""; };
+    }
+}
+
+void moveBy(model : Model, amount : int) {
+    if (model.lab.tab == LabTab.Output) {
+        scrollOutput(model, amount);
+    } else {
+        choose(model, model.lab.cursors[model.lab.tab as int].chosen + amount);
+    }
+}
+
+// Opens or closes a row of the tree. From the first time the tree is the user's.
+void fold(model : Model, index : int, open : bool) {
+    let lab : LabState = model.lab;
+    let rows : TreeRow[] = callRows(lab);
+    if (index < 0 || index >= rows.length || !rows[index].hasChildren || rows[index].open == open) {
+        return;
+    }
+    if (!lab.manual) {
+        let picture : LabPicture = lab.picture else { return; };
+        let shape : TreeShape = shapeOf(picture.nodes);
+        lab.open = openRows(lab, picture.nodes, shape);
+        lab.manual = true;
+    }
+    lab.open.set(rows[index].key, open);
+}
+
+void toggle(model : Model, index : int) {
+    let rows : TreeRow[] = callRows(model.lab);
+    if (index >= 0 && index < rows.length) {
+        fold(model, index, !rows[index].open);
+    }
+}
+
+// Left on a closed row goes to the row above it in the tree.
+void goLeft(model : Model) {
+    let rows : TreeRow[] = callRows(model.lab);
+    let at : int = model.lab.cursors[0].chosen;
+    if (at < 0 || at >= rows.length) {
+        return;
+    }
+    if (rows[at].open) {
+        fold(model, at, false);
+        return;
+    }
+    for (let i : int = at - 1; i >= 0; i -= 1) {
+        if (rows[i].depth < rows[at].depth) {
+            choose(model, i);
+            return;
+        }
+    }
+}
+
+// The place the chosen row names, "" when it names none.
+string placeOfRow(model : Model) {
+    let lab : LabState = model.lab;
+    let picture : LabPicture = lab.picture else {
+        return "";
+    };
+    let at : int = lab.cursors[lab.tab as int].chosen;
+    if (at < 0 || at >= rowCount(model)) {
+        return "";
+    }
+    switch (lab.tab) {
+        case LabTab.Calls: return picture.nodes[callRows(lab)[at].node].place;
+        case LabTab.Channels: return channelRows(lab)[at].created;
+        case LabTab.CCalls: return externRows(lab)[at].place;
+        case LabTab.Memory: {
+            let report : LabReport = lab.report else { return ""; };
+            return report.allocators[at].name;
+        }
+        case LabTab.Threads, LabTab.Output: return "";
+    }
+    return "";
+}
+
+// `editor`: in $EDITOR when there is one, else on the project screen.
+void openPlace(model : Model, events : channel<Event>, editor : bool) {
+    let job : Job = model.job else { return; };
+    let found : opt<SourcePlace> = sourceOf(placeOfRow(model), job.file, model.root.path);
+    let place : SourcePlace = found else {
+        model.message = "this row has no place in a source file";
+        return;
+    };
+    if (editor && hasEditor()) {
+        model.edit = place;
+    } else {
+        showPlace(model, events, place);
+    }
+}
+
+// ----- writing the report -----
+
+void askName(model : Model) {
+    if (model.lab.reportText == "") {
+        model.message = if (isRunning(model)) { yield "the report is written when the program ends"; }
+                        else { yield "there is no report: the program did not end by itself"; };
+        return;
+    }
+    model.lab.asking = true;
+    model.lab.replace = false;
+    model.lab.name = "report.txt";
+}
+
+void save(model : Model) {
+    let name : string = model.lab.name.trim();
+    if (name == "") {
+        model.lab.asking = false;
+        return;
+    }
+    let path : string = if (name.startsWith("/")) { yield name; }
+                        else { yield join([model.root.path, name]); };
+    let there : bool = isFile(path) || isDirectory(path);
+    if (there && !model.lab.replace) {
+        model.lab.replace = true;
+        return;
+    }
+    model.lab.asking = false;
+    writeFile(path, model.lab.reportText as byte[]) catch e {
+        model.message = "not written: " + e.message;
+        return;
+    };
+    model.message = "report written to " + name;
+}
+
+void nameInput(model : Model, input : InputEvent) {
+    let lab : LabState = model.lab;
+    // an existing file waits for a yes; anything else goes back to the name
+    if (lab.replace) {
+        if (input.key == Key.Letter && input.letter == "y") {
+            save(model);
+        } else if (input.key != Key.Mouse) {
+            lab.replace = false;
+        }
+        return;
+    }
+    switch (input.key) {
+        case Key.Letter: lab.name += input.letter;
+        case Key.Backspace, Key.Delete: {
+            let name : string = lab.name;
+            if (name != "") {
+                lab.name = name.slice(0, name.length - 1);
+            }
+        }
+        case Key.Enter: save(model);
+        case Key.Escape: lab.asking = false;
+        case Key.Up, Key.Down, Key.Left, Key.Right, Key.Tab, Key.BackTab, Key.Home, Key.End,
+             Key.PageUp, Key.PageDown, Key.Interrupt, Key.Suspend, Key.Mouse, Key.FocusIn: {}
+    }
+}
+
+// ----- searching -----
+
+void searchInput(model : Model, input : InputEvent) {
+    let lab : LabState = model.lab;
+    switch (input.key) {
+        case Key.Letter: lab.search += input.letter;
+        case Key.Backspace, Key.Delete: {
+            let text : string = lab.search;
+            if (text != "") {
+                lab.search = text.slice(0, text.length - 1);
+            }
+        }
+        case Key.Enter: lab.searching = false;
+        case Key.Escape: {
+            lab.searching = false;
+            lab.search = "";
+        }
+        case Key.Up: moveBy(model, -1);
+        case Key.Down: moveBy(model, 1);
+        case Key.Left, Key.Right, Key.Tab, Key.BackTab, Key.Home, Key.End, Key.PageUp,
+             Key.PageDown, Key.Interrupt, Key.Suspend, Key.Mouse, Key.FocusIn: {}
+    }
+    lab.picked = "";
+}
+
+// ----- the rest -----
+
+void showTab(model : Model, number : int) {
+    model.lab.tab = LabTab.from((number + TAB_COUNT) % TAB_COUNT) ?? LabTab.Calls;
+}
+
+void leave(model : Model) {
+    if (model.lab.search != "") {
+        model.lab.search = "";
+    } else if (isRunning(model)) {
+        model.message = "still running: s stops it, q quits";
+    } else {
+        model.screen = Screen.Options;
+    }
+}
+
+void letter(model : Model, events : channel<Event>, key : string) {
+    switch (key) {
+        case "q": model.quit = true;
+        case "s": stopCommand(model);
+        case "e": openPlace(model, events, true);
+        case "w": askName(model);
+        case "/": {
+            showTab(model, 0);
+            model.lab.searching = true;
+            model.lab.search = "";
+        }
+        case "k": {
+            let next : int = (model.lab.sort as int + 1) % 4;
+            model.lab.sort = Column.from(next) ?? Column.Total;
+        }
+        case " ": toggle(model, model.lab.cursors[0].chosen);
+        case "1": showTab(model, 0);
+        case "2": showTab(model, 1);
+        case "3": showTab(model, 2);
+        case "4": showTab(model, 3);
+        case "5": showTab(model, 4);
+        case "6": showTab(model, 5);
+    }
+}
+
+void click(model : Model, events : channel<Event>, input : InputEvent) {
+    if (input.mouse == MouseAction.WheelUp) {
+        moveBy(model, -WHEEL_ROWS);
+    } else if (input.mouse == MouseAction.WheelDown) {
+        moveBy(model, WHEEL_ROWS);
+    }
+    let action : string = spotAt(model, input);
+    if (action == "stop") {
+        stopCommand(model);
+    } else if (action == "back") {
+        leave(model);
+    } else if (action == "write") {
+        askName(model);
+    } else if (numberOf(action, "tab") >= 0) {
+        showTab(model, numberOf(action, "tab"));
+    } else if (numberOf(action, "row") >= 0) {
+        choose(model, numberOf(action, "row"));
+    } else if (numberOf(action, "fold") >= 0) {
+        choose(model, numberOf(action, "fold"));
+        toggle(model, numberOf(action, "fold"));
+    } else if (numberOf(action, "sort") >= 0) {
+        model.lab.sort = Column.from(numberOf(action, "sort")) ?? Column.Total;
+    } else if (numberOf(action, "window") >= 0) {
+        model.lab.window = numberOf(action, "window");
+    }
+}
+
+export void labInput(model : Model, events : channel<Event>, input : InputEvent) {
+    if (model.lab.asking) {
+        nameInput(model, input);
+        return;
+    }
+    if (input.key == Key.Mouse) {
+        click(model, events, input);
+        return;
+    }
+    if (model.lab.searching) {
+        searchInput(model, input);
+        return;
+    }
+    let page : int = labBox(model.columns, model.rows).height - 1;
+    let calls : bool = model.lab.tab == LabTab.Calls;
+    switch (input.key) {
+        case Key.Up: moveBy(model, -1);
+        case Key.Down: moveBy(model, 1);
+        case Key.PageUp: moveBy(model, -page);
+        case Key.PageDown: moveBy(model, page);
+        case Key.Home: moveBy(model, -1000000);
+        case Key.End: moveBy(model, 1000000);
+        case Key.Left: {
+            if (calls) {
+                goLeft(model);
+            } else if (model.lab.tab == LabTab.Channels && model.lab.window > 0) {
+                model.lab.window -= 1;
+            }
+        }
+        case Key.Right: {
+            if (calls) {
+                fold(model, model.lab.cursors[0].chosen, true);
+            } else if (model.lab.tab == LabTab.Channels && model.lab.window < 3) {
+                model.lab.window += 1;
+            }
+        }
+        case Key.Enter: openPlace(model, events, false);
+        case Key.Tab: showTab(model, model.lab.tab as int + 1);
+        case Key.BackTab: showTab(model, model.lab.tab as int - 1);
+        case Key.Escape, Key.Backspace: leave(model);
+        case Key.Letter: letter(model, events, input.letter);
+        case Key.Delete, Key.Interrupt, Key.Suspend, Key.Mouse, Key.FocusIn: {}
+    }
+}

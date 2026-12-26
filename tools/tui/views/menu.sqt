@@ -17,7 +17,7 @@ const entries : Entry[] = [
     {name = "Run", description = "run a program and watch memory and processor"},
     {name = "Build", description = "compile to an executable"},
     {name = "Bench", description = "run a program several times, report the times"},
-    {name = "Profiling", description = "find where the time goes"},
+    {name = "Profiling", description = "the laboratory: where the time and memory go"},
     {name = "Docs", description = "read the saQut documentation"}
 ];
 
