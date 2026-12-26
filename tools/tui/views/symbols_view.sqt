@@ -14,14 +14,14 @@ struct Badge {
 // The numbers are the protocol's SymbolKind. The letter tells the kind without color.
 Badge badgeOf(kind : int) {
     switch (kind) {
-        case 5: return {text = "C", color = ACCENT};
-        case 6, 9: return {text = "m", color = ACCENT};
+        case 5: return {text = "C", color = DIM};
+        case 6, 9: return {text = "m", color = DIM};
         case 8, 7: return {text = "·", color = DIM};
-        case 10: return {text = "E", color = ACCENT};
-        case 11: return {text = "I", color = ACCENT};
-        case 12: return {text = "ƒ", color = ACCENT};
+        case 10: return {text = "E", color = DIM};
+        case 11: return {text = "I", color = DIM};
+        case 12: return {text = "ƒ", color = DIM};
         case 22: return {text = "•", color = DIM};
-        case 23: return {text = "S", color = ACCENT};
+        case 23: return {text = "S", color = DIM};
         default: return {text = "v", color = TEXT};
     }
     return {text = "?", color = TEXT};

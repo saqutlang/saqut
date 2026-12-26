@@ -87,11 +87,11 @@ export string taskName(task : Task) {
 // Consistent with `saqut --help` and the cli page of the documentation.
 export string cpuDescription(name : string) {
     switch (name) {
-        case "v1": return "every 64-bit x86 computer (default)";
-        case "v2": return "newer x86-64 level; not for older computers";
-        case "v3": return "one level above v2: more instructions";
-        case "v4": return "one level above v3; needs AVX-512";
-        case "native": return "processors like this computer's";
+        case "v1": return "every x86-64 computer (default)";
+        case "v2": return "newer level; not older computers";
+        case "v3": return "more instructions than v2";
+        case "v4": return "more than v3; needs AVX-512";
+        case "native": return "for computers like this one";
         default: return "";
     }
     return "";
