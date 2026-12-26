@@ -263,15 +263,13 @@ at_least "ready threads waited" "$(sed -n 's/.*waiting for a processor \([0-9]*\
 at_least "forced switches" "$(number 'forced to give up the processor')" 3
 card | grep -q 'spin  busy.sqt:'
 check "the longest runs name the function" $? "$report"
-[ "$(card | awk '/^longest runs/ { getline; getline; print ($1 >= 5) }')" = 1 ]
-check "the longest run comes first" $? "$report"
+[ "$(card | awk '/^longest runs/ { f = 1; getline; next } f && NF { n++; if ($1 >= 5) long++ } END { print (n == 10 && long == 10) }')" = 1 ]
+check "the ten longest runs are the long ones" $? "$report"
 SAQUT_WORKERS=4 lab hop.sqt -o report.txt
 at_least "workers are listed" "$(card | awk 'NF >= 4 && $1 ~ /^[0-9]+$/' | grep -c .)" 4
 at_least "threads move between workers" "$(number 'moved to another worker')" 1
 at_least "threads are taken from other workers" "$(number "from another worker's queue")" 1
-at_least "idle beside ready threads is seen" "$(sed -n 's/^workers not running a thread while another was ready: \([0-9]*\)\..*/\1$/p' report.txt | tr -d '$')" 0
-[ "$(sed -n 's/^workers not running a thread while another was ready: \([0-9.]*\) ms.*/\1/p' report.txt)" != 0.000 ]
-check "workers were not running while threads were ready" $? "$report"
+at_least "workers without work while threads waited" "$(sed -n 's/^workers not running a thread while another was ready: \([0-9]*\)\..*/\1/p' report.txt)" 10
 
 # ---- waits of other kinds
 same_as_run others.sqt
