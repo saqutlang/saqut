@@ -53,6 +53,23 @@ constexpr std::string_view kUnmeasured[] = {
     "rt_profile_start",
     "rt_lab_*",
     "rt_exp_*",
+    // internal steps of a `channel`, a `mutex` or a `?`, and questions answered at once
+    "rt_channel_received",
+    "rt_channel_length",
+    "rt_channel_capacity",
+    "rt_handle_destroy",
+    "rt_error_through",
+    "rt_mutex_get",
+    "rt_mutex_enter",
+    "rt_mutex_leave",
+    "rt_string_immortalize",
+    "rt_cpu_count",
+    "rt_set_max_running",
+    "rt_max_running",
+    "rt_set_preemption",
+    "rt_thread_self",
+    "rt_thread_alive",
+    "rt_thread_count",
 };
 
 bool measured(std::string_view name) {
@@ -70,10 +87,30 @@ bool measured(std::string_view name) {
     return true;
 }
 
+constexpr std::pair<std::string_view, std::string_view> kKnownAs[] = {
+    {"rt_spawn", "spawn"},
+    {"rt_spawn_with", "spawn"},
+    {"rt_callback_with", "onMessage"},
+    {"rt_wait_threads", "wait for threads"},
+    {"rt_join", "join"},
+    {"rt_sleep", "sleep"},
+    {"rt_yield", "yield"},
+    {"rt_i64_to_string", "number to string"},
+    {"rt_f64_to_string", "number to string"},
+    {"rt_dec_to_string", "number to string"},
+    {"rt_bool_to_string", "bool to string"},
+    {"rt_string_eq", "string.compare"},
+};
+
 // "rt_string_concat" -> "string.concat"
 std::string operationName(std::string_view symbol) {
     if (symbol.starts_with("rt_foreign_call"))
-        return "extern.call";
+        return "extern call";
+    for (auto [known, name] : kKnownAs)
+        if (symbol == known)
+            return std::string(name);
+    if (symbol.starts_with("print") || symbol.starts_with("rt_print"))
+        return symbol.ends_with("ln") ? "println" : "print";
     if (symbol.starts_with("rt_"))
         symbol.remove_prefix(3);
     std::string name(symbol);
@@ -91,6 +128,24 @@ std::vector<std::string> runtimeOperations() {
         if (measured(name))
             operations.push_back(name);
     return operations;
+}
+
+// The C functions the program calls: `rt_foreign_site` names each before its call.
+std::vector<std::string> externCalls(const hir::Module &module) {
+    std::set<std::string> names;
+    for (const auto &function : module.functions())
+        for (const auto &block : function->blocks)
+            for (const auto &instruction : block->insts) {
+                if (instruction->op != hir::Op::CallRuntime ||
+                    instruction->str != "rt_foreign_site" || instruction->ops.size() < 4)
+                    continue;
+                hir::Value *name = instruction->ops[3];
+                if (name->vkind == hir::ValueKind::ConstStr)
+                    names.insert(static_cast<hir::ConstStr *>(name)->text);
+                else if (name->vkind == hir::ValueKind::Inst)
+                    names.insert(static_cast<hir::Instruction *>(name)->str);
+            }
+    return {names.begin(), names.end()};
 }
 
 std::string visibleName(const hir::Function &function) {
@@ -111,7 +166,8 @@ Plan planOf(const hir::Module &module, const std::vector<std::string> &ownFiles)
         std::string path = file != 0 && file <= module.files.size() ? module.files[file - 1] : "";
         bool own = std::find(ownFiles.begin(), ownFiles.end(), path) != ownFiles.end();
         Function entry{visibleName(*function),
-                       own ? std::filesystem::path(path).filename().string() : "std",
+                       own ? std::filesystem::path(path).filename().string()
+                           : std::filesystem::path(path).stem().string(),
                        function->definitionLine, own};
         std::string key = entry.name + '\t' + path + '\t' + std::to_string(entry.line);
         auto [at, added] = written.emplace(key, plan.functions.size());
@@ -120,6 +176,7 @@ Plan planOf(const hir::Module &module, const std::vector<std::string> &ownFiles)
         plan.symbols[function->name] = at->second;
     }
     plan.operations = runtimeOperations();
+    plan.externs = externCalls(module);
     return plan;
 }
 
@@ -130,6 +187,8 @@ std::string tableText(const Plan &plan) {
                 '\t' + function.file + '\t' + function.name + '\n';
     for (const std::string &symbol : plan.operations)
         text += "r\t0\t-\t" + operationName(symbol) + '\n';
+    for (const std::string &name : plan.externs)
+        text += "r\t0\t-\textern " + name + '\n';
     return text;
 }
 

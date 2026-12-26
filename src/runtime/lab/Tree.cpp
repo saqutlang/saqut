@@ -22,7 +22,8 @@ Node *Tree::child(Node *parent, uint32_t number) {
         if (node->number == number)
             return node;
     // mutation 1134: the limit is not kept
-    if (!full() || number >= kThreadNumbers || compilerMutation() == 1134) // the threads are always told apart
+    if (!full() || number >= kThreadNumbers ||
+        compilerMutation() == 1134) // the threads are always told apart
         return append(parent, number);
     ++folded_;
     if (!other_)

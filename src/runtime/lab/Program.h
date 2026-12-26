@@ -27,6 +27,7 @@ struct Program {
     Tree tree;
     std::vector<uint64_t> totals; // calls of each function, over all threads
     std::vector<std::string> origins;
+    std::vector<size_t> perOrigin; // how many threads
     uint64_t folded = 0;
     size_t threads = 0;
 

@@ -94,7 +94,9 @@ is "a tiny helper is still inlined" "$(entries tiny)" 0
 same_as_run threads.sqt
 is "no call of a thread is lost" "$(counted step)" 320000
 is "threads" "$(sed -n 's/^run time .*, \([0-9]*\) threads$/\1/p' report.txt)" 18
-is "one group for one spawn" "$(tree | grep -c '|thread spawned at ')" 2
+is "one group for one spawn" "$(tree | grep -cE 'threads? spawned at ')" 2
+grep -q '|16 threads spawned at threads.sqt:' <(tree)
+check "the threads of one spawn are counted" $? "$report"
 at_least "sleeping is waiting" "$(column 4 slow)" 60
 at_least "waiting on a channel is waiting" "$(column 4 main)" 60
 at_least "sleeps of sixteen threads" "$(column 4 work)" 320
@@ -135,7 +137,7 @@ lab extern.sqt
 is "report on stderr without -o" "$(printf '%s\n' "$err" | head -1)" "saQut lab report"
 printf '%s\n' "$err" >report.txt
 report=$err
-is "extern calls" "$(column 5 extern.call)" 1000
+is "extern calls" "$(column 5 'extern abs')" 1000
 
 lab empty.sqt -o report.txt
 is "empty: exit" "$code" 0

@@ -35,16 +35,26 @@ Sums sumsOf(const Node &node) {
 struct Writer {
     std::FILE *out;
     const Program &program;
-    double rate;    // ticks per millisecond
-    uint64_t least; // what is below is folded
+    double rate; // ticks per millisecond
+    Sums least;  // an entry below both is folded
 
     double ms(uint64_t value) const { return value / rate; }
+
+    // "thread spawned at x" -> "8 threads spawned at x"
+    std::string threadsName(size_t origin) const {
+        std::string name = program.origins[origin];
+        size_t count = program.perOrigin[origin], at = name.find("thread");
+        if (count < 2 || at == std::string::npos)
+            return name;
+        name.insert(at + 6, "s");
+        return std::to_string(count) + " " + name;
+    }
 
     std::string nameOf(uint32_t number) const {
         if (number == kOtherNumber)
             return "(other: entries over the limit)";
         if (number >= kThreadNumbers)
-            return program.origins[number - kThreadNumbers];
+            return threadsName(number - kThreadNumbers);
         return program.entries[number].name;
     }
 
@@ -78,14 +88,20 @@ struct Writer {
         size_t folded = 0;
         uint64_t foldedTicks = 0;
         for (const auto &[child, below] : children) {
-            if (below.total < least && child->number != kOtherNumber) {
+            bool small = below.total - below.waited < least.total - least.waited &&
+                         below.waited <= least.waited;
+            // mutation 1142: long waits are folded away with short running times
+            if (compilerMutation() == 1142)
+                small = below.total - below.waited < least.total - least.waited;
+            if (small && child->number != kOtherNumber) {
                 ++folded;
                 foldedTicks += below.total;
             } else {
                 tree(*child, below, depth + 1);
             }
         }
-        if (folded)
+        // what rounds to nothing is not worth a line
+        if (folded && ms(foldedTicks) >= 0.0005)
             std::fprintf(out, "%11.3f %37s%*s(%zu below the fold)\n", ms(foldedTicks), "",
                          (depth + 1) * 2, "", folded);
     }
@@ -166,8 +182,12 @@ void writeReport(std::FILE *out, Program &program, double milliseconds,
                  double ticksPerMillisecond) {
     const Node &root = *program.tree.root();
     Sums all = sumsOf(root);
-    Writer writer{out, program, ticksPerMillisecond,
-                  static_cast<uint64_t>(all.total * foldPercent() / 100)};
+    double share = foldPercent() / 100;
+    // the share of all running time and the share of all waiting time
+    Sums least;
+    least.waited = static_cast<uint64_t>(all.waited * share);
+    least.total = least.waited + static_cast<uint64_t>((all.total - all.waited) * share);
+    Writer writer{out, program, ticksPerMillisecond, least};
     std::fprintf(out, "saQut lab report\nrun time %.3f ms, %zu thread%s\n", milliseconds,
                  program.threads, program.threads == 1 ? "" : "s");
     std::fprintf(out, "\ncall tree (total and waited include callees; self is the function's own "

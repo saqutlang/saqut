@@ -14,6 +14,7 @@ uint32_t Program::originNumber(const std::string &origin) {
         if (origins[i] == origin)
             return kThreadNumbers + i;
     origins.push_back(origin);
+    perOrigin.push_back(0);
     return kThreadNumbers + origins.size() - 1;
 }
 
@@ -46,8 +47,10 @@ void Program::add(const Recorder &recorder, bool running) {
     for (size_t i = 0; i < functions; ++i)
         totals[i] += recorder.counts[i];
     folded += const_cast<Tree &>(recorder.tree).folded();
-    merge(tree.child(tree.root(), originNumber(recorder.origin)),
-          *const_cast<Tree &>(recorder.tree).root(), recorder, pending, counted);
+    uint32_t origin = originNumber(recorder.origin);
+    ++perOrigin[origin - kThreadNumbers];
+    merge(tree.child(tree.root(), origin), *const_cast<Tree &>(recorder.tree).root(), recorder,
+          pending, counted);
 }
 
 } // namespace saqut::rt::lab

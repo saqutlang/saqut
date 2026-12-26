@@ -55,9 +55,12 @@ std::string originOf(const GreenThread *thread) {
     if (thread->id.load() == 1)
         return "main thread";
     std::string origin = thread->isCallback ? "callback thread" : "thread";
-    if (thread->spawnSite)
+    if (thread->spawnSite) {
+        const char *site = stringText(thread->spawnSite);
+        const char *slash = std::strrchr(site, '/');
         origin += std::string(thread->isCallback ? " of the thread" : "") + " spawned at " +
-                  stringText(thread->spawnSite);
+                  (slash ? slash + 1 : site);
+    }
     return origin;
 }
 

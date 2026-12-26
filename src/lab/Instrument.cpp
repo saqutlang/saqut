@@ -17,6 +17,7 @@
 #include <llvm/IR/Module.h>
 
 #include <map>
+#include <optional>
 #include <vector>
 
 namespace saqut::lab {
@@ -181,6 +182,43 @@ void timeFunctions(llvm::Module &module, Timers &timers) {
     }
 }
 
+// The bytes of a string constant of the program.
+std::string constantText(const llvm::Value *value) {
+    auto *global = llvm::dyn_cast<llvm::GlobalVariable>(value->stripPointerCasts());
+    if (!global || !global->hasInitializer())
+        return {};
+    auto *fields = llvm::dyn_cast<llvm::ConstantStruct>(global->getInitializer());
+    if (!fields)
+        return {};
+    for (const llvm::Use &field : fields->operands())
+        if (auto *bytes = llvm::dyn_cast<llvm::ConstantDataArray>(field))
+            if (bytes->isString())
+                return bytes->getAsString().split('\0').first.str();
+    return {};
+}
+
+// The number of the C function `call` calls: what `rt_foreign_site` named last before it.
+std::optional<unsigned> externNumber(llvm::CallInst &call, const Plan &plan) {
+    llvm::BasicBlock *block = call.getParent();
+    llvm::Instruction *at = call.getPrevNode();
+    for (int blocks = 0; block && blocks < 16; ++blocks) {
+        for (; at; at = at->getPrevNode()) {
+            auto *site = llvm::dyn_cast<llvm::CallInst>(at);
+            llvm::Function *callee = site ? site->getCalledFunction() : nullptr;
+            if (!callee || callee->getName() != "rt_foreign_site")
+                continue;
+            std::string name = constantText(site->getArgOperand(3));
+            for (size_t i = 0; i < plan.externs.size(); ++i)
+                if (plan.externs[i] == name)
+                    return plan.functions.size() + plan.operations.size() + i;
+            return std::nullopt;
+        }
+        block = block->getSinglePredecessor();
+        at = block ? block->getTerminator() : nullptr;
+    }
+    return std::nullopt;
+}
+
 void timeOperations(llvm::Module &module, Timers &timers, const Plan &plan) {
     std::map<const llvm::Function *, unsigned> operations;
     for (size_t i = 0; i < plan.operations.size(); ++i)
@@ -197,6 +235,8 @@ void timeOperations(llvm::Module &module, Timers &timers, const Plan &plan) {
                     if (!call->isMustTailCall() && !call->doesNotReturn())
                         calls.push_back({call, at->second});
         for (auto [call, number] : calls) {
+            if (call->getCalledFunction()->getName().starts_with("rt_foreign_call"))
+                number = externNumber(*call, plan).value_or(number);
             timers.enter(call, number);
             call->setTailCallKind(llvm::CallInst::TCK_None);
             timers.leave(call->getNextNode(), number);
