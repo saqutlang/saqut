@@ -1,23 +1,8 @@
 // The threads that feed the event channel. They only send; they never touch the state.
-import { read } from "stdin";
 import { sleep } from "thread";
 import { FileChange } from "fs";
 import { Process } from "process";
 import { Event, EventKind, event } from "event.sqt";
-
-export void readInput(events : channel<Event>) {
-    while (true) {
-        let bytes : byte[] = read(4096) catch e {
-            events.send(event(EventKind.InputClosed, 0));
-            return;
-        };
-        if (bytes.isEmpty()) {
-            events.send(event(EventKind.InputClosed, 0));
-            return;
-        }
-        events.send(event(EventKind.Input, bytes.slice(0, bytes.length), 0));
-    }
-}
 
 export void forwardSignals(received : channel<int>, events : channel<Event>) {
     for (const number : int in received) {
