@@ -99,6 +99,24 @@ export int drawText(frame : Frame, row : int, column : int, limit : int, text : 
     return drawLetters(frame, row, column, limit, lettersOf(text), how);
 }
 
+// Like drawText, but a text that does not fit ends in "…".
+export int drawClipped(frame : Frame, row : int, column : int, limit : int, text : string,
+                       how : Paint) {
+    let letters : Letter[] = lettersOf(text);
+    let width : int = 0;
+    for (const letter : Letter in letters) {
+        width += letter.width;
+    }
+    if (column + width <= limit) {
+        return drawLetters(frame, row, column, limit, letters, how);
+    }
+    if (limit <= column) {
+        return column;
+    }
+    let end : int = drawLetters(frame, row, column, limit - 1, letters, how);
+    return drawText(frame, row, end, limit, "…", how);
+}
+
 export void fill(frame : Frame, row : int, column : int, height : int, width : int, how : Paint) {
     for (let y : int = row; y < row + height; y += 1) {
         for (let x : int = column; x < column + width; x += 1) {

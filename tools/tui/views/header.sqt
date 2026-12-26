@@ -11,8 +11,7 @@ export const HEADER_ROWS : int = 2;
 export void drawHeader(frame : Frame, versions : string[], grown : int) {
     fill(frame, 0, 0, 1, frame.columns, paint(TEXT, SURFACE));
     let name : string = "saQut";
-    let column : int = drawText(frame, 0, 1, frame.columns, "◆ ",
-                                paint(gradient(0, 8), SURFACE, STYLE_BOLD));
+    let column : int = 1;
     for (let i : int = 0; i < name.length; i += 1) {
         column = drawText(frame, 0, column, frame.columns, name.at(i),
                           paint(gradient(i, name.length), SURFACE, STYLE_BOLD));

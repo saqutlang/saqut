@@ -1,5 +1,5 @@
 // The classes, structs, functions and members of the file in the preview.
-import { Frame, fill, drawText, paint } from "../screen/frame.sqt";
+import { Frame, fill, drawText, drawClipped, paint } from "../screen/frame.sqt";
 import { TEXT, DIM, BACKGROUND, HIGHLIGHT, PINK, ORANGE, GREEN, BLUE, PURPLE, STYLE_SELECTED,
          STYLE_BOLD } from "../screen/color.sqt";
 import { Symbol } from "../data/lsp_messages.sqt";
@@ -71,7 +71,7 @@ export void drawSymbols(frame : Frame, body : Box, outline : Outline, top : int,
         let badge : Badge = badgeOf(symbol.kind);
         let column : int = drawText(frame, row, body.column + 1 + symbol.depth * 2, right,
                                     badge.text, paint(badge.color, ground, style | STYLE_BOLD));
-        drawText(frame, row, column + 1, right, labelOf(symbol), paint(TEXT, ground, style));
+        drawClipped(frame, row, column + 1, right, labelOf(symbol), paint(TEXT, ground, style));
     }
     let bottom : int = body.row + body.height - 1;
     if (outline.problem != "") {
@@ -81,7 +81,7 @@ export void drawSymbols(frame : Frame, body : Box, outline : Outline, top : int,
         let count : string = outline.errors.toString() +
                              (if (outline.errors == 1) { yield " error"; }
                               else { yield " errors"; });
-        drawText(frame, bottom, body.column + 1, right,
+        drawClipped(frame, bottom, body.column + 1, right,
                  "✗ " + count + " · line " + (outline.errorLine + 1).toString() + ": " +
                  outline.firstError, paint(PINK, BACKGROUND, STYLE_BOLD));
     }

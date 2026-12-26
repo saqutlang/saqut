@@ -1,20 +1,19 @@
 // The title line of a pane and the area below it.
-import { Frame, fill, drawText, paint } from "../screen/frame.sqt";
-import { DIM, SURFACE, HIGHLIGHT, TEXT, PINK, STYLE_BOLD } from "../screen/color.sqt";
+import { Frame, fill, drawText, drawClipped, paint } from "../screen/frame.sqt";
+import { DIM, SURFACE, TEXT, PINK, STYLE_BOLD } from "../screen/color.sqt";
 import { Box } from "layout.sqt";
 
-// The pane in focus has a marker and a bright title, so color is not the only sign.
+// The pane in focus has a marker and a bright title, so color is not the only sign. The ground is
+// the same for every title: the highlight belongs to the selected row alone.
 export void drawTitle(frame : Frame, box : Box, title : string, focused : bool) {
-    let ground : int = if (focused) { yield HIGHLIGHT; } else { yield SURFACE; };
-    fill(frame, box.row, box.column, 1, box.width, paint(DIM, ground));
+    fill(frame, box.row, box.column, 1, box.width, paint(DIM, SURFACE));
+    let right : int = box.column + box.width;
     if (focused) {
-        drawText(frame, box.row, box.column, box.column + box.width, "▌",
-                 paint(PINK, ground));
-        drawText(frame, box.row, box.column + 2, box.column + box.width, title,
-                 paint(TEXT, ground, STYLE_BOLD));
+        drawText(frame, box.row, box.column, right, "▌", paint(PINK, SURFACE));
+        drawClipped(frame, box.row, box.column + 2, right, title,
+                    paint(TEXT, SURFACE, STYLE_BOLD));
     } else {
-        drawText(frame, box.row, box.column + 2, box.column + box.width, title,
-                 paint(DIM, ground));
+        drawClipped(frame, box.row, box.column + 2, right, title, paint(DIM, SURFACE));
     }
 }
 

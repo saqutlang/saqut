@@ -18,7 +18,9 @@ export enum Key {
     PageDown,
     Interrupt,
     Suspend,
-    Mouse
+    Mouse,
+    // The terminal window got the keyboard back.
+    FocusIn
 }
 
 export enum MouseAction {
@@ -26,6 +28,8 @@ export enum MouseAction {
     Press,
     Release,
     Drag,
+    // The pointer moved with no button held.
+    Move,
     WheelUp,
     WheelDown
 }

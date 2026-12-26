@@ -1,9 +1,12 @@
 // The folder as a tree. A directory is read when it is opened, never before: a large or unreadable
 // folder costs nothing until then, and cannot freeze the screen.
-import { list, isDirectory } from "fs";
+import { list, isDirectory, linkInfo, FileInfo, FileKind } from "fs";
+
+const COUNT_LIMIT : int = 3000;
 
 // Entries of one directory that are shown; the rest is only counted.
 export const ENTRY_LIMIT : int = 1000;
+export const SCRATCH_PREFIX : string = ".saqut-tui-";
 
 export enum NodeKind {
     Directory,
@@ -40,23 +43,43 @@ export bool isQuiet(name : string) {
            name == "__pycache__";
 }
 
+// Folders, then saQut files, then the rest; hidden and tool folders last, whatever they are.
+int rankOf(name : string, directory : bool) {
+    if (isQuiet(name)) {
+        return 3;
+    }
+    if (directory) {
+        return 0;
+    }
+    return if (name.endsWith(".sqt")) { yield 1; } else { yield 2; };
+}
+
 void addEntries(node : Node, names : string[]) {
     names.sort();
     let shown : int = names.length;
     if (shown > ENTRY_LIMIT) {
         shown = ENTRY_LIMIT;
     }
-    let files : Node[] = [];
+    let found : Node[] = [];
+    let ranks : int[] = [];
     for (let i : int = 0; i < shown; i += 1) {
-        let path : string = childPath(node.path, names[i]);
-        if (isDirectory(path)) {
-            node.children.push(newNode(names[i], path, NodeKind.Directory, node.depth + 1));
-        } else {
-            files.push(newNode(names[i], path, NodeKind.File, node.depth + 1));
+        // the temporary program the screen itself puts beside a source while it runs
+        if (names[i].startsWith(SCRATCH_PREFIX)) {
+            continue;
         }
+        let path : string = childPath(node.path, names[i]);
+        let directory : bool = isDirectory(path);
+        let kind : NodeKind = if (directory) { yield NodeKind.Directory; }
+                              else { yield NodeKind.File; };
+        found.push(newNode(names[i], path, kind, node.depth + 1));
+        ranks.push(rankOf(names[i], directory));
     }
-    for (const file : Node in files) {
-        node.children.push(file);
+    for (let rank : int = 0; rank < 4; rank += 1) {
+        for (let i : int = 0; i < found.length; i += 1) {
+            if (ranks[i] == rank) {
+                node.children.push(found[i]);
+            }
+        }
     }
     if (names.length > shown) {
         let rest : string = "… " + (names.length - shown).toString() + " more not shown";
@@ -123,4 +146,47 @@ export Node[] visibleRows(root : Node) {
     let rows : Node[] = [];
     collect(root, rows);
     return rows;
+}
+
+// How many .sqt files the folder holds, hidden and tool folders aside. It gives up after a
+// bounded number of entries, then `more` is true.
+export struct SourceCount {
+    files : int;
+    more : bool;
+}
+
+export SourceCount countSources(directory : string) {
+    let count : SourceCount = {files = 0, more = false};
+    let pending : string[] = [directory];
+    let looked : int = 0;
+    for (let next : int = 0; next < pending.length; next += 1) {
+        let names : string[] = list(pending[next]) catch e {
+            continue;
+        };
+        for (const name : string in names) {
+            looked += 1;
+            if (looked > COUNT_LIMIT) {
+                count.more = true;
+                return count;
+            }
+            if (isQuiet(name)) {
+                continue;
+            }
+            let path : string = childPath(pending[next], name);
+            if (name.endsWith(".sqt")) {
+                count.files += 1;
+            } else if (isRealDirectory(path)) {
+                pending.push(path);
+            }
+        }
+    }
+    return count;
+}
+
+// A link to a folder is not followed: it may lead back up.
+bool isRealDirectory(path : string) {
+    let info : FileInfo = linkInfo(path) catch e {
+        return false;
+    };
+    return info.kind == FileKind.Directory;
 }

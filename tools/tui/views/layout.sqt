@@ -20,6 +20,13 @@ export struct Layout {
     source : opt<Box>;
 }
 
+// Header, rule and toolbar.
+export const TOP : int = 3;
+// Rows of a pane below its title.
+export int bodyRows(rows : int) {
+    return rows - TOP - 2;
+}
+
 const WIDE : int = 100;
 const MEDIUM : int = 80;
 
@@ -34,12 +41,18 @@ int limit(value : int, low : int, high : int) {
 }
 
 // Three panes side by side; two below 100 columns (the folder and the pane in focus), one below 80.
-export Layout layoutFor(columns : int, rows : int, focus : Pane) {
-    let top : int = 2;
+// Without `split` the symbols and source panes are one area (`source`): welcome and console.
+export Layout layoutFor(columns : int, rows : int, focus : Pane, split : bool) {
+    let top : int = TOP;
     let height : int = rows - top - 1;
     let layout : Layout = {};
     let whole : Box = {row = top, column = 0, height = height, width = columns};
-    if (columns >= WIDE) {
+    if (!split && columns >= MEDIUM) {
+        let folder : int = limit(columns * 23 / 100, 24, 36);
+        layout.folder = {row = top, column = 0, height = height, width = folder};
+        layout.source = {row = top, column = folder + 1, height = height,
+                         width = columns - folder - 1};
+    } else if (columns >= WIDE) {
         let folder : int = limit(columns * 23 / 100, 24, 36);
         let symbols : int = limit(columns * 30 / 100, 30, 46);
         layout.folder = {row = top, column = 0, height = height, width = folder};
@@ -58,7 +71,7 @@ export Layout layoutFor(columns : int, rows : int, focus : Pane) {
         }
     } else if (focus == Pane.Folder) {
         layout.folder = whole;
-    } else if (focus == Pane.Symbols) {
+    } else if (focus == Pane.Symbols && split) {
         layout.symbols = whole;
     } else {
         layout.source = whole;

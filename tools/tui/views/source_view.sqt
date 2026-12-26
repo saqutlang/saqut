@@ -60,8 +60,16 @@ export void drawSource(frame : Frame, body : Box, document : Document, top : int
         let number : string = (index + 1).toString();
         drawText(frame, row, body.column + gutter - 1 - number.length, right, number,
                  paint(DIM, ground));
-        drawLine(frame, row, body.column + gutter, right,
-                 visibleLetters(document.lines[index], body.width), document.commented[index],
+        let letters : Letter[] = visibleLetters(document.lines[index], body.width);
+        drawLine(frame, row, body.column + gutter, right, letters, document.commented[index],
                  ground);
+        let width : int = 0;
+        for (const letter : Letter in letters) {
+            width += letter.width;
+        }
+        if (width > right - body.column - gutter) {
+            fill(frame, row, right - 1, 1, 1, paint(DIM, ground));
+            drawText(frame, row, right - 1, right, "…", paint(DIM, ground));
+        }
     }
 }

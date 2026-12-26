@@ -49,7 +49,8 @@ Step mouseStep(data : byte[], at : int, stop : int) {
     } else if ((data[stop] as int) == 109) {
         event.mouse = MouseAction.Release;
     } else if ((code & 32) != 0) {
-        event.mouse = MouseAction.Drag;
+        event.mouse = if ((code & 3) == 3) { yield MouseAction.Move; }
+                      else { yield MouseAction.Drag; };
     } else {
         event.mouse = MouseAction.Press;
     }
@@ -64,6 +65,7 @@ opt<Key> finalKey(last : int, parameter : int) {
         case 68: return Key.Left;
         case 70: return Key.End;
         case 72: return Key.Home;
+        case 73: return Key.FocusIn;
         case 90: return Key.BackTab;
         case 126:
             switch (parameter) {
