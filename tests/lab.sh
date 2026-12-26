@@ -315,5 +315,70 @@ check "the counts explain themselves" $? "$report"
 same_as_run recursion.sqt
 is "no section about what the program does not use" "$(grep -cE '^(channels |mutexes |calls into C|last calls|waiting \()' report.txt)" 0
 
+# ---- live pictures (docs/research/lab-live.md)
+picture() { # file: what readlive.sqt prints of it
+  timeout 60 "$SAQUT" run readlive.sqt -- "$1" 2>&1
+}
+field() { picture "$1" | awk -v k="$2" '$1 == k { print $2; exit }'; }
+
+rm -rf pictures && mkdir pictures
+timeout 60 "$SAQUT" lab live.sqt --live pictures/now.json -o report.txt >/dev/null 2>&1 &
+running=$!
+taken=0
+while kill -0 $running 2>/dev/null; do
+  if [ -s pictures/now.json ]; then
+    cp pictures/now.json pictures/$((taken += 1)).json
+  fi
+  sleep 0.15
+done
+wait $running
+is "live: the program ends well" $? 0
+at_least "pictures taken while it ran" "$taken" 8
+invalid=0 backwards=0 last=0 time=0 busy=0
+for i in $(seq 1 $taken); do
+  picture pictures/$i.json >one.txt || invalid=$((invalid + 1))
+  sequence=$(awk '$1 == "sequence" { print $2 }' one.txt)
+  now=$(awk '$1 == "ms" { print $2 }' one.txt)
+  [ "${sequence:-0}" -ge "$last" ] && [ "${now:-0}" -ge "$time" ] || backwards=$((backwards + 1))
+  last=${sequence:-0} time=${now:-0}
+  # a picture taken inside the long loop, which makes no call
+  spun=$(awk '$1 == "spin" { print $2 }' one.txt)
+  [ "$(awk '$1 == "ended" { print $2 }' one.txt)" = false ] && [ "${spun:-0}" -ge 100 ] && busy=1
+done
+is "every picture is whole" "$invalid" 0
+is "numbers and times only grow" "$backwards" 0
+is "a running function has its time before it returns" "$busy" 1
+at_least "the number advances" "$last" 8
+is "the last picture says it is the end" "$(field pictures/now.json ended)" true
+is "its version" "$(field pictures/now.json version)" 1
+is "a short window" "$([ "$(field pictures/now.json sleeps1s)" -lt 20 ] && echo yes)" yes
+is "a longer window" "$(field pictures/now.json sleeps10s)" 20
+is "the calls into C" "$(field pictures/now.json externs)" 20
+at_least "the workers" "$(field pictures/now.json workers)" 1
+at_least "memory" "$(field pictures/now.json allocations)" 1
+
+rm -f pictures/*
+"$SAQUT" lab live.sqt --live pictures/now.json -o report.txt >/dev/null 2>&1 &
+running=$!
+sleep 1.5
+kill -9 $running
+wait $running 2>/dev/null
+is "a killed program: the last picture is whole" "$(field pictures/now.json ended)" false
+at_least "and recent" "$(field pictures/now.json sequence)" 4
+
+lab many.sqt --live pictures/many.json -o report.txt
+is "a picture holds 200 entries at most" "$(field pictures/many.json nodes)" 200
+
+lab live.sqt --live /nonexistent/now.json -o report.txt
+is "an unwritable path: exit" "$code" 2
+grep -q "^saqut lab: cannot write the live file '/nonexistent/now.json': " .err
+check "an unwritable path is said" $? "$err"
+is "and nothing has run" "$out" ""
+
+rm -rf pictures && mkdir pictures
+SAQUT_LAB_LIVE=$PWD/pictures/unasked.json lab recursion.sqt -o report.txt
+is "without --live nothing is written" "$(ls pictures)" ""
+rm -rf pictures one.txt
+
 echo "lab: $((checks - failures))/$checks checks passed"
 [ "$failures" = 0 ]
