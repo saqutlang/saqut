@@ -49,8 +49,10 @@ void FlowChecker::warnIgnoredResult(const SyntaxNode &statement, Ty type) {
     if (compilerMutation() == 573 && type.element() == Ty::Void) // mutation 573
         return;
     std::string written = calledName(*call->children[0]) + "(...)";
-    std::string handle =
-        written + " catch e { " + (type.element() == Ty::Void ? "..." : "yield fallback;") + " };";
+    // the statement has no value to give back: the block needs no `yield`
+    // mutation 1190: the hint asks for one again
+    bool yields = compilerMutation() == 1190 && type.element() != Ty::Void;
+    std::string handle = written + " catch e { " + (yields ? "yield fallback;" : "...") + " };";
     bool canPass = body_.function.current->returnType.is(TyKind::Result) ||
                    compilerMutation() == 578; // mutation 578: `?` is offered everywhere
     std::string hint =

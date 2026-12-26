@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # The tests of the terminal screen (tools/tui): the pure parts in saQut, then the screen itself in a
-# pseudo terminal. `SAQUT=<compiler> tests/tui.sh`; with `BUILT=1` the screen is first compiled with
+# pseudo terminal. `tests/tui.sh [compiler]`; with `BUILT=1` the screen is first compiled with
 # `saqut build` and the screen tests use that program.
 here=$(dirname "$(readlink -f "$0")")
-export SAQUT=${SAQUT:-$(command -v saqut)}
+SAQUT=${1:-${SAQUT:-$(command -v saqut)}}
+export SAQUT=$(readlink -f "$SAQUT")
 [ -x "$SAQUT" ] || { echo "no saqut: set SAQUT"; exit 2; }
 failed=0
 "$SAQUT" check "$here/../tools/tui/main.sqt" || failed=1

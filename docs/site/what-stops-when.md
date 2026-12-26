@@ -25,9 +25,8 @@ When something goes wrong, one of three things happens:
 import { readFile } from "fs";
 
 int main() {
-    let data : byte[] = readFile("missing.txt") catch e {
+    readFile("missing.txt") catch e {
         print(e.message);
-        yield [];
     };
     let n : int = int.parse("x") ?? 0;
     print(n);
@@ -161,7 +160,7 @@ int main() {
     let m : mutex<int> = mutex<int>(5);
     let ready : channel<bool> = channel<bool>(1);
     spawn hold(m, ready);
-    let ok : bool = ready.receive() ?? false;
+    ready.receive();
     lock (m as v) {
         print(v);
     }
@@ -403,9 +402,9 @@ void closes(done : channel<bool>) {
 Result<void> run() {
     let done : channel<bool> = channel<bool>(1);
     spawn forgets(done);
-    let first : bool = done.receive() ?? false;
+    done.receive();
     spawn closes(done);
-    let second : bool = done.receive() ?? false;
+    done.receive();
 
     let a : File = openWrite("a.lock")?;
     let b : File = openWrite("b.lock")?;
@@ -457,7 +456,7 @@ void crash(file : File, alive : string, ready : channel<bool>) {
 
 // Waits until the thread above is dead, then asks whether `path` is still locked.
 Result<void> report(label : string, alive : string, path : string, ready : channel<bool>) {
-    let started : bool = ready.receive() ?? false;
+    ready.receive();
     let after : File = openWrite(alive)?;
     after.lock()?;
     after.close();

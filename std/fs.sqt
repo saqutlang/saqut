@@ -819,7 +819,7 @@ string[] fsNames(directory : string) {
     if (path == "") {
         path = ".";
     }
-    let _listed : bool = fsList(path, names);
+    fsList(path, names);
     return names;
 }
 

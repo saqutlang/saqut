@@ -114,7 +114,7 @@ void testHints() {
                     "(`?` needs a function that returns a Result)");
     std::string inResult = hintOf(kWork + "Result<void> f() { count(); return; } void main() { }");
     CHECK(inResult == "pass the failure up with `count(...)?;` or handle it with "
-                      "`count(...) catch e { yield fallback; };`");
+                      "`count(...) catch e { ... };`");
 }
 
 // `?` is offered inside a lambda that returns a Result.

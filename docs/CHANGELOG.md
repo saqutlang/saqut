@@ -8,6 +8,8 @@
 
 | Özellik | Örnek | Durum | Site: güncellenecek yer |
 |---|---|---|---|
+| Terminal ekranı (`tools/tui`, kaynak kodda) | `saqut tools/tui/main.sqt`: klasör ve kaynak, Run, Build, Bench, Docs; fare ve klavye | birleşti, denetlendi | anlatılmaz (pakette yok; 2.1'de anlatılır) |
+| Yok sayılan `Result` ipucu `yield` istemez | `handle it with work(...) catch e { ... };` (değerli `Result` için de) | birleşti, denetlendi | anlatılmaz (sürüm notu) |
 | Editörde tip adının üstüne gelince üyeleri listelenir | enum'un bütün değerleri, class'ın alan ve metot imzaları (gövdesiz), struct alanları, interface ve `extern` bloğu imzaları | birleşti, denetlendi | editor-setup |
 
 ## 2.0.0-rc.1 (2026-12-26)

@@ -638,7 +638,7 @@ Result<Toml> tomlNumber(word : string) {
     }
     let cleaned : string = out as string;
     if (real) {
-        let checked : double = double.parse(cleaned) catch e {
+        double.parse(cleaned) catch e {
             return Error("expected a float in the range of a double, found '" + word + "'", ErrorType.InvalidData);
         };
         return tomlScalar(TomlKind.Float, cleaned);

@@ -366,7 +366,7 @@ Result<string[]> csvRecordOfWidth(reader : CsvReader, width : int) {
 Result<int> csvFieldStart(reader : CsvReader, start : int, index : int) {
     reader.at = start;
     for (let i : int = 0; i < index; i += 1) {
-        let field : string = csvField(reader)?;
+        csvField(reader)?;
         reader.at = reader.at + 1; // the separator
     }
     return reader.at;

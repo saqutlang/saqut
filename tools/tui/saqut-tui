@@ -6,6 +6,8 @@
 # `SAQUT_TUI_BINARY`: the screen already built with `saqut build`, run instead of the source.
 here=$(dirname "$(readlink -f "$0")")
 SAQUT=${SAQUT:-saqut}
+# commands run in the folder that is shown: a relative path would point elsewhere there
+case $SAQUT in */*) SAQUT=$(readlink -f "$SAQUT") ;; esac
 export SAQUT
 
 if ! [ -t 0 ] || ! [ -t 1 ]; then

@@ -464,6 +464,12 @@ if(Python3_FOUND)
     # raw mode and the terminal size over a pseudo-terminal, under run and ahead of time
     add_test(NAME terminal COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/terminal.py" $<TARGET_FILE:saqut>)
     set_tests_properties(terminal PROPERTIES TIMEOUT 600)
+    # the terminal screen (tools/tui) with this compiler; it measures how idle the screen is, which
+    # a sanitizer build is too slow for
+    if(NOT SAQUT_ASAN AND NOT SAQUT_TSAN)
+        add_test(NAME tui COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/tui.sh" $<TARGET_FILE:saqut>)
+        set_tests_properties(tui PROPERTIES TIMEOUT 600 RUN_SERIAL TRUE)
+    endif()
 endif()
 # `std/stdin.sqt` over real descriptors
 add_test(NAME stdin COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/stdin.sh" $<TARGET_FILE:saqut>)
