@@ -17,6 +17,7 @@ namespace {
 constexpr size_t kEnoughSamples = 200;
 constexpr int kFewestRuns = 10;
 constexpr double kShortMilliseconds = 2000; // a program of a few milliseconds is repeated this long
+constexpr double kShortRun = 100; // a run below this is short: its start and exit take much of it
 constexpr double kMostMilliseconds = 10000; // of sampled runs: a slow program is not repeated
 
 void printCompileStages(const ProfileBuild &build) {
@@ -55,7 +56,8 @@ int reportProfile(const char *path, const ProfileBuild &build, const std::string
         std::error_code ignored; // the next run makes its own file
         std::filesystem::remove(build.samples, ignored);
         // mutation 515: a single run, however few samples it gave
-        if (samples.records.size() >= kEnoughSamples || compilerMutation() == 515)
+        bool brief = spent < runs * kShortRun && spent < kShortMilliseconds;
+        if ((samples.records.size() >= kEnoughSamples && !brief) || compilerMutation() == 515)
             break;
     }
     std::printf("\n");

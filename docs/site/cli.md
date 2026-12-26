@@ -172,7 +172,7 @@ work.sqt: 10 runs at -O3
     conversions (as)      2%
     your code            13%
 
-  functions
+  functions, of your code
     countLetters         85%   work.sqt:1
     main                 15%   work.sqt:11
 ```
@@ -187,13 +187,13 @@ Here most of the time goes to making and freeing strings, so making fewer string
 
 The percentages are **processor time**. Time spent waiting, in `sleep`, on a channel or on a lock, does not use the processor and is **not shown**.
 
-A short program is run again and again, for about two seconds, and the samples are added up; the report says how many samples came from how many runs. The first millisecond of every run is not sampled, so in a short program what runs first counts for less than it took (the report says so). Whatever the program does (writing files, using the network) happens that many times. When the start and the exit of the program take part of the time, that share has a line of its own, `program start and exit`, and the other percentages are of the rest.
+A short program is run again and again, for about two seconds, and the samples are added up; the report says how many samples came from how many runs. Whatever the program does (writing files, using the network) happens that many times. When the start and the exit of the program take part of the time, that share has a line of its own, `program start and exit`, and the other percentages are of the rest. The list of functions is of your code: the time that lies in one of your functions, with what it asked of the runtime.
 
-A program that uses less than about a millisecond of processor time in a run gives the measurement nothing to work with. With fewer than 30 samples no percentage is given:
+A program that hardly uses the processor, one that only waits for example, gives the measurement little to work with. With fewer than 30 samples no percentage is given:
 
 ```text
-  0 samples from 1400 runs
-  too few samples (0) to say where the time goes: the program uses very little CPU time
+  4 samples from 10 runs
+  too few samples (4) to say where the time goes: the program uses very little CPU time
   `saqut lab <file.sqt>` times every function, however short the program
 ```
 

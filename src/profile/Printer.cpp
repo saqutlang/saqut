@@ -15,7 +15,6 @@ namespace {
 
 constexpr size_t kFewestSamples = 30; // below this a share means nothing
 constexpr size_t kMostFunctions = 10;
-constexpr size_t kShortRunSamples = 20; // per run; with fewer, the first millisecond shows
 
 struct Row {
     Kind kind;
@@ -76,22 +75,25 @@ void printKinds(const Totals &totals) {
 void printFunctions(const Totals &totals, const char *path) {
     std::vector<std::pair<FunctionKey, uint64_t>> rows(totals.functions.begin(),
                                                        totals.functions.end());
+    uint64_t mine = 0; // the samples that lie in one of the program's functions
+    for (const auto &row : rows)
+        mine += row.second;
     std::stable_sort(rows.begin(), rows.end(),
                      [](const auto &a, const auto &b) { return a.second > b.second; });
     // mutation 521: the list is not cut off
     if (rows.size() > kMostFunctions && compilerMutation() != 521)
         rows.resize(kMostFunctions);
-    while (!rows.empty() && rows.back().second * 100 < totals.all)
+    while (!rows.empty() && rows.back().second * 100 < mine)
         rows.pop_back();
     if (rows.empty())
         return;
     size_t width = 19;
     for (const auto &row : rows)
         width = std::max(width, row.first.name.size());
-    std::printf("\n  functions\n");
+    std::printf("\n  functions, of your code\n");
     for (const auto &[function, weight] : rows)
         std::printf("    %-*s %3d%%   %s:%u\n", static_cast<int>(width), function.name.c_str(),
-                    static_cast<int>((weight * 100 + totals.all / 2) / totals.all),
+                    static_cast<int>((weight * 100 + mine / 2) / mine),
                     shortPath(function.file, path).c_str(), function.line);
 }
 
@@ -131,21 +133,20 @@ int printReport(const char *path, const std::string &program,
         return 1;
     }
     Totals totals = attribute(samples, *image);
+    if ((totals.samples < kFewestSamples && !enoughToSay) || !totals.all) {
+        if (totals.start)
+            std::printf("  the others were taken at the start and exit of the program\n");
+        return printTooFew(totals.samples);
+    }
     uint64_t whole = totals.all + totals.start;
-    int startPercent = whole ? static_cast<int>((totals.start * 100 + whole / 2) / whole) : 0;
+    int startPercent = static_cast<int>((totals.start * 100 + whole / 2) / whole);
     if (startPercent)
         std::printf("  program start and exit %3d%% of all samples, not counted below\n",
                     startPercent);
-    if ((totals.samples < kFewestSamples && !enoughToSay) || !totals.all)
-        return printTooFew(totals.samples);
     std::printf("\n");
     // mutation 523: no note
-    if (count < enough && compilerMutation() != 523)
-        std::printf("  only %zu samples: the percentages are rough\n\n", count);
-    // the timer of a run first fires after a millisecond of processor time
-    if (count < static_cast<size_t>(runs) * kShortRunSamples)
-        std::printf("  the first millisecond of each run is not sampled: what runs first counts "
-                    "too little\n\n");
+    if (totals.samples < enough && compilerMutation() != 523)
+        std::printf("  only %zu samples: the percentages are rough\n\n", totals.samples);
     printKinds(totals);
     printFunctions(totals, path);
     return 0;

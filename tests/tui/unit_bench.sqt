@@ -3,7 +3,7 @@ import { check, finish } from "check.sqt";
 import { benchRows, placedRows, BenchRow, BenchKind } from "../../tools/tui/data/bench_report.sqt";
 import { buildRows } from "../../tools/tui/data/build_report.sqt";
 
-const REPORT : string = "big.sqt: 10 runs at -O3\n  min     2.04 s\n  median  2.08 s\n  max     2.40 s\n\n  compile 173.2 ms\n    read and parse            2.4 ms\n    functions compiled         32   (3 yours)\n\n  only 40 samples: the percentages are rough\n\n  where the time goes\n    threads and locks     2%\n    your code            98%\n\n  functions\n    crunch               98%   big.sqt:3\n    close of MdCtx        1%   openssl.sqt:24\n    something new here\nsaqut: the profiled program left no samples";
+const REPORT : string = "big.sqt: 10 runs at -O3\n  min     2.04 s\n  median  2.08 s\n  max     2.40 s\n\n  compile 173.2 ms\n    read and parse            2.4 ms\n    functions compiled         32   (3 yours)\n\n  only 40 samples: the percentages are rough\n\n  where the time goes\n    threads and locks     2%\n    your code            98%\n\n  functions, of your code\n    crunch               98%   big.sqt:3\n    close of MdCtx        1%   openssl.sqt:24\n    something new here\nsaqut: the profiled program left no samples";
 
 int countOf(rows : BenchRow[], kind : BenchKind) {
     let found : int = 0;

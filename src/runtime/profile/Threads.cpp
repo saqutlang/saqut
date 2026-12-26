@@ -73,7 +73,12 @@ class ThreadSampling {
         event.sigev_signo = sampler::profileSignal();
         event._sigev_un._tid = static_cast<pid_t>(syscall(SYS_gettid));
         itimerspec period{};
-        period.it_interval.tv_nsec = period.it_value.tv_nsec = profile::kSampleIntervalNanos;
+        period.it_interval.tv_nsec = profile::kSampleIntervalNanos;
+        // at once: the kernel fires a processor timer at its next tick, which lies anywhere in a
+        // run. A first period of a whole interval would never see the start of a short run
+        // mutation 1194: the first sample comes after a whole interval
+        period.it_value.tv_nsec =
+            compilerMutation() == 1194 ? profile::kSampleIntervalNanos : 1;
         armed_ =
             memory_ != MAP_FAILED && timer_create(CLOCK_THREAD_CPUTIME_ID, &event, &timer_) == 0;
         if (!armed_ || timer_settime(timer_, 0, &period, nullptr) != 0)

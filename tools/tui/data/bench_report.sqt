@@ -112,7 +112,7 @@ export BenchRow[] benchRows(lines : string[]) {
             section = "";
             continue;
         }
-        if (words == "where the time goes" || words == "functions") {
+        if (words == "where the time goes" || words.startsWith("functions,")) {
             section = words;
             rows.push({kind = BenchKind.Heading, text = words, percent = 0, place = ""});
             continue;
@@ -138,8 +138,8 @@ export BenchRow[] benchRows(lines : string[]) {
             runs.push({kind = BenchKind.Run, text = words, percent = 0, place = ""});
             continue;
         }
-        if (section == "where the time goes" || section == "functions") {
-            let found : opt<BenchRow> = shareOf(line, section == "functions");
+        if (section == "where the time goes" || section.startsWith("functions")) {
+            let found : opt<BenchRow> = shareOf(line, section.startsWith("functions"));
             if (found != null) {
                 let row : BenchRow = found else { continue; };
                 rows.push(row);
