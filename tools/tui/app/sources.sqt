@@ -42,7 +42,7 @@ export void forwardOutput(parts : channel<byte[]>, events : channel<Event>, take
                           number : int) {
     for (const part : byte[] in parts) {
         events.send(event(EventKind.JobData, part.slice(0, part.length), number));
-        let next : opt<bool> = taken.receive();
+        taken.receive();
     }
     events.send(event(EventKind.JobStreamEnd, number));
 }

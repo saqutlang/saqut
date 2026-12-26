@@ -150,7 +150,7 @@ export void stopServer(server : LanguageServer) {
     };
     server.process = null;
     running.kill();
-    let ended : int = running.wait() catch e {
+    running.wait() catch e {
         return;
     };
 }

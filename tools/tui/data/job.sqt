@@ -1,6 +1,6 @@
 // One command run for the screen, in a session of its own: stopping it stops everything it
 // started, and it cannot reach the terminal of the screen. Its input is empty.
-import { startProcess, exec, Process, ProcessOptions, ExecResult } from "process";
+import { startProcess, exec, Process, ProcessOptions } from "process";
 
 // Beside the command a watcher holds the pipe from the screen. When the screen goes away, however
 // it does, the watcher removes the scratch program or folder ($1) and kills the whole session.
@@ -28,7 +28,7 @@ export Result<Process> startJob(command : string[], directory : string, scratch 
 
 // Signals the command and everything in its session; nothing to do when all have ended.
 export void signalJob(pid : int, name : string) {
-    let sent : ExecResult = exec("kill", ["-s", name, "--", "-" + pid.toString()]) catch e {
+    exec("kill", ["-s", name, "--", "-" + pid.toString()]) catch e {
         return;
     };
 }

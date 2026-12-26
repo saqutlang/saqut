@@ -30,6 +30,6 @@ export void stopKeyboard(model : Model) {
     };
     model.inputNumber += 1;
     running.input.close();
-    let code : int = running.wait() ?? 0;
+    running.wait() ?? 0;
     model.keyboard = null;
 }

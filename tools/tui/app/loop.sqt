@@ -1,5 +1,5 @@
 // The one event loop: wait, change the state, draw, and give the terminal back at the end.
-import { exec, signals, ExecResult, SIGHUP, SIGINT, SIGTERM, SIGCONT, SIGWINCH } from "process";
+import { exec, signals, SIGHUP, SIGINT, SIGTERM, SIGCONT, SIGWINCH } from "process";
 import { size, Size } from "terminal";
 import { basename, join } from "path";
 import { openFile } from "open_file.sqt";
@@ -22,7 +22,7 @@ const BATCH : int = 64;
 // Stops the whole process group, as Ctrl+Z does outside raw mode; goes on after `fg`.
 Result<void> suspend(model : Model, screen : TerminalScreen) {
     leaveScreen(screen)?;
-    let stopped : ExecResult = exec("kill", ["-s", "STOP", "0"])?;
+    exec("kill", ["-s", "STOP", "0"])?;
     enterScreen(screen)?;
     model.suspend = false;
     return;
