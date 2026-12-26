@@ -1,0 +1,43 @@
+// A frame as a web page, to look at a screen without a terminal.
+import { Frame } from "frame.sqt";
+import { STYLE_BOLD } from "color.sqt";
+
+string hex(color : int) {
+    let text : string = color as<hexadecimal> string;
+    return "#" + text.padStart(6, "0");
+}
+
+string escape(text : string) {
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+}
+
+export string frameToHtml(frame : Frame, title : string) {
+    let pieces : string[] = ["<!DOCTYPE html>\n<meta charset=\"utf-8\">\n<title>", escape(title),
+        "</title>\n<body style=\"margin:16px;background:#000\">\n<div style=\"font:14px/1.25 monospace;width:max-content\">\n"];
+    for (let row : int = 0; row < frame.rows; row += 1) {
+        pieces.push("<div style=\"height:1.25em;white-space:pre\">");
+        for (let column : int = 0; column < frame.columns; column += 1) {
+            let at : int = row * frame.columns + column;
+            let letter : string = frame.letters[at];
+            if (letter == "") {
+                continue;
+            }
+            let width : int = 1;
+            if (column + 1 < frame.columns && frame.letters[at + 1] == "") {
+                width = 2;
+            }
+            let weight : string = if ((frame.style[at] & STYLE_BOLD) != 0) {
+                yield ";font-weight:bold";
+            } else {
+                yield "";
+            };
+            pieces.push("<span style=\"display:inline-block;overflow:hidden;vertical-align:top;width:" +
+                        width.toString() + "ch;height:1.25em;color:" +
+                        hex(frame.foreground[at]) + ";background:" + hex(frame.background[at]) +
+                        weight + "\">" + escape(letter) + "</span>");
+        }
+        pieces.push("</div>\n");
+    }
+    pieces.push("</div>\n");
+    return pieces.join("");
+}

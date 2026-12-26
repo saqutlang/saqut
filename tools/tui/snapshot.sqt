@@ -1,0 +1,70 @@
+// Writes one frame of the screen to a web page, without a terminal:
+//     saqut run tools/tui/snapshot.sqt -- <directory> <columns> <rows> <out.html> [file [line]]
+// `file` is opened and its symbols are waited for; `line` marks that source line.
+import { args } from "sys";
+import { exit } from "process";
+import { writeFile, realPath } from "fs";
+import { basename, join } from "path";
+import { Model, newModel } from "app/model.sqt";
+import { Event } from "app/event.sqt";
+import { update, keepTicking } from "app/update.sqt";
+import { openFile } from "app/open_file.sqt";
+import { showLine } from "app/actions.sqt";
+import { render } from "app/render.sqt";
+import { frameToHtml } from "screen/html.sqt";
+import { compilerPath, compilerVersion, systemName } from "data/versions.sqt";
+import { stopServer } from "data/lsp.sqt";
+
+bool settled(model : Model) {
+    return !model.outline.waiting && model.slide == 0 && model.grown >= 100;
+}
+
+// Puts the selection of the tree on the file.
+void selectPath(model : Model, path : string) {
+    for (let i : int = 0; i < model.entries.length; i += 1) {
+        if (model.entries[i].path == path) {
+            model.entry = i;
+        }
+    }
+}
+
+Result<void> snapshot(arguments : string[]) {
+    let directory : string = realPath(arguments[0])?;
+    let compiler : string = compilerPath();
+    let versions : string[] = [compilerVersion(compiler), systemName()];
+    let model : Model = newModel(int.parse(arguments[1])?, int.parse(arguments[2])?, versions,
+                                 compiler, directory, basename(directory));
+    let events : channel<Event> = channel<Event>(256);
+    if (arguments.length > 4) {
+        let path : string = realPath(join([directory, arguments[4]]))?;
+        selectPath(model, path);
+        openFile(model, events, path);
+    }
+    keepTicking(model, events);
+    while (!settled(model)) {
+        let next : Event = events.receive() else {
+            break;
+        };
+        update(model, events, next);
+    }
+    if (arguments.length > 5) {
+        showLine(model, int.parse(arguments[5])? - 1);
+    }
+    writeFile(arguments[3], frameToHtml(render(model), "saQut screen") as byte[])?;
+    stopServer(model.server);
+    return;
+}
+
+int main() {
+    let arguments : string[] = args();
+    if (arguments.length < 4) {
+        print("usage: snapshot <directory> <columns> <rows> <out.html> [file [line]]");
+        return 2;
+    }
+    snapshot(arguments) catch e {
+        print(e.message);
+        exit(1);
+    };
+    exit(0);
+    return 0;
+}
