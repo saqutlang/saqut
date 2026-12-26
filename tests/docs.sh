@@ -47,7 +47,7 @@ done
 # a page
 run docs fs; has "page" $'fs\n==\nRead, write and manage'
 has "file name of a code block" "  read.sqt:"
-has "br" $'`Result<void> mkdir(path : string)`\n    creates one directory'
+has "an entry" $'\nmkdir\n~~~~~\n\n    Result<void> mkdir(path : string)\n'
 run docs strings; has "by name" $'String Operations\n==='
 run docs "the saqut command"; has "by title" $'The saqut Command\n==='
 [[ "$out" == *"Command"*"What it does"* ]] && [[ "$out" == *$'\n  `saqut run app.sqt`'* ]]
@@ -72,12 +72,13 @@ for name in $pages; do
 done
 
 # functions and members
-run docs readfile; has "member, any case" "Page: fs (fs)"; has "its section" "Reading"
-[[ "$out" != *"Asking about a path"* ]]; check "only its section" $? "$out"
+run docs readfile; has "member, any case" "Page: fs (fs)"; has "its section" $'\nreadFile\n~~~~~~~~\n'
+[[ "$out" != *mkdir* ]]; check "only its section" $? "$out"
 run docs fs.readFile; has "qualified member" "Page: fs (fs)"
 run docs FS.READFILE; has "qualified, upper case" "Page: fs (fs)"
-run docs push; has "a member of two tables" "\`push\` is in 2 places"
-run docs array-members.push; has "a member of a table" "Page: array-members"
+run docs push; has "a member of two tables" "\`push\` is in 3 places"
+run docs array-members.push; has "a member of a list" "Page: array-members"
+has "its line" "push(value)"; [[ "$out" != *removeAt* ]]; check "without the entries below" $? "$out"
 run docs isEmpty; has "several places" '`isEmpty` is in 2 places:'
 has "several places: first" "saqut docs array-members.isEmpty"
 has "several places: second" "saqut docs fs.isEmpty"

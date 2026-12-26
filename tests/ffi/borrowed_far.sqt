@@ -1,0 +1,21 @@
+// A `borrowed` address that does not fit in the number of a handle stands in the table. Handed over
+// later it is owned: the earlier value can close it (mutation 1091).
+// OUTPUT: 140737488355328
+// OUTPUT: closed
+// OUTPUT: end
+extern "libsaqutprobe.so" {
+    handle Far close(far) { print("closed"); }
+    borrowed Far probe_address(n : long);
+    Far probe_take_address(n : long);
+    c_long probe_address_of(p : Far);
+}
+
+int main() {
+    let edge : long = 140737488355328; // the first address that does not fit
+    let early : Far = probe_address(edge);
+    let owned : Far = probe_take_address(edge);
+    print(probe_address_of(owned) as string);
+    early.close();
+    print("end");
+    return 0;
+}

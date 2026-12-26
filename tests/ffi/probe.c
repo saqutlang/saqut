@@ -772,6 +772,7 @@ int probe_enter_and_wait(int entered, int release) {
 
 // Handles that C keeps, at any address: nothing is read through them.
 void *probe_address(long n) { return (void *)n; }
+void *probe_take_address(long n) { return (void *)n; } // the same, declared as the caller's
 long probe_address_of(const void *p) { return (long)p; }
 struct box *probe_library_lid(void) { return &library_box; } // `library_box` under another type
 // The resident memory of the process, to see that the runtime keeps nothing per address.

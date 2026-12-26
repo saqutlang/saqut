@@ -29,6 +29,23 @@ int main() {
 - `numbers[0]` is the first **element**. The number in brackets is the **index** and starts at 0, so the last index is `length - 1`.
 - `push` adds an element at the end.
 
+A comma after the last element is allowed: `[1, 2, 3,]`. This is handy when you write one element on each line, because a new line needs no change to the line above.
+
+```saqut title="comma.sqt"
+int main() {
+    let cities : string[] = [
+        "Ankara",
+        "Izmir",
+    ];
+    print(cities);
+    return 0;
+}
+```
+
+```text output
+["Ankara", "Izmir"]
+```
+
 ## Common operations
 
 ```saqut title="members.sqt"

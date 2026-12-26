@@ -71,6 +71,8 @@ broken.sqt:2:21: error: cannot initialize int variable `age` with string
 
 The numbers are the line and the column: line 2, column 21. The file needs a `main` function, as with `run`.
 
+A **warning** points at something that is probably a mistake but does not stop the program, such as an [ignored `Result`](/errors/#ignoring-a-result). `check`, `run` and `build` all show warnings. `run` writes them to the error output before the program starts; what the program prints and its exit code stay the same.
+
 ## Make an executable
 
 ```sh
@@ -81,6 +83,29 @@ saqut build app.sqt -o app
 `-o` gives the name of the new file and is required. Without it no file is made and you get an error. The new file runs on its own: `saqut` is not needed to start it.
 
 You do not need a C++ compiler or any other tool for this; everything `build` needs comes with `saqut`.
+
+### Choosing the processor
+
+Newer processors have more instructions, and a program that uses them can be faster. But it does not run on an older computer. `--cpu` chooses which processors the executable is made for:
+
+```sh
+saqut build app.sqt -o app --cpu v3
+```
+
+| Name | The program runs on |
+|---|---|
+| `v1` | every 64-bit x86 computer; used when you give no `--cpu` |
+| `v2`, `v3`, `v4` | newer levels of x86-64; each one adds instructions to the one before |
+| `skylake`, `znver3` | Intel Skylake, AMD Zen 3, and processors that have the same instructions |
+| `native` | processors like the one of the computer you build on |
+
+If the computer lacks something the program needs, the program stops as soon as it starts, with exit code 102, and says what is missing. For example, a program built with `--cpu v4` on a computer without AVX-512:
+
+```text
+this program needs an x86-64-v4 processor (missing: avx512f, avx512bw, avx512cd, avx512dq, avx512vl); build it with --cpu v1
+```
+
+If you do not know where the program will run, leave `--cpu` out. `run`, `bench` and `exec` do not take it: they already use the processor of your computer. [`ir`](#see-the-produced-code) takes it too.
 
 ## Measure the time
 
@@ -188,6 +213,16 @@ saqut exec 'for (let i = 0; i < 5; i += 1) { yield i * i; }'
 
 ```text
 [0, 1, 4, 9, 16]
+```
+
+An array written in brackets is printed too:
+
+```sh
+saqut exec '[1, 2]'
+```
+
+```text
+[1, 2]
 ```
 
 Put the text in single quotes when it contains `"` or `$`, so that the terminal leaves it alone. The text can import modules and define functions:
@@ -360,6 +395,7 @@ The times differ from run to run and from computer to computer. `--trace` belong
 | `--why` | what was optimized and what was not (`ir`) |
 | `--perf` | function names for Linux `perf` (`run`) |
 | `--trace` | where the compile time went (`build`) |
+| `--cpu <name>` | processor to make code for (`build`, `ir`) |
 | `--debug` | debug information and extra checks while running |
 | `--` | what follows goes to your program |
 | `--help`, `--version` | the help text, the version |
@@ -406,3 +442,4 @@ An executable made with `build` needs no `--`: `./app input.txt --fast`.
 | `1` | the program has a compile error |
 | `2` | the command is written wrong or the file cannot be read |
 | `101` | the program stopped with a [panic](/errors/) |
+| `102` | a built program needs a [newer processor](#choosing-the-processor) |

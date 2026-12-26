@@ -1,9 +1,129 @@
 ---
 title: "url"
 description: "Take web addresses apart, join them and build query strings."
+tableOfContents:
+  maxHeadingLevel: 4
 ---
 
 A **URL** is a web address. It has parts: a *scheme* (`http`), a *host* (`example.com`), an optional *port*, a *path*, an optional *query* (after `?`) and a *fragment* (after `#`). The `url` module takes addresses apart and builds them. It does not connect anywhere; [`http`](/http/) does that.
+
+## Reference
+
+Names need an import from `"url"`; methods need none.
+
+**Error types**: an entry names the `type` of its [error](/errors/).
+
+### parseUrl
+
+```saqut signature
+Result<Url> parseUrl(text : string)
+```
+
+Takes an absolute address apart.
+
+**Parameters**
+
+- **text** (`string`): the address
+
+**Errors**: No `scheme://`, no host (only `file` may have none), or a character that is not allowed.
+
+**Error type**: `InvalidData`.
+
+### Url
+
+```saqut signature
+struct Url {
+    scheme : string;
+    user : opt<string>;
+    host : string;
+    port : opt<int>;
+    path : string;
+    query : opt<string>;
+    fragment : opt<string>;
+}
+```
+
+A parsed address. `scheme` and `host` are lower case; `path`, `query` and `fragment` stay percent encoded, without `?` and `#`.
+
+**Fields**
+
+- **scheme** (`string`): such as `http`
+- **user** (`opt<string>`): the user part, if any
+- **host** (`string`): the host; IPv6 without brackets
+- **port** (`opt<int>`): the port, if written
+- **path** (`string`): `.` and `..` are already resolved
+- **query** (`opt<string>`): the part after `?`, if any
+- **fragment** (`opt<string>`): the part after `#`, if any
+
+#### Url.toString
+
+```saqut signature
+string toString()
+```
+
+The address as text.
+
+### resolveUrl
+
+```saqut signature
+Result<string> resolveUrl(
+    base : string,
+    reference : string
+)
+```
+
+The address that a link means on a page.
+
+**Parameters**
+
+- **base** (`string`): address of the page
+- **reference** (`string`): the link, for example a `Location` header
+
+**Errors**: The base or the link is not a valid address.
+
+**Error type**: `InvalidData`.
+
+### parseQuery
+
+```saqut signature
+QueryPair[] parseQuery(text : string)
+```
+
+The pairs of `a=1&b=2`, decoded, in order and with repeats. A part without `=` has an empty value.
+
+**Parameters**
+
+- **text** (`string`): the query without `?`
+
+### buildQuery
+
+```saqut signature
+string buildQuery(pairs : QueryPair[])
+```
+
+Builds a query string; a space becomes `+`.
+
+**Parameters**
+
+- **pairs** (`QueryPair[]`): the names and values
+
+### QueryPair
+
+```saqut signature
+struct QueryPair {
+    name : string;
+    value : string;
+}
+```
+
+One decoded name and value of a query string.
+
+**Fields**
+
+- **name** (`string`): the name
+- **value** (`string`): the value
+
+## First example
 
 ```saqut title="parts.sqt"
 import { parseUrl, Url } from "url";
@@ -43,18 +163,6 @@ http://ada@example.com:8080/a/c%20d?q=1&x=#top
 ## Line by line
 
 `parseUrl(text)` returns a [`Result<Url>`](/errors/). The scheme and host are made lower case, and `.` and `..` in the path are resolved. The path, query and fragment stay as written, with their `%20` codes. `toString()` writes the address as text again.
-
-The `Url` struct has `scheme`, `user`, `host`, `port`, `path`, `query` and `fragment`. `user`, `port`, `query` and `fragment` are [`opt`](/optional/), because an address may not have them.
-
-## Members
-
-- `Result<Url> parseUrl(text : string)`
-- `string toString()` on a `Url`
-- `Result<string> resolveUrl(base : string, reference : string)`<br />what a link on the page `base` points to
-- `QueryPair[] parseQuery(text : string)`<br />the pairs of `a=1&b=2`, decoded; no leading `?`
-- `string buildQuery(pairs : QueryPair[])`<br />the reverse
-
-A `QueryPair` has `name` and `value`.
 
 ## Links
 

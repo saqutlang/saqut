@@ -1,9 +1,198 @@
 ---
 title: "xml"
 description: "Read, build and write XML documents."
+tableOfContents:
+  maxHeadingLevel: 4
 ---
 
 **XML** is a text format made of **elements**. An element has a name, written as a tag like `<note>`, may have **attributes** like `to="Ada"`, and holds text and other elements. The `xml` module reads and writes it.
+
+## Reference
+
+`parseXml`, `newXmlNode` and the type names need an import from `"xml"`; methods need none.
+
+**Error types**: an entry names the `type` of its [error](/errors/).
+
+### parseXml
+
+```saqut signature
+Result<XmlNode> parseXml(text : string)
+```
+
+Gives the outermost element of a document.
+
+**Parameters**
+
+- **text** (`string`): the XML text
+
+**Errors**: The text is not well formed, has a DOCTYPE or nests deeper than 512; the message names line and column.
+
+**Error type**: `LimitReached` for too deep nesting, `InvalidData` for the other cases.
+
+### XmlNode
+
+```saqut signature
+struct XmlNode {
+    name : string;
+    attributes : XmlAttribute[];
+    content : XmlPart[];
+}
+```
+
+An element. Comments, processing instructions and the XML declaration are not kept.
+
+**Fields**
+
+- **name** (`string`): the tag name
+- **attributes** (`XmlAttribute[]`): its attributes
+- **content** (`XmlPart[]`): text and elements, in order
+
+#### XmlNode.children
+
+```saqut signature
+XmlNode[] children()
+XmlNode[] children(name : string)
+```
+
+The child elements in order, only direct ones; with `name`, only those of this name.
+
+**Parameters**
+
+- **name** (`string`): element name
+
+#### XmlNode.child
+
+```saqut signature
+Result<XmlNode> child(name : string)
+```
+
+The one child of this name.
+
+**Parameters**
+
+- **name** (`string`): element name
+
+**Errors**: There is none, or more than one.
+
+**Error type**: `NotFound` when there is no such child, `InvalidData` when there is more than one.
+
+#### XmlNode.attribute
+
+```saqut signature
+opt<string> attribute(name : string)
+```
+
+The value of an attribute, or `null`.
+
+**Parameters**
+
+- **name** (`string`): attribute name
+
+#### XmlNode.text
+
+```saqut signature
+string text()
+```
+
+All text in the element and below, white space included. A tree made to contain itself never ends.
+
+#### XmlNode.setAttribute
+
+```saqut signature
+void setAttribute(
+    name : string,
+    value : string
+)
+```
+
+Adds an attribute or changes its value.
+
+**Parameters**
+
+- **name** (`string`): attribute name
+- **value** (`string`): its value
+
+#### XmlNode.addText
+
+```saqut signature
+void addText(text : string)
+```
+
+Puts text at the end of the content; empty text adds nothing.
+
+**Parameters**
+
+- **text** (`string`): the text
+
+#### XmlNode.addChild
+
+```saqut signature
+void addChild(child : XmlNode)
+```
+
+Puts an element at the end: the element itself, not a copy.
+
+**Parameters**
+
+- **child** (`XmlNode`): the element
+
+#### XmlNode.toString
+
+```saqut signature
+Result<string> toString()
+```
+
+The element as XML, without a declaration or added white space.
+
+**Errors**: A bad name or character, invalid UTF-8, a repeated attribute or nesting over 512.
+
+**Error type**: `InvalidArgument` for a bad name or character, invalid UTF-8 or a repeated attribute, `LimitReached` for too deep nesting.
+
+### newXmlNode
+
+```saqut signature
+XmlNode newXmlNode(name : string)
+```
+
+An element with no attributes and no content. The name is checked by [`XmlNode.toString`](/xml/#xmlnodetostring).
+
+**Parameters**
+
+- **name** (`string`): element name
+
+### XmlPart
+
+```saqut signature
+struct XmlPart {
+    text : string;
+    element : opt<XmlNode>;
+}
+```
+
+One piece of the content: a child element or a run of text.
+
+**Fields**
+
+- **text** (`string`): the text
+- **element** (`opt<XmlNode>`): the element; `null` for text
+
+### XmlAttribute
+
+```saqut signature
+struct XmlAttribute {
+    name : string;
+    value : string;
+}
+```
+
+One attribute of an element.
+
+**Fields**
+
+- **name** (`string`): its name
+- **value** (`string`): its value
+
+## First example
 
 ```saqut title="first.sqt"
 import { parseXml, XmlNode } from "xml";
@@ -33,24 +222,6 @@ See you
 `parseXml` gives the outermost element. `attribute` gives `null` when there is no such attribute, so `??` supplies another value. `child` finds the one inner element with a name.
 
 ## Reading
-
-- `Result<XmlNode> parseXml(text : string)`<br />the outermost element; the error says the line, the column and what was expected
-
-Members of `XmlNode`:
-
-- `XmlNode[] children()`<br />the inner elements, in order
-- `XmlNode[] children(name : string)`<br />those with this name; only direct children, not deeper ones
-- `Result<XmlNode> child(name : string)`<br />exactly one child of this name; none and several are errors
-- `opt<string> attribute(name : string)`<br />the value of an attribute, or `null`
-- `string text()`<br />all the text in the element and below, white space included
-
-The types, whose fields you can read directly:
-
-- `struct XmlNode { name : string; attributes : XmlAttribute[]; content : XmlPart[]; }`
-- `struct XmlAttribute { name : string; value : string; }`
-- `struct XmlPart { text : string; element : opt<XmlNode>; }`<br />one piece of the content: a child element, or a run of text (then `element` is `null`)
-
-Comments are not kept.
 
 ```saqut title="walk.sqt"
 import { parseXml, XmlNode, XmlPart, XmlAttribute } from "xml";
@@ -95,12 +266,6 @@ element: other
 ```
 
 ## Building and writing
-
-- `XmlNode newXmlNode(name : string)`<br />an element with nothing in it
-- `void setAttribute(name : string, value : string)`<br />adds an attribute or changes its value
-- `void addText(text : string)`<br />text at the end of the content
-- `void addChild(child : XmlNode)`<br />an element at the end; the element itself, not a copy
-- `Result<string> toString()`<br />the element as XML, without added white space
 
 `toString` replaces characters such as `<` and `&` with their XML forms, so you write text as it is.
 

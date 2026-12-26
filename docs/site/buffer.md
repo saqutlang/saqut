@@ -1,6 +1,8 @@
 ---
 title: "buffer"
 description: "Build and read binary data: numbers and text as bytes."
+tableOfContents:
+  maxHeadingLevel: 4
 ---
 
 A file format or a network message is often a sequence of bytes with numbers at fixed places. The `buffer` module writes such bytes and reads them back.
@@ -41,35 +43,265 @@ hi
 
 The number 7 appears as `7, 0, 0, 0`: the lowest byte comes first. This order is called **little endian**. The other order, **big endian**, puts the highest byte first; many network formats use it.
 
-## Writing
+## Reference
 
-- `struct Buffer`
-- `Buffer newBuffer()`<br />empty, little endian
-- `Buffer newBuffer(bigEndian : bool)`<br />`true` writes big endian
-- `writeByte(byte)`<br />one byte
-- `writeShort(int)`<br />two bytes, the low 16 bits
-- `writeInt(int)`, `writeLong(long)`<br />four and eight bytes; write a `uint` or `ulong` as `value as int` or `as long`
-- `writeDouble(double)`<br />eight bytes
-- `writeBytes(byte[])`<br />the bytes as they are, without a length
-- `writeString(string)`<br />the length and the bytes
-- `byte[] toBytes()`<br />a copy of everything written
+Every name needs an import from `"buffer"`; methods need none.
 
-## Reading
+**Error types**: an entry names the `type` of its [error](/errors/).
 
-- `struct BufferReader`
-- `BufferReader newBufferReader(data : byte[])`
-- `BufferReader newBufferReader(data : byte[], bigEndian : bool)`
-- `int remaining()`<br />bytes not read yet
+### newBuffer
 
-Each of these returns a [`Result`](/errors/):
+```saqut signature
+Buffer newBuffer()
+Buffer newBuffer(bigEndian : bool)
+```
 
-- `Result<byte> readByte()`
-- `Result<int> readShort()`<br />0 to 65535
-- `Result<int> readInt()`
-- `Result<long> readLong()`
-- `Result<double> readDouble()`
-- `Result<byte[]> readBytes(count : int)`
-- `Result<string> readString()`
+Gives an empty buffer.
+
+**Parameters**
+
+- **bigEndian** (`bool`): `true` writes numbers big endian; the default is little endian
+
+### Buffer
+
+```saqut signature
+struct Buffer {
+    data : byte[];
+    bigEndian : bool;
+}
+```
+
+Bytes being written. Make one with [`newBuffer`](/buffer/#newbuffer).
+
+**Fields**
+
+- **data** (`byte[]`): the bytes written so far
+- **bigEndian** (`bool`): byte order of numbers; you may change it between two writes
+
+#### Buffer.writeByte
+
+```saqut signature
+void writeByte(value : byte)
+```
+
+Writes one byte.
+
+**Parameters**
+
+- **value** (`byte`): the byte
+
+#### Buffer.writeShort
+
+```saqut signature
+void writeShort(value : int)
+```
+
+Writes two bytes: the low 16 bits of the value (70000 reads back as 4464).
+
+**Parameters**
+
+- **value** (`int`): a number from 0 to 65535
+
+#### Buffer.writeInt
+
+```saqut signature
+void writeInt(value : int)
+```
+
+Writes four bytes. Write a `uint` as `value as int`.
+
+**Parameters**
+
+- **value** (`int`): the number
+
+#### Buffer.writeLong
+
+```saqut signature
+void writeLong(value : long)
+```
+
+Writes eight bytes. Write a `ulong` as `value as long`.
+
+**Parameters**
+
+- **value** (`long`): the number
+
+#### Buffer.writeDouble
+
+```saqut signature
+void writeDouble(value : double)
+```
+
+Writes a `double` as eight bytes.
+
+**Parameters**
+
+- **value** (`double`): the number
+
+#### Buffer.writeBytes
+
+```saqut signature
+void writeBytes(data : byte[])
+```
+
+Writes the bytes as they are, without a length.
+
+**Parameters**
+
+- **data** (`byte[]`): the bytes
+
+#### Buffer.writeString
+
+```saqut signature
+void writeString(text : string)
+```
+
+Writes the length of the UTF-8 form (four bytes) and then the bytes.
+
+**Parameters**
+
+- **text** (`string`): the text
+
+#### Buffer.toBytes
+
+```saqut signature
+byte[] toBytes()
+```
+
+Gives a copy of everything written.
+
+### newBufferReader
+
+```saqut signature
+BufferReader newBufferReader(data : byte[])
+BufferReader newBufferReader(
+    data : byte[],
+    bigEndian : bool
+)
+```
+
+Gives a reader that starts at the first byte. The data is not copied.
+
+**Parameters**
+
+- **data** (`byte[]`): bytes to read
+- **bigEndian** (`bool`): `true` reads numbers big endian; the default is little endian
+
+### BufferReader
+
+```saqut signature
+struct BufferReader {
+    data : byte[];
+    at : int;
+    bigEndian : bool;
+}
+```
+
+Bytes being read. Make one with [`newBufferReader`](/buffer/#newbufferreader).
+
+**Fields**
+
+- **data** (`byte[]`): the bytes to read
+- **at** (`int`): position of the next byte
+- **bigEndian** (`bool`): byte order of numbers; you may change it between two reads
+
+#### BufferReader.remaining
+
+```saqut signature
+int remaining()
+```
+
+Gives the number of bytes not read yet.
+
+#### BufferReader.readByte
+
+```saqut signature
+Result<byte> readByte()
+```
+
+Reads one byte.
+
+**Errors**: Not enough bytes left. The position does not move.
+
+**Error type**: `InvalidData`.
+
+#### BufferReader.readShort
+
+```saqut signature
+Result<int> readShort()
+```
+
+Reads two bytes as a number from 0 to 65535.
+
+**Errors**: Not enough bytes left. The position does not move.
+
+**Error type**: `InvalidData`.
+
+#### BufferReader.readInt
+
+```saqut signature
+Result<int> readInt()
+```
+
+Reads four bytes. For a `uint` use `value as uint`.
+
+**Errors**: Not enough bytes left. The position does not move.
+
+**Error type**: `InvalidData`.
+
+#### BufferReader.readLong
+
+```saqut signature
+Result<long> readLong()
+```
+
+Reads eight bytes. For a `ulong` use `value as ulong`.
+
+**Errors**: Not enough bytes left. The position does not move.
+
+**Error type**: `InvalidData`.
+
+#### BufferReader.readDouble
+
+```saqut signature
+Result<double> readDouble()
+```
+
+Reads a `double` from eight bytes.
+
+**Errors**: Not enough bytes left. The position does not move.
+
+**Error type**: `InvalidData`.
+
+#### BufferReader.readBytes
+
+```saqut signature
+Result<byte[]> readBytes(count : int)
+```
+
+Gives the next `count` bytes as a new array.
+
+**Parameters**
+
+- **count** (`int`): how many bytes
+
+**Errors**: `count` is negative, or not enough bytes are left. The position does not move.
+
+**Error type**: `InvalidArgument` for a negative `count`, `InvalidData` when bytes are missing.
+
+#### BufferReader.readString
+
+```saqut signature
+Result<string> readString()
+```
+
+Reads what [`Buffer.writeString`](/buffer/#bufferwritestring) wrote.
+
+**Errors**: The length does not fit what is left, or the bytes are not UTF-8 text. The position does not move.
+
+**Error type**: `InvalidData`.
+
+## Writing and reading every type
 
 ```saqut title="all.sqt"
 import { newBuffer, newBufferReader, Buffer, BufferReader } from "buffer";

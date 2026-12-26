@@ -1,16 +1,456 @@
 ---
 title: "process"
 description: "The running program itself, other programs and signals."
+tableOfContents:
+  maxHeadingLevel: 4
 ---
 
 A **process** is a running program. The `process` module works with your own and starts others.
 
+## Reference
+
+Every name the `process` module exports. Methods need no import.
+
+**Error types**: an entry names the `type` of its [error](/errors/). "The system's reason" means the type follows what the operating system reports (`NotFound`, `AlreadyExists`, `PermissionDenied`, `InvalidArgument`, `Closed`, `ConnectionFailed`, `TimedOut`, `LimitReached`, `Unsupported` or `Other`), and `e.code` holds its name, such as `"ENOENT"`.
+
+### exec
+
+```saqut signature
+Result<ExecResult> exec(
+    program : string,
+    args : string[]
+)
+Result<ExecResult> exec(
+    program : string,
+    args : string[],
+    input : byte[]
+)
+Result<ExecResult> exec(
+    program : string,
+    args : string[],
+    options : ProcessOptions
+)
+Result<ExecResult> exec(
+    program : string,
+    args : string[],
+    input : byte[],
+    options : ProcessOptions
+)
+```
+
+Runs a program and waits until it ends. The name is looked up in `PATH`. No shell is used: each argument arrives as written.
+
+**Parameters**
+
+- **program** (`string`): the name or path of the program
+- **args** (`string[]`): its arguments
+- **input** (`byte[]`): what it reads from standard input; without it the input is at its end
+- **options** (`ProcessOptions`): directory, environment and time limit, see [`ProcessOptions`](/process/#processoptions)
+
+**Returns**: an [`ExecResult`](/process/#execresult). An exit code other than 0 is not an error.
+
+**Errors**
+
+- The program cannot be run, or an option is not valid.
+- The `timeout` passed; what the program had written is lost.
+
+**Error type**: `TimedOut` when the `timeout` passed, `InvalidArgument` for a bad option; otherwise the system's reason.
+
+### ExecResult
+
+```saqut signature
+struct ExecResult {
+    code : int;
+    output : byte[];
+    errorOutput : byte[];
+}
+```
+
+What a finished program gave, from [`exec`](/process/#exec).
+
+**Fields**
+
+- **code** (`int`): the exit code; 128 plus the signal number when a signal ended it
+- **output** (`byte[]`): what it wrote to standard output
+- **errorOutput** (`byte[]`): what it wrote to standard error
+
+### ProcessOptions
+
+```saqut signature
+struct ProcessOptions {
+    directory : opt<string>;
+    environment : opt<EnvEntry[]>;
+    timeout : opt<int>;
+}
+```
+
+Options for [`exec`](/process/#exec) and [`startProcess`](/process/#startprocess). Every field may be left out.
+
+**Fields**
+
+- **directory** (`opt<string>`): the working directory of the started program only (default: yours)
+- **environment** (`opt<EnvEntry[]>`): its whole environment, as `EnvEntry` values from [`sys`](/sys/) (default: yours)
+- **timeout** (`opt<int>`): milliseconds, more than 0 (default: none). When they pass, the program and what it started are killed. Such a program does not get `Ctrl+C` from the terminal
+
+### startProcess
+
+```saqut signature
+Result<Process> startProcess(
+    program : string,
+    args : string[]
+)
+Result<Process> startProcess(
+    program : string,
+    args : string[],
+    options : ProcessOptions
+)
+```
+
+Starts a program like [`exec`](/process/#exec) and returns while it runs. Both channels close when the program closes them. If you do not receive what it writes, it waits.
+
+**Parameters**
+
+- **program** (`string`): the name or path of the program
+- **args** (`string[]`): its arguments
+- **options** (`ProcessOptions`): directory, environment and time limit, see [`ProcessOptions`](/process/#processoptions)
+
+**Returns**: a [`Process`](/process/#process).
+
+**Errors**: The program cannot be run, or an option is not valid.
+
+**Error type**: `InvalidArgument` for a bad option; otherwise the system's reason.
+
+### Process
+
+```saqut signature
+struct Process {
+    id : long;
+    input : ProcessInput;
+    output : channel<byte[]>;
+    errorOutput : channel<byte[]>;
+}
+```
+
+A program that is running, made by [`startProcess`](/process/#startprocess). It goes on living when your program ends.
+
+**Fields**
+
+- **id** (`long`): the number the library uses; do not change it
+- **input** (`ProcessInput`): its standard input
+- **output** (`channel<byte[]>`): what it writes to standard output, piece by piece
+- **errorOutput** (`channel<byte[]>`): what it writes to standard error, piece by piece
+
+#### Process.kill
+
+```saqut signature
+void kill()
+```
+
+Ends the program for certain (`SIGKILL`). Nothing happens when it has ended.
+
+#### Process.wait
+
+```saqut signature
+Result<int> wait()
+```
+
+Waits until the program ends.
+
+**Returns**: the exit code; 128 plus the signal number when a signal ended it.
+
+**Errors**: The `timeout` of the options passed.
+
+**Error type**: `TimedOut`.
+
+#### Process.pid
+
+```saqut signature
+int pid()
+```
+
+Asks the number the system gave the program.
+
+**Returns**: the number.
+
+#### Process.isRunning
+
+```saqut signature
+bool isRunning()
+```
+
+Has the program not ended yet?
+
+**Returns**: `true` or `false`.
+
+#### Process.signal
+
+```saqut signature
+Result<void> signal(number : int)
+```
+
+Sends a signal to this program, not to what it started. Nothing happens when it has ended.
+
+**Parameters**
+
+- **number** (`int`): the signal, 1 to 64
+
+**Errors**: The number is not from 1 to 64, or the system refuses.
+
+**Error type**: `InvalidArgument` for a number outside 1 to 64; otherwise the system's reason.
+
+### ProcessInput
+
+```saqut signature
+struct ProcessInput {
+    id : long;
+}
+```
+
+The standard input of a started program, the field `input` of a [`Process`](/process/#process).
+
+**Fields**
+
+- **id** (`long`): the number the library uses; do not change it
+
+#### ProcessInput.write
+
+```saqut signature
+Result<void> write(data : byte[])
+```
+
+Sends bytes to the input of the program. It waits while the program does not read.
+
+**Parameters**
+
+- **data** (`byte[]`): the bytes
+
+**Errors**: The input is closed, or the program no longer reads.
+
+**Error type**: `Closed` when the input is closed or nobody reads; otherwise the system's reason.
+
+#### ProcessInput.close
+
+```saqut signature
+void close()
+```
+
+Ends the input. A program such as `sort` waits for this.
+
+### exit
+
+```saqut signature
+void exit(code : int)
+```
+
+Ends the program at once with this exit code. What was printed is written out; other threads are not waited for.
+
+**Parameters**
+
+- **code** (`int`): the exit code
+
+### findProgram
+
+```saqut signature
+opt<string> findProgram(name : string)
+```
+
+Finds the program that `exec(name, ...)` would run.
+
+**Parameters**
+
+- **name** (`string`): a program name; a name with `/` is taken as it is
+
+**Returns**: the path, or `null` when there is no such program that can be run.
+
+### pid
+
+```saqut signature
+int pid()
+```
+
+Asks your own number.
+
+**Returns**: the process number of this program.
+
+### parentPid
+
+```saqut signature
+int parentPid()
+```
+
+Asks who started your program.
+
+**Returns**: the number of that process.
+
+### cwd
+
+```saqut signature
+Result<string> cwd()
+```
+
+Asks the current directory. Relative paths start there.
+
+**Returns**: the path.
+
+**Errors**: The directory cannot be read, for example because it was removed.
+
+**Error type**: The system's reason.
+
+### chdir
+
+```saqut signature
+Result<void> chdir(path : string)
+```
+
+Changes the current directory, for every thread of the program.
+
+**Parameters**
+
+- **path** (`string`): the new directory
+
+**Errors**: The directory cannot be entered.
+
+**Error type**: The system's reason.
+
+### sendSignal
+
+```saqut signature
+Result<void> sendSignal(
+    pid : int,
+    number : int
+)
+```
+
+Sends a signal to a process by its number. The system may have given the number of an ended process to another one, so for a program you started use [`Process.signal`](/process/#processsignal).
+
+**Parameters**
+
+- **pid** (`int`): the process number, 1 or more
+- **number** (`int`): the signal
+
+**Errors**: The process number is not positive, there is no such process, the signal is not valid or you may not send it.
+
+**Error type**: `InvalidArgument` for a process number that is not positive or a signal that is not valid; otherwise the system's reason.
+
+### signals function
+
+```saqut signature
+Result<channel<int>> signals(
+    numbers : int[]
+)
+```
+
+Catches signals. They no longer do what they did; their numbers arrive on the channel until it is closed.
+
+**Parameters**
+
+- **numbers** (`int[]`): the signal numbers to catch
+
+**Returns**: a `channel<int>`.
+
+**Errors**: A number is not a signal, or cannot be caught (`SIGKILL`, `SIGSTOP`).
+
+**Error type**: The system's reason.
+
+### SIGHUP
+
+```saqut signature
+const SIGHUP : int = 1
+```
+
+The terminal was closed.
+
+### SIGINT
+
+```saqut signature
+const SIGINT : int = 2
+```
+
+`Ctrl+C`.
+
+### SIGQUIT
+
+```saqut signature
+const SIGQUIT : int = 3
+```
+
+`Ctrl+\`.
+
+### SIGKILL
+
+```saqut signature
+const SIGKILL : int = 9
+```
+
+Ends a process at once; it cannot be caught.
+
+### SIGUSR1
+
+```saqut signature
+const SIGUSR1 : int = 10
+```
+
+For your own use.
+
+### SIGUSR2
+
+```saqut signature
+const SIGUSR2 : int = 12
+```
+
+For your own use.
+
+### SIGPIPE
+
+```saqut signature
+const SIGPIPE : int = 13
+```
+
+A write to a pipe or a socket that nobody reads.
+
+### SIGTERM
+
+```saqut signature
+const SIGTERM : int = 15
+```
+
+The polite request to end.
+
+### SIGCHLD
+
+```saqut signature
+const SIGCHLD : int = 17
+```
+
+A started process ended or stopped.
+
+### SIGCONT
+
+```saqut signature
+const SIGCONT : int = 18
+```
+
+Continues a stopped process.
+
+### SIGSTOP
+
+```saqut signature
+const SIGSTOP : int = 19
+```
+
+Stops a process until `SIGCONT`; it cannot be caught.
+
+### SIGWINCH
+
+```saqut signature
+const SIGWINCH : int = 28
+```
+
+The size of the terminal changed.
+
 ## Your own program
 
-- `void exit(code : int)`<br />ends the program now with this code
-- `int pid()`<br />process number
-- `Result<string> cwd()`<br />current directory
-- `Result<void> chdir(path : string)`<br />changes it, for every thread of the program
+In the reference: [`exit`](/process/#exit), [`pid`](/process/#pid), [`cwd`](/process/#cwd), [`chdir`](/process/#chdir).
 
 `cwd` and `chdir` fail when the directory cannot be read or entered.
 
@@ -59,9 +499,7 @@ before
 
 ## Running another program
 
-- `Result<ExecResult> exec(program : string, args : string[])`
-- `Result<ExecResult> exec(program : string, args : string[], input : byte[])`
-- `struct ExecResult { code : int; output : byte[]; errorOutput : byte[]; }`
+In the reference: [`exec`](/process/#exec), [`ExecResult`](/process/#execresult).
 
 `exec` looks the program up in `PATH` and waits until it ends.
 
@@ -109,21 +547,15 @@ exec "no-such-program": No such file or directory
 
 ## Reading output while it runs
 
-- `Result<Process> startProcess(program : string, args : string[])`
+In the reference: [`startProcess`](/process/#startprocess).
 
 It returns while the other program is still running. A `Process` has:
 
-| Member | What it is |
-|---|---|
-| `output`, `errorOutput` | `channel<byte[]>`: what the program writes |
-| `input.write(data)` | sends bytes to its input; `Result<void>` |
-| `input.close()` | ends its input |
-| `wait()` | `Result<int>`: the exit code; 128 plus the signal number if a signal ended it |
-| `kill()` | ends it for certain (`SIGKILL`) |
+In the reference: [`Process`](/process/#process), [`ProcessInput.write`](/process/#processinputwrite), [`ProcessInput.close`](/process/#processinputclose), [`Process.wait`](/process/#processwait), [`Process.kill`](/process/#processkill).
 
 The input is a `ProcessInput`, the type to write when you pass it to a function:
 
-- `struct ProcessInput`
+In the reference: [`ProcessInput`](/process/#processinput).
 
 What to know:
 
@@ -191,7 +623,7 @@ int main() {
 
 ## Signals
 
-- `Result<channel<int>> signals(numbers : int[])`
+In the reference: [`signals`](/process/#signals-function).
 
 A **signal** is a message from the operating system, such as the one sent by `Ctrl+C` (number 2). After `signals([2])`, `Ctrl+C` no longer ends the program: the number 2 arrives on the channel, until the channel is closed.
 
@@ -227,12 +659,7 @@ To try it with the keyboard, delete the `exec` line, run the program and press `
 
 `exec` and `startProcess` also take options.
 
-- `struct ProcessOptions { directory : opt<string>; environment : opt<EnvEntry[]>; timeout : opt<int>; }`
-- `Result<ExecResult> exec(program : string, args : string[], options : ProcessOptions)`
-- `Result<ExecResult> exec(program : string, args : string[], input : byte[], options : ProcessOptions)`
-- `Result<Process> startProcess(program : string, args : string[], options : ProcessOptions)`
-
-Every field may be left out. `directory` is only for the started program. `environment` is its **whole** environment (`EnvEntry` is from [`sys`](/sys/)); without it the program gets yours. `timeout` is in milliseconds: when it passes, the program and what it started are killed, and `Ctrl+C` in the terminal does not reach a program with a timeout. After a timeout `exec` returns an error and the output is lost; with `startProcess` the output that had arrived stays.
+In the reference: [`ProcessOptions`](/process/#processoptions), [`exec`](/process/#exec), [`startProcess`](/process/#startprocess).
 
 ```saqut title="options.sqt"
 import { exec, ExecResult, ProcessOptions } from "process";
@@ -271,15 +698,11 @@ exec "sleep": timed out after 100 ms
 
 Members of `Process` besides those above:
 
-- `int pid()`<br />its process number
-- `bool isRunning()`<br />has it not ended yet
-- `Result<void> signal(number : int)`<br />sends a signal to it; nothing happens if it has ended
+In the reference: [`Process.pid`](/process/#processpid), [`Process.isRunning`](/process/#processisrunning), [`Process.signal`](/process/#processsignal).
 
 Other functions:
 
-- `Result<void> sendSignal(pid : int, number : int)`<br />sends a signal to a process by number. The number may have been reused after that process ended; for a program you started use `signal`.
-- `int parentPid()`<br />the number of the process that started yours
-- `opt<string> findProgram(name : string)`<br />the path `exec` would run, or `null`
+In the reference: [`sendSignal`](/process/#sendsignal), [`parentPid`](/process/#parentpid), [`findProgram`](/process/#findprogram).
 
 Signal numbers have names you can import: `SIGHUP`, `SIGINT`, `SIGQUIT`, `SIGKILL`, `SIGUSR1`, `SIGUSR2`, `SIGPIPE`, `SIGTERM`, `SIGCHLD`, `SIGCONT`, `SIGSTOP`, `SIGWINCH`.
 

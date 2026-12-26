@@ -197,6 +197,40 @@ gross: 95448.36
 net in double: 79540.30000000019
 ```
 
+## With threads
+
+Money often has to pass between [threads](/threads/). A [channel](/channels/) can carry a `decimal`, and a [mutex or an atomic](/locks/) can protect one:
+
+```saqut title="threads.sqt"
+void pay(prices : channel<decimal>, total : mutex<decimal>, count : atomic<decimal>) {
+    lock (total as sum) {
+        sum += 19.90;
+    }
+    count.add(1);
+    prices.send(19.90);
+}
+
+int main() {
+    let prices : channel<decimal> = channel<decimal>(1);
+    let total : mutex<decimal> = mutex<decimal>(0.0);
+    let count : atomic<decimal> = atomic<decimal>(0.0);
+    spawn pay(prices, total, count);
+    let price : decimal = prices.receive() ?? 0.0;
+    print(price);
+    lock (total as sum) {
+        print(sum);
+    }
+    print(count.get());
+    return 0;
+}
+```
+
+```text output
+19.9
+19.9
+1
+```
+
 ## Errors
 
 Overflow and division by zero always panic. A wrong amount of money must not go unnoticed, so `decimal` never wraps.

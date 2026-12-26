@@ -1,11 +1,756 @@
 ---
 title: "http"
 description: "Write a web server and send web requests."
+tableOfContents:
+  maxHeadingLevel: 4
 ---
 
 **HTTP** is the protocol of the web. A **server** waits for requests; a **client** (a browser, or your program) sends one and gets a **response** back: a status number such as `200` (fine) or `404` (not there), some **headers** (name and value lines) and a **body** (the content). The `http` module does both sides.
 
 **There is no HTTPS.** The server speaks plain HTTP and the client refuses `https://` addresses. To offer a site over HTTPS, put a program such as nginx in front of your server; see [HTTPS](#https).
+
+## Reference
+
+Every name the `http` module exports. A name is imported like this:
+`import { httpListen, HttpServer } from "http";`. Methods need no import. A function whose
+result is a `Result` can fail; [errors](/errors/) shows how to handle that with `catch` and `?`.
+
+**Error types**: an entry names the `type` of its [error](/errors/). "The system's reason" means the type follows what the operating system reports (`NotFound`, `AlreadyExists`, `PermissionDenied`, `InvalidArgument`, `Closed`, `ConnectionFailed`, `TimedOut`, `LimitReached`, `Unsupported` or `Other`), and `e.code` holds its name, such as `"ENOENT"`.
+
+### httpListen
+
+```saqut signature
+Result<HttpServer> httpListen(
+    address : string,
+    port : int
+)
+Result<HttpServer> httpListen(
+    address : string,
+    port : int,
+    options : HttpServerOptions
+)
+```
+
+Opens a web server. It listens at once and receives requests in the background; take them with
+[`accept`](/http/#httpserveraccept).
+
+**Parameters**
+
+- **address** (`string`): the numeric IP address to listen on. `"127.0.0.1"` accepts only your own computer, `"0.0.0.0"` the whole network. A name such as `"localhost"` is not accepted.
+- **port** (`int`): 0 to 65535. With `0` the system picks a free port; read it from `server.port`.
+- **options** ([`HttpServerOptions`](/http/#httpserveroptions), may be left out): limits for clients. Left out, every limit has its default.
+
+**Returns**: an [`HttpServer`](/http/#httpserver).
+
+**Errors**
+
+- The address is not a numeric IP address, or the port is outside 0 to 65535.
+- A field of `options` is below its smallest value.
+- The system refuses, for example because the port is already in use.
+
+**Error type**: `InvalidArgument` for a bad address, port or option; otherwise the system's reason.
+
+### HttpServerOptions
+
+```saqut signature
+struct HttpServerOptions {
+    maxBody : opt<int>;
+    maxHeaderBytes : opt<int>;
+    requestTimeout : opt<int>;
+    idleTimeout : opt<int>;
+    maxConnections : opt<int>;
+    streamBodies : opt<bool>;
+}
+```
+
+The limits of a server. Every field may be left out. A request over a limit is answered by the
+server itself and never reaches your program.
+
+**Fields**
+
+- **maxBody** (`opt<int>`, default 1 MiB, at least 0): bytes of a request body, also with `streamBodies`. A larger one gets status 413.
+- **maxHeaderBytes** (`opt<int>`, default 64 KiB, at least 64): bytes of the header section. A larger one gets status 431.
+- **requestTimeout** (`opt<int>`, default 30000, at least 1): milliseconds a whole request may take to arrive. A request that is late gets status 408. With `streamBodies` it is also the longest wait for more of the body.
+- **idleTimeout** (`opt<int>`, default 60000, at least 1): milliseconds a connection may stay quiet after a response before it is closed.
+- **maxConnections** (`opt<int>`, default 1024, at least 1): connections open at once. More clients wait.
+- **streamBodies** (`opt<bool>`, default `false`): `true` makes `accept` return before the body has arrived; read it with [`read`](/http/#httpexchangeread).
+
+Two limits cannot be changed: a request has at most 100 header lines (else 431) and its first
+line at most 8000 bytes (else 414).
+
+### HttpServer
+
+```saqut signature
+struct HttpServer {
+    id : long;
+    port : int;
+}
+```
+
+A listening server, made by [`httpListen`](/http/#httplisten).
+
+**Fields**
+
+- **id** (`long`): the number the library uses for this server. Do not change it.
+- **port** (`int`): the port the server really listens on.
+
+#### HttpServer.accept
+
+```saqut signature
+Result<opt<HttpExchange>> accept()
+```
+
+Waits for the next request from any client.
+
+**Returns**: an [`HttpExchange`](/http/#httpexchange), or `null` once the server is closed.
+
+**Errors**: none at present. The type is a `Result`, so a `catch` is still required.
+
+You have 60 seconds to answer an exchange; after that its connection is closed. If the thread
+that holds it dies of a panic before answering, the client gets status 500 at once
+([what stops when](/what-stops-when/)).
+
+#### HttpServer.close
+
+```saqut signature
+void close()
+```
+
+Stops the server. A waiting `accept` returns `null`. Requests that you have already accepted can
+still be answered.
+
+### HttpExchange
+
+```saqut signature
+struct HttpExchange {
+    id : long;
+    request : HttpRequest;
+    address : string;
+}
+```
+
+One request and the way to answer it, made by [`accept`](/http/#httpserveraccept). It is
+answered once: with `reply`, `replyFile`, `start` or `upgrade`.
+
+**Fields**
+
+- **id** (`long`): the number the library uses for this exchange. Do not change it.
+- **request** ([`HttpRequest`](/http/#httprequest)): what the client asked.
+- **address** (`string`): the numeric address of the client. Behind a proxy it is the address of the proxy.
+
+#### HttpExchange.reply
+
+```saqut signature
+Result<void> reply(response : HttpResponse)
+```
+
+Sends the whole response. The server writes `Content-Length` and `Connection` itself. For a
+`HEAD` request and for status 204 and 304 no body is sent.
+
+**Parameters**
+
+- **response** ([`HttpResponse`](/http/#httpresponse)): status, headers and body.
+
+**Errors**
+
+- The status is outside 200 to 599.
+- A header name is not valid, or a value holds a control character such as a line break.
+- The headers include `Content-Length`, `Connection` or `Transfer-Encoding`.
+- The exchange is already answered, or its 60 seconds are over.
+- Another thread is reading the request body.
+- The response cannot be sent, for example because the client has gone.
+
+After an error about the status or a header the exchange can still be answered.
+
+**Error type**: `InvalidArgument` for a status, header or length that is not allowed, `Closed` when it is already answered or the client has gone; otherwise the system's reason.
+
+#### HttpExchange.read
+
+```saqut signature
+Result<byte[]> read(max : int)
+```
+
+Reads the next piece of the request body. It works only on a server with `streamBodies`;
+otherwise the body is already in `request.body`.
+
+**Parameters**
+
+- **max** (`int`): the largest number of bytes to return, at least 1.
+
+**Returns**: the bytes; an empty array when the body has ended.
+
+**Errors**
+
+- The value of `max` is below 1.
+- The server does not have `streamBodies`.
+- The exchange is already answered, or another thread is reading the body.
+- The client stops sending or closes the connection before the body is complete.
+- The body is not valid or is larger than `maxBody`.
+
+**Error type**: `InvalidArgument` for a bad `max` or without `streamBodies`, `Closed` when it is answered or the client has gone; otherwise the system's reason.
+
+#### HttpExchange.start
+
+```saqut signature
+Result<HttpBody> start(
+    status : int,
+    headers : HttpHeader[]
+)
+```
+
+Sends the status and headers now and lets you send the body in pieces. Without a
+`Content-Length` header the body may have any length. With one, you must write exactly that many
+bytes.
+
+**Parameters**
+
+- **status** (`int`): 200 to 599.
+- **headers** (`HttpHeader[]`): the response headers. `Connection` and `Transfer-Encoding` are not allowed.
+
+**Returns**: an [`HttpBody`](/http/#httpbody).
+
+**Errors**
+
+- The status or a header is not allowed (as for [`reply`](/http/#httpexchangereply)), or `Content-Length` is not a number. The exchange can still be answered.
+- The exchange is already answered, or another thread is reading the request body.
+- The headers cannot be sent.
+
+**Error type**: `InvalidArgument` for a status, header or length that is not allowed, `Closed` when it is already answered or the client has gone; otherwise the system's reason.
+
+#### HttpExchange.replyFile
+
+```saqut signature
+Result<void> replyFile(
+    path : string,
+    headers : HttpHeader[]
+)
+Result<void> replyFile(path : string)
+```
+
+Sends a file as the response, piece by piece, so a large file does not fill the memory. It
+answers `GET` and `HEAD`; another method gets status 405. It also handles `Range` (status 206,
+or 416 for a range outside the file) and `ETag` and `Last-Modified` (status 304 when the client
+already has the file).
+
+**Parameters**
+
+- **path** (`string`): the file. It is used as it is, so never build it directly from the request; [`fileResponse`](/http/#fileresponse) checks the path for you.
+- **headers** (`HttpHeader[]`, may be left out): headers to add. A `Content-Type` here replaces the one taken from the file extension. Do not give `Content-Length`.
+
+**Errors**
+
+- There is no file at `path`, or the file cannot be read. When there is no file at `path`, the exchange can still be answered.
+- A header is not allowed.
+- The exchange is already answered, or the client has gone.
+
+**Error type**: `NotFound` when there is no file at the path, `InvalidArgument` when the path is not a file or a status or header is not allowed; otherwise the system's reason.
+
+#### HttpExchange.upgrade
+
+```saqut signature
+Result<Connection> upgrade(
+    headers : HttpHeader[]
+)
+```
+
+Answers `101 Switching Protocols` and hands the connection to you. The library writes
+`Connection: Upgrade`.
+
+**Parameters**
+
+- **headers** (`HttpHeader[]`): the response headers, with `Upgrade` among them.
+
+**Returns**: a [`net`](/net/) `Connection`. You read, write and close it.
+
+**Errors**
+
+- The request does not have both `Upgrade` and `Connection: upgrade`. The exchange can still be answered.
+- A header is not allowed.
+- The client sent data before the answer.
+- The exchange is already answered, or the client has gone.
+
+**Error type**: `InvalidData` when the request does not ask for it; otherwise the system's reason.
+
+### HttpBody
+
+```saqut signature
+struct HttpBody {
+    id : long;
+}
+```
+
+The body of a response that [`start`](/http/#httpexchangestart) began. The connection is closed
+when nothing is written for 60 seconds.
+
+**Fields**
+
+- **id** (`long`): the number the library uses for this body. Do not change it.
+
+#### HttpBody.write
+
+```saqut signature
+Result<void> write(data : byte[])
+```
+
+Sends a piece of the body at once. It waits while the client does not take the data. After a
+`HEAD` request nothing is sent.
+
+**Parameters**
+
+- **data** (`byte[]`): the bytes to send.
+
+**Errors**
+
+- The client has gone.
+- The body is closed, or its 60 seconds are over.
+- The pieces are longer than the declared `Content-Length`.
+- The status is 204 or 304, which have no body.
+- Another thread is writing the body.
+
+**Error type**: `InvalidArgument` for more than the declared length, `Closed` when the body is closed or the client has gone; otherwise the system's reason.
+
+#### HttpBody.close
+
+```saqut signature
+Result<void> close()
+```
+
+Ends the body. Always call it.
+
+**Errors**
+
+- Fewer bytes were written than the declared `Content-Length`; the connection is closed.
+- The body is already closed, or another thread is writing it.
+- The end cannot be sent, for example because the client has gone.
+
+**Error type**: `Closed` when it is already closed or the client has gone; otherwise the system's reason.
+
+### HttpRequest
+
+```saqut signature
+struct HttpRequest {
+    method : string;
+    path : string;
+    query : string;
+    headers : HttpHeader[];
+    body : byte[];
+}
+```
+
+A request that passed the server's checks.
+
+**Fields**
+
+- **method** (`string`): for example `"GET"` or `"POST"`.
+- **path** (`string`): the path of the address, percent decoded. It never holds a `..` part.
+- **query** (`string`): the part after `?`, as the client sent it, without the `?`.
+- **headers** (`HttpHeader[]`): the headers; their names are in lower case.
+- **body** (`byte[]`): the content. It is empty on a server with `streamBodies`.
+
+#### HttpRequest.queryPairs
+
+```saqut signature
+QueryPair[] queryPairs()
+```
+
+Splits and decodes `query`. A `+` becomes a space.
+
+**Returns**: an array of `QueryPair` (`name`, `value`) from the [url](/url/) module. A name without `=` has an empty value.
+
+#### HttpRequest.formPairs
+
+```saqut signature
+Result<QueryPair[]> formPairs()
+```
+
+Decodes the body of a simple browser form.
+
+**Returns**: an array of `QueryPair` (`name`, `value`) from the [url](/url/) module.
+
+**Errors**: the `Content-Type` of the request is not `application/x-www-form-urlencoded`.
+
+**Error type**: `InvalidData`.
+
+### HttpResponse
+
+```saqut signature
+struct HttpResponse {
+    status : int;
+    headers : HttpHeader[];
+    body : byte[];
+}
+```
+
+A status, headers and a body. You build one for [`reply`](/http/#httpexchangereply), and
+[`httpFetch`](/http/#httpfetch) gives you one.
+
+**Fields**
+
+- **status** (`int`): for example 200 or 404.
+- **headers** (`HttpHeader[]`): the headers. In a response the client received, their names are in lower case.
+- **body** (`byte[]`): the content.
+
+### HttpHeader
+
+```saqut signature
+struct HttpHeader {
+    name : string;
+    value : string;
+}
+```
+
+One header line.
+
+**Fields**
+
+- **name** (`string`): for example `"Content-Type"`.
+- **value** (`string`): the text after the name.
+
+### textResponse
+
+```saqut signature
+HttpResponse textResponse(
+    status : int,
+    text : string
+)
+```
+
+Makes a plain text response in UTF-8. It does not check the status; `reply` does.
+
+**Parameters**
+
+- **status** (`int`): the status number.
+- **text** (`string`): the body.
+
+**Returns**: an `HttpResponse` with `Content-Type: text/plain; charset=utf-8`.
+
+### headerValue
+
+```saqut signature
+opt<string> headerValue(
+    headers : HttpHeader[],
+    name : string
+)
+```
+
+Looks for a header by name. Upper and lower case letters are the same.
+
+**Parameters**
+
+- **headers** (`HttpHeader[]`): the headers to search.
+- **name** (`string`): the header name.
+
+**Returns**: the value of the first header with that name, or `null`.
+
+### matchPath
+
+```saqut signature
+opt<string[]> matchPath(
+    pattern : string,
+    path : string
+)
+```
+
+Compares a path with a pattern. A part of the pattern that starts with `:` matches any one part
+of the path that is not empty.
+
+**Parameters**
+
+- **pattern** (`string`): for example `"/users/:id"`.
+- **path** (`string`): the path of the request.
+
+**Returns**: the parts of the path that stand where the `:names` are, in order, or `null` when the path does not fit. `"/a"` and `"/a/"` are different.
+
+### mimeType
+
+```saqut signature
+string mimeType(path : string)
+```
+
+Gives the content type for a file name, from its extension.
+
+**Parameters**
+
+- **path** (`string`): a file name or path.
+
+**Returns**: the content type; text types end with `; charset=utf-8`. An unknown extension gives `application/octet-stream`.
+
+### fileResponse
+
+```saqut signature
+HttpResponse fileResponse(
+    root : string,
+    request : HttpRequest
+)
+```
+
+Makes a response from a file below a folder, for a whole static site. A folder gives its
+`index.html`; an address of a folder without the final `/` gets status 301 to the address with
+it. The file is read into memory as a whole. Symbolic links are followed, also out of the folder.
+
+**Parameters**
+
+- **root** (`string`): the folder. `""` is the current folder.
+- **request** (`HttpRequest`): its `path` picks the file, its `method` must be `GET` or `HEAD`.
+
+**Returns**: status 200 with the file; 404 when it is not there, cannot be read or has a name that starts with `.`; 405 for another method.
+
+### cookies function
+
+```saqut signature
+QueryPair[] cookies(request : HttpRequest)
+```
+
+Reads the cookies the client sent. The values are not decoded; quotes around a value are removed.
+
+**Parameters**
+
+- **request** (`HttpRequest`): the request.
+
+**Returns**: an array of `QueryPair` (`name`, `value`) from the [url](/url/) module, in the order sent.
+
+### CookieOptions
+
+```saqut signature
+struct CookieOptions {
+    path : opt<string>;
+    domain : opt<string>;
+    maxAge : opt<int>;
+    httpOnly : opt<bool>;
+    secure : opt<bool>;
+    sameSite : opt<string>;
+}
+```
+
+The attributes of a cookie. Every field may be left out; then the attribute is not written.
+
+**Fields**
+
+- **path** (`opt<string>`): the paths the browser sends the cookie to.
+- **domain** (`opt<string>`): the host names the browser sends it to.
+- **maxAge** (`opt<int>`): seconds the browser keeps it.
+- **httpOnly** (`opt<bool>`, default `false`): scripts in the page cannot read it.
+- **secure** (`opt<bool>`, default `false`): the browser sends it only over HTTPS.
+- **sameSite** (`opt<string>`): `"Strict"`, `"Lax"` or `"None"`.
+
+### setCookie
+
+```saqut signature
+Result<HttpHeader> setCookie(
+    name : string,
+    value : string,
+    options : CookieOptions
+)
+```
+
+Builds the `Set-Cookie` header. Add it to the headers of a response.
+
+**Parameters**
+
+- **name** (`string`): the cookie name.
+- **value** (`string`): the value; it may be empty.
+- **options** (`CookieOptions`): the attributes.
+
+**Returns**: an `HttpHeader`.
+
+**Errors**
+
+- The name is not valid.
+- The value holds a space, quote, comma, semicolon, backslash, control byte or a letter outside ASCII. Encode it first.
+- The `path` or `domain` option holds a character that is not allowed.
+- The `sameSite` option is not one of the three words.
+
+**Error type**: `InvalidArgument`.
+
+### FormPart
+
+```saqut signature
+struct FormPart {
+    name : string;
+    fileName : opt<string>;
+    contentType : opt<string>;
+    data : byte[];
+}
+```
+
+One field of a `multipart/form-data` body.
+
+**Fields**
+
+- **name** (`string`): the name of the form field.
+- **fileName** (`opt<string>`): the file name; `null` for a field that is not a file.
+- **contentType** (`opt<string>`): the content type of the part, or `null`.
+- **data** (`byte[]`): the content.
+
+### parseMultipart
+
+```saqut signature
+Result<FormPart[]> parseMultipart(
+    request : HttpRequest
+)
+```
+
+Splits the body of a form with a file field. It works on `request.body`; on a server with
+`streamBodies`, read the body first and put it there.
+
+**Parameters**
+
+- **request** (`HttpRequest`): the request.
+
+**Returns**: an array of [`FormPart`](/http/#formpart), at most 1000.
+
+**Errors**
+
+- The `Content-Type` is not `multipart/form-data`, or its boundary is missing or longer than 70 bytes.
+- The body is cut off or badly formed.
+- There are more than 1000 parts, or the headers of a part are longer than 8192 bytes.
+
+**Error type**: `InvalidData`.
+
+### HttpFetch struct
+
+```saqut signature
+struct HttpFetch {
+    url : string;
+    method : opt<string>;
+    headers : opt<HttpHeader[]>;
+    body : opt<byte[]>;
+    timeout : opt<int>;
+    maxRedirects : opt<int>;
+    maxBody : opt<int>;
+}
+```
+
+What the client should ask for. Only `url` is needed.
+
+**Fields**
+
+- **url** (`string`): an `http://` address.
+- **method** (`opt<string>`, default `"GET"`): the method. `CONNECT` is not allowed.
+- **headers** (`opt<HttpHeader[]>`, default none): headers to send. `Host`, `Content-Length`, `Connection`, `Transfer-Encoding`, `Upgrade` and `Expect` are written by the library and must not be given.
+- **body** (`opt<byte[]>`, default empty): the content to send.
+- **timeout** (`opt<int>`, default 30000): milliseconds, more than 0.
+- **maxRedirects** (`opt<int>`, default 5): how many redirects are followed, 0 or more. With `0` the redirect itself is returned.
+- **maxBody** (`opt<int>`, default 16 MiB, 0 or more): the largest body that `httpFetch` collects. `httpOpen` does not use it.
+
+### httpGet
+
+```saqut signature
+Result<HttpResponse> httpGet(url : string)
+```
+
+Gets an address with `GET`. It is `httpFetch` with only `url` set.
+
+**Parameters**
+
+- **url** (`string`): an `http://` address.
+
+**Returns**: an `HttpResponse`.
+
+**Errors**: those of [`httpFetch`](/http/#httpfetch); the message starts with `httpFetch`.
+
+### httpFetch
+
+```saqut signature
+Result<HttpResponse> httpFetch(
+    fetch : HttpFetch
+)
+```
+
+Sends a request and collects the whole response. A status such as 404 is not an error.
+`timeout` bounds everything together.
+
+A **redirect** is a response that says "look at another address" (status 301, 302, 303, 307 or
+308). The client follows it. After 303, and after 301 or 302 to a `POST`, the next request is a
+`GET` without a body. `Authorization`, `Cookie` and `Proxy-Authorization` are not sent on to
+another host or port.
+
+**Parameters**
+
+- **fetch** (`HttpFetch`): the request.
+
+**Returns**: an `HttpResponse`.
+
+**Errors**
+
+- The address cannot be read, is not `http://` (there is no HTTPS), or holds a user name or a `%` in the host.
+- The method, a header, `timeout`, `maxRedirects` or `maxBody` (negative) is not allowed.
+- The host is not found, the connection is refused or breaks, or the response is not valid HTTP.
+- The time is over.
+- There are more redirects than `maxRedirects`.
+- The body is larger than `maxBody`.
+
+**Error type**: `InvalidArgument` for a bad method or option, such as a negative `maxBody`, `Unsupported` for `https://` and other schemes, `InvalidData` for an address that cannot be read, `NotFound` for an unknown host, `TimedOut` when the time is over, `LimitReached` for too many redirects or too large a body; otherwise the system's reason.
+
+### HttpIncoming
+
+```saqut signature
+struct HttpIncoming {
+    id : long;
+    status : int;
+    headers : HttpHeader[];
+    url : string;
+}
+```
+
+A response whose body you have not read yet, made by [`httpOpen`](/http/#httpopen).
+
+**Fields**
+
+- **id** (`long`): the number the library uses for this response. Do not change it.
+- **status** (`int`): the status number.
+- **headers** (`HttpHeader[]`): the headers; their names are in lower case.
+- **url** (`string`): the address after the redirects.
+
+#### HttpIncoming.read
+
+```saqut signature
+Result<byte[]> read(max : int)
+```
+
+Reads the next piece of the body.
+
+**Parameters**
+
+- **max** (`int`): the largest number of bytes to return, at least 1.
+
+**Returns**: the bytes; an empty array when the body has ended.
+
+**Errors**
+
+- The value of `max` is below 1.
+- The response is closed, or another thread is reading it.
+- Nothing arrives within `timeout`, or the connection breaks before the body is complete.
+
+**Error type**: `InvalidArgument` for a bad `max`, `Closed` for a closed response, `TimedOut` when nothing arrives in time, `InvalidData` for a broken response; otherwise the system's reason.
+
+#### HttpIncoming.close
+
+```saqut signature
+void close()
+```
+
+Ends the response. A connection whose body was not read to the end is closed.
+
+### httpOpen
+
+```saqut signature
+Result<HttpIncoming> httpOpen(
+    fetch : HttpFetch
+)
+```
+
+Sends a request and returns as soon as the headers of the response are there. Use it for large
+downloads. Redirects are followed as by `httpFetch`. `timeout` bounds the wait for the headers
+and then every `read` separately. Close what you open.
+
+**Parameters**
+
+- **fetch** (`HttpFetch`): the request.
+
+**Returns**: an [`HttpIncoming`](/http/#httpincoming).
+
+**Errors**: those of [`httpFetch`](/http/#httpfetch), except the one about a body larger than `maxBody`.
 
 ## The smallest server
 
@@ -37,11 +782,9 @@ int main() {
 
 Start it with `saqut run first.sqt`, then open `http://127.0.0.1:8080/` in a browser.
 
-- `httpListen(address, port)` opens the server. `127.0.0.1` means only your own computer can reach it; `0.0.0.0` opens it to the network. With port `0` the system picks a free port, and `server.port` tells which.
-- `server.accept()` waits for the next request. It gives `null` after `server.close()`, so the loop ends.
-- `exchange.request` is what was asked; `exchange.reply(...)` answers it.
-- `struct HttpServer`<br />a listening server; `port` is the port it really got
-- `struct HttpExchange`<br />one request and the way to answer it
+- `httpListen(address, port)` opens the server ([reference](/http/#httplisten)).
+- `server.accept()` waits for the next request. When it gives `null`, the loop ends ([reference](/http/#httpserveraccept)).
+- `exchange.request` is what was asked; `exchange.reply(...)` answers it ([reference](/http/#httpexchange)).
 
 The other examples on this page send requests to their own server, so that you can run them and see the result. `spawn serve(copy server)` runs the server in another [thread](/threads/) while `main` acts as the client.
 
@@ -167,12 +910,7 @@ GET /users/42 -> 200 user 42
 GET /users/42/posts -> 404 not found
 ```
 
-- `textResponse(status, text)` makes a plain text response.
-- `headerValue(headers, name)` gives the first header of that name, in any letter case, or `null`. The names of a request's headers are in lower case.
-- `matchPath("/users/:id", path)` gives the pieces that stand where the `:names` are, or `null` when the path has another shape.
-- `struct HttpRequest`<br />what was asked: `method`, `path`, `query`, `headers`, `body`
-
-`exchange.address` is the numeric address of the client (of the proxy, when there is one).
+The example uses [`textResponse`](/http/#textresponse), [`headerValue`](/http/#headervalue) and [`matchPath`](/http/#matchpath) with the fields of [`HttpRequest`](/http/#httprequest).
 
 ## JSON
 
@@ -241,13 +979,11 @@ int main() {
 400 field "name": expected a string, found the number 5
 ```
 
-`HttpResponse` is a [struct](/structs/) with `status`, `headers` and `body`; `HttpHeader` has `name` and `value`. The server writes `Content-Length` and `Connection` itself, and giving them is an error.
+[`HttpResponse`](/http/#httpresponse) is a [struct](/structs/), so you can build one yourself, as here.
 
 ## Files
 
-- `HttpResponse fileResponse(root : string, request : HttpRequest)`<br />answers with a file below the folder: `index.html` for a folder, 404 for what is not there or has a name starting with `.`, and only `GET` and `HEAD`. It reads the whole file into memory.
-
-- `Result<void> replyFile(path : string)`, `Result<void> replyFile(path : string, headers : HttpHeader[])`<br />sends a file piece by piece, so a large file does not fill the memory. It also handles `Range` (a part of the file, status 206) and `ETag` / `Last-Modified` (status 304 when the client already has the file). A second argument adds headers. The path is used as it is, so never build it directly from the request.
+There are two ways to send files. [`fileResponse`](/http/#fileresponse) serves a whole folder; [`replyFile`](/http/#httpexchangereplyfile) sends one file in pieces.
 
 ```saqut title="files.sqt"
 import { httpListen, httpFetch, fileResponse, mimeType, headerValue, HttpServer,
@@ -333,14 +1069,11 @@ image/png
 application/octet-stream
 ```
 
-- `string mimeType(path : string)`<br />the content type that the extension stands for.
+[`mimeType`](/http/#mimetype) is what `fileResponse` and `replyFile` use to choose the content type.
 
 ## Forms
 
-A browser sends a simple form as `application/x-www-form-urlencoded`. These two methods of a request decode it. Both give an array of `QueryPair` from the [url](/url/) module.
-
-- `Result<QueryPair[]> formPairs()`<br />the fields of the form in the body
-- `QueryPair[] queryPairs()`<br />the part of the address after `?`
+A browser sends a simple form as `application/x-www-form-urlencoded`. Two methods of a request decode it: [`formPairs`](/http/#httprequestformpairs) reads the body and [`queryPairs`](/http/#httprequestquerypairs) the part of the address after `?`.
 
 ```saqut title="form.sqt"
 import { httpListen, httpFetch, textResponse, HttpServer, HttpExchange, HttpRequest, HttpResponse,
@@ -408,10 +1141,7 @@ form city=İzmir
 
 A **cookie** is a small value that the server asks the browser to keep and send back with later requests.
 
-- `QueryPair[] cookies(request : HttpRequest)`<br />the cookies the client sent
-- `Result<HttpHeader> setCookie(name : string, value : string, options : CookieOptions)`<br />builds the `Set-Cookie` header
-
-`CookieOptions` has `path`, `domain`, `maxAge` (seconds), `httpOnly`, `secure` and `sameSite` (`"Strict"`, `"Lax"`, `"None"`); all may be left out.
+[`cookies`](/http/#cookies-function) reads them, and [`setCookie`](/http/#setcookie) builds the header with the attributes of [`CookieOptions`](/http/#cookieoptions).
 
 ```saqut title="cookie.sqt"
 import { httpListen, httpFetch, textResponse, headerValue, cookies, setCookie, HttpServer,
@@ -492,7 +1222,7 @@ A value with a space or a semicolon must be encoded first, for example with `url
 
 ## File upload
 
-A form with a file field sends `multipart/form-data`. `parseMultipart(request)` splits it into `FormPart` values: `name`, `fileName` and `contentType` (both may be `null`) and `data` (bytes). At most 1000 parts.
+A form with a file field sends `multipart/form-data`. [`parseMultipart`](/http/#parsemultipart) splits it into [`FormPart`](/http/#formpart) values.
 
 ```saqut title="multipart.sqt"
 import { httpListen, httpFetch, textResponse, parseMultipart, HttpServer, HttpExchange,
@@ -564,7 +1294,7 @@ photo file=sea.txt type=text/plain data=waves
 
 ## A response in pieces
 
-`exchange.start(status, headers)` sends the status and headers at once and returns an `HttpBody`. Then `body.write(data)` sends a piece and `body.close()` ends it. This suits live updates. `write` returns an error when the client has gone. A connection with nothing written for 60 seconds is closed.
+[`start`](/http/#httpexchangestart) sends the status and headers at once and returns an [`HttpBody`](/http/#httpbody). Then [`write`](/http/#httpbodywrite) sends a piece and [`close`](/http/#httpbodyclose) ends it. This suits live updates.
 
 ```saqut title="stream.sqt"
 import { httpListen, httpOpen, HttpServer, HttpExchange, HttpHeader, HttpBody,
@@ -635,18 +1365,7 @@ part 3
 
 ## Limits
 
-`httpListen` has sensible limits. To change them, give an `HttpServerOptions`; every field may be left out.
-
-| Field | Meaning | Default |
-|---|---|---|
-| `maxBody` | bytes of a request body | 1 MiB |
-| `maxHeaderBytes` | bytes of the header section | 64 KiB |
-| `requestTimeout` | milliseconds for a whole request; with `streamBodies` also for one `read` | 30000 |
-| `idleTimeout` | milliseconds a kept connection may stay quiet | 60000 |
-| `maxConnections` | connections open at once | 1024 |
-| `streamBodies` | `accept` returns before the body arrives; read it with `exchange.read(max)` | false |
-
-A request over a limit is answered by the server and never reaches your program. You must answer a request within 60 seconds, or the connection is closed. If the thread that holds the request dies of a panic, there is no 60 second wait: the client gets `500` at once ([what stops when](/what-stops-when/)).
+`httpListen` has sensible limits. To change them, give an [`HttpServerOptions`](/http/#httpserveroptions). This example lowers `maxBody` and reads the body in pieces.
 
 ```saqut title="limits.sqt"
 import { httpListen, httpFetch, textResponse, HttpServer, HttpExchange, HttpResponse, HttpFetch,
@@ -718,7 +1437,7 @@ int main() {
 
 ## Taking over the connection
 
-Some protocols, such as WebSocket, start as an HTTP request and then use the connection for their own messages. `exchange.upgrade(headers)` answers `101 Switching Protocols` and returns a [`net`](/net/) `Connection`. The library provides only the connection, not WebSocket itself.
+Some protocols, such as WebSocket, start as an HTTP request and then use the connection for their own messages. [`upgrade`](/http/#httpexchangeupgrade) answers `101 Switching Protocols` and returns a [`net`](/net/) `Connection`. The library provides only the connection, not WebSocket itself.
 
 ```saqut title="upgrade.sqt"
 import { httpListen, HttpServer, HttpExchange, HttpHeader } from "http";
@@ -778,15 +1497,9 @@ ping
 
 ## The client
 
-- `Result<HttpResponse> httpGet(url : string)`<br />gets an address
-- `Result<HttpResponse> httpFetch(fetch : HttpFetch)`<br />any request; collects the whole response
-- `Result<HttpIncoming> httpOpen(fetch : HttpFetch)`<br />returns when the headers are there; read the body with `read(max)` and then `close()`
+[`httpGet`](/http/#httpget) gets an address, [`httpFetch`](/http/#httpfetch) sends any request described by an [`HttpFetch`](/http/#httpfetch-struct), and [`httpOpen`](/http/#httpopen) gives an [`HttpIncoming`](/http/#httpincoming) whose body you read in pieces, for large downloads. The `httpOpen` example is in "A response in pieces" above.
 
 A status such as 404 is not an error; look at `response.status`.
-
-`HttpFetch` has `url` (needed), `method` (`"GET"`), `headers`, `body`, `timeout` (milliseconds, 30000), `maxRedirects` (5) and `maxBody` (16 MiB, for `httpFetch`). The library writes `Host`, `Content-Length`, `Connection`, `Transfer-Encoding`, `Upgrade` and `Expect`; do not give them. An `HttpIncoming` has `status`, `headers` and `url` (the address after redirects). The `httpOpen` example is in "A response in pieces" above; use it for large downloads.
-
-A **redirect** is an answer that says "look at another address". The client follows up to `maxRedirects` of them.
 
 ```saqut title="redirect.sqt"
 import { httpListen, httpFetch, fileResponse, headerValue, HttpServer, HttpExchange,
@@ -886,8 +1599,6 @@ server {
     }
 }
 ```
-
-Behind a proxy, `exchange.address` is the address of the proxy.
 
 For an outgoing `https://` request, the same idea applies: a local proxy that speaks TLS, and `http://` from your program to it.
 

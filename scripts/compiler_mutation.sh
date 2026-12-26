@@ -555,7 +555,10 @@ SQ_TSAN=${3:-build-tsan-mutation/saqut}
 # 1118 completion offers them                     1119 signature help shows them
 # 1120 hover shows them
 # 1121 `read` without streamBodies keeps the error type of an earlier call
-MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 480 492) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591 $(seq 600 608) $(seq 570 578) $(seq 620 625) $(seq 610 617) $(seq 630 633) $(seq 640 649) $(seq 760 774) $(seq 310 330) $(seq 333 335) 780 781 782 $(seq 784 788) $(seq 700 707) $(seq 720 733) 735 736 $(seq 740 744) $(seq 800 825) $(seq 830 867) $(seq 880 884) 895 896 890 891 $(seq 885 889) $(seq 900 907) $(seq 960 963) $(seq 970 974) $(seq 1010 1014) $(seq 950 959) 965 966 967 968 969 940 941 942 943 944 945 946 947 892 893 894 $(seq 980 983) 975 985 $(seq 986 992) $(seq 994 996) $(seq 830 873) 1000 1001 1002 $(seq 1003 1009) $(seq 1015 1026) $(seq 1040 1044) $(seq 1060 1062) $(seq 480 496) 1110 1111 1112 1114 1115 $(seq 1116 1120) 1121" # 129 was never defined
+# `build --cpu` (tests/cpu.sh; 1029: saqut-cpu-tests, 1030: tests/cli.sh): 1027 `build` without --cpu builds for this computer   1028 no start-up check
+# 1029 the system's register support is not looked at   1030 `run` drops --cpu silently
+# `extern` (tests/ffi.sh; 1126: tests/std_c.sh): 1070-1075, 1080-1101, 1122-1126, 1128-1130; each is described where it is in src/
+MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591 $(seq 600 608) $(seq 570 578) $(seq 620 625) $(seq 610 617) $(seq 630 633) $(seq 640 649) $(seq 760 774) $(seq 310 330) $(seq 333 335) 780 781 782 $(seq 784 788) $(seq 700 707) $(seq 720 733) 735 736 $(seq 740 744) $(seq 800 825) $(seq 880 884) 895 896 890 891 $(seq 885 889) $(seq 900 907) $(seq 960 963) $(seq 970 974) $(seq 1010 1014) $(seq 950 959) 965 966 967 968 969 940 941 942 943 944 945 946 947 892 893 894 $(seq 980 983) 975 985 $(seq 986 992) $(seq 994 996) $(seq 830 873) 1000 1001 1002 $(seq 1003 1009) $(seq 1015 1026) $(seq 1040 1044) $(seq 1060 1062) $(seq 480 496) 1110 1111 1112 1114 1115 $(seq 1116 1120) 1121 $(seq 920 936) $(seq 1027 1030) $(seq 1070 1075) $(seq 1080 1101) $(seq 1122 1126) $(seq 1128 1130)" # 129 was never defined
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 [ -z "${ONLY:-}" ] || MUTATIONS=$ONLY # ONLY="0 2": just these
@@ -669,6 +672,11 @@ for n in $MUTATIONS; do
     849|85[0-9]|86[0-57]|98[6-9]|99[0-24-6]|1009) binary="$(dirname "$0")/../tests/http.py"; suite=$saqut; label='^http tests' ;;
     808|819|1007) binary="$(dirname "$0")/../tests/net.py"; suite=$saqut; label='^net tests' ;;
     90[0-7]) binary="$(dirname "$0")/../tests/terminal.py"; suite=$saqut; label='^terminal tests' ;;
+    1126) binary="$(dirname "$0")/../tests/std_c.sh"; suite=$saqut; label='^std-c: ' ;;
+    107[0-5]|108[0-9]|109[0-9]|110[01]|112[2-589]|1130) binary="$(dirname "$0")/../tests/ffi.sh"; suite=$saqut; label='^ffi: ' ;;
+    102[78]) binary="$(dirname "$0")/../tests/cpu.sh"; suite=$saqut; label='^cpu: .* checks' ;;
+    1029) binary="$(dirname "$saqut")/saqut-cpu-tests"; suite=; label='^cpu-features: ' ;;
+    1030) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
     411|412) binary="$(dirname "$0")/../tests/process.sh"; suite=$saqut; label='process' ;;
     53[0-9]|54[0-7]) binary="$(dirname "$0")/../tests/lsp/test_auto_import.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
     765|771) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;

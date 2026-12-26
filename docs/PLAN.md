@@ -27,7 +27,11 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 
 **beta.2 yayımlandı (2026-12-25):** `v2.0.0-beta.2`, commit `30b4b437`, eklenti 0.2.4. Ölen thread'in sızıntısı, sondaki virgül, `run`/`build` uyarıları ve `saqut docs` düzeltmeleri ondan sonra birleşti.
 
-**2.0'a kalanlar:** (1) CHANGELOG "site" sütununda bekleyenler (sondaki virgül, `run`/`build` uyarıları); (2) ASan, sonra bir kez TSan; (3) kullanıcının onayıyla rc, ardından 2.0.0.
+**beta.3 yayımlandı (2026-12-26):** `extern` ile C kütüphaneleri, `sqlite`, `openssl`, `zlib`, `Error` alanları, `build --cpu`. `v2.0.0-beta.3`, commit `ba849108`, eklenti 0.2.5; paket GitHub'da derlendi, temiz ortamda denendi.
+
+**2.0'a kalanlar:** kullanıcının onayıyla rc, ardından 2.0.0.
+
+**GitHub'daki mutasyon taraması (2026-12-26):** dört parça 6 saat sınırını aşıp kesiliyordu, sonuç hiç alınmamıştı. On parçaya bölündü. 45 numara iki kez koşuyordu (kalktı); `extern`'inkiler (1070–1130), 920–936, 1027–1030 ve `runtime_mutation.sh` hiç koşmuyordu (eklendi). İlk tam sonuç beta.3'ün gönderiminde görülür; kaçan olursa burada yazılır.
 
 **2.0'dan önce yapılıyor (`docs/research/etki-analizi.md`'den):** işlemci hedefi (K-167, `islemci` dalı), `Error` alanları (K-169, `hata-bilgisi` dalı).
 **`Error`'dan kalan (küçük, 2026-12-25):** hata ayıklayıcı `stack`'i iç tipiyle gösteriyor (`ErrorTrail {…}`, `type = 0`), metin göstermeli; `deserialize<Error>` en üst düzeyde okunan `Error`'u hata sayıyor; `docs/site/errors.md`'ye elle eklenen bölüm siteye de geçmeli. `?` hatanın kopyasını verir: özgün nesnenin iletisi sonradan değişirse yukarı giden görmez (mimar: kabul).
@@ -37,7 +41,9 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 1. **FFI** (K-162, K-163, K-164, K-166): önce "Kılavuz yazılırken çıkan boşluklar" kullanıcıyla kapanır. Dilim 1: `extern` bloğu, arama, yükleme, çağrı. Dilim 2: `handle`, kapatıcı, sahiplik, 10 ms gözcüsü, `optional`. Sonra başka bir ajan zlib ile sınar; ardından SQLite ve SDL3. Nerede ne ölür: `docs/FAILURES.md`.
 2. **MCP sunucusu (2.1).**
 3. **Getter ve setter (2.1)**; `defer` (2.1 önerisi).
-   **Terminal ekranı (2.1, K-178; `tui` dalı):** 1) çizim, klavye, fare, boyut değişimi, terminali her durumda geri verme; 2) klasör ve dosyanın sınıf/fonksiyonları (`saqut lsp`'den); 3) komutlar: `run`, `build`, `bench`, `check`; 4) çalışan programın bellek, işlemci ve thread ölçüleri (`/proc`). 2.0'dan sonra, ayrı iş: son 30 `extern` çağrısı (runtime yalnız `--tui` verilince kaydeder, verilmezse üretilen kod aynı kalır), ekranın `saqut` komutuna bağlanması ve açılış süresinin ölçülmesi.
+   **Terminal ekranı (2.1, K-178; `tui` dalı):** 1) çizim, klavye, fare, boyut değişimi, terminali her durumda geri verme; 2) klasör ve dosyanın sınıf/fonksiyonları (`saqut lsp`'den); 3) komutlar: `run`, `build`, `bench`, `check`; 4) çalışan programın bellek, işlemci ve thread ölçüleri (`/proc`). 2.0'dan sonra, ayrı iş: son 30 `extern` çağrısı (runtime yalnız `--tui` verilince kaydeder, verilmezse üretilen kod aynı kalır), ekranın `saqut` komutuna bağlanması ve açılış süresinin ölçülmesi. **Durum (2026-12-26):** 1–4 `tui` dalında bitti (`tools/tui/`, `tests/tui.sh`), birleşmedi; 2.0.0 çıkınca birleşir. Açılış `run -O0` ile 1,05 s, `build` ile derlenmişi 0,05 s (makine doluyken, 5 koşunun ortancası): pakete derlenmiş program girer. Terminali geri veren üst süreç işini `saqut` üstlenir, bugünkü `sh` başlatıcısı ve `setsid`/`stdbuf`/`kill` bağımlılığı kalkar.
+   **Ekranı yazarken çıkan std eksikleri:** (1) boruya yazan programda `print` programın sonuna kadar tamponda bekler, süreç dışarıdan öldürülürse çıktı kaybolur (öneri: programda bekleyen iş kalmayınca boşalt; hıza etkisi önce ölçülür); (2) stdin'in terminal olup olmadığı sorulamaz (`isTTY` yalnız stdout); (3) süreç grubu açılamaz, gruba sinyal gönderilemez; (4) derleyici hangi LLVM ile derlendiğini söylemez.
+   **Laboratuvar (2.1, K-179; `laboratuvar` dalı):** 1) çağrı ağacı ve sayılar, dosyaya rapor; 2) beklemeler: kanal başına sayı ve süre, en uzun 30 bekleme, pencere (1 sn / 10 sn / 1 dk) ve eşik; 3) thread yöneticisinin karnesi: sıra bekleme, iş varken boş duran çekirdek; 4) `extern` ve RC sıklığı; 5) ekran (`tui` dalıyla birleşir); 6) çalıştırmadan bulunanlar: tanrısal dosyalar, kullanılmayan fonksiyonlar. Açılış menüsü K-180'de; ekranın adımları: menü ve renkler, sonra `saqut` komutuna bağlama. *Açık soru:* ölçümü menüsüz başlatan komutun yazımı kullanıcıdadır.
 4. **İyileştirme özeti, grafikle.**
 5. **LSP eksikleri:** import edenlerde de "kullanımları bul", yeniden adlandırma.
 6. **HTTPS/TLS:** 2.0'da yok, önünde nginx çalışır; FFI gelince sistemdeki OpenSSL ile yapılıp yapılamayacağı bakılır.

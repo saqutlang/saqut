@@ -1,6 +1,8 @@
 ---
 title: "random"
 description: "Random numbers: repeatable ones and safe ones for secrets."
+tableOfContents:
+  maxHeadingLevel: 4
 ---
 
 The `random` module gives numbers you cannot predict in advance. There are **two kinds**, and it matters which you use:
@@ -12,15 +14,256 @@ The `random` module gives numbers you cannot predict in advance. There are **two
 
 The fast kind can be predicted by someone who sees some of its output. Never use it for a secret.
 
-## Fast randomness
+## Reference
 
-- `int randomInt(low : int, high : int)`<br />from `low` to `high`, both included, each equally likely
-- `long randomLong(low : long, high : long)`<br />the same for `long`
-- `double randomDouble()`<br />0 up to but not including 1
-- `bool randomBool()`<br />`true` or `false`
-- `byte[] randomBytes(count : int)`<br />`count` bytes
-- `void shuffle<T>(items : T[])`<br />puts the elements in a random order, in place
-- `opt<T> pick<T>(items : T[])`<br />one element, or `null` for an empty array
+Names need an import from `"random"`; methods of [`Random`](/random/#random) need none. Only [`secureBytes`](/random/#securebytes), [`secureInt`](/random/#secureint) and [`uuid`](/random/#uuid) are safe for secrets.
+
+**Error types**: an entry names the `type` of its [error](/errors/). "The system's reason" means the type follows what the operating system reports (`NotFound`, `AlreadyExists`, `PermissionDenied`, `InvalidArgument`, `Closed`, `ConnectionFailed`, `TimedOut`, `LimitReached`, `Unsupported` or `Other`), and `e.code` holds its name, such as `"ENOENT"`.
+
+### randomInt
+
+```saqut signature
+int randomInt(low : int, high : int)
+```
+
+A whole number from `low` to `high`, both included, each equally likely.
+
+**Parameters**
+
+- **low** (`int`): smallest possible value
+- **high** (`int`): largest possible value, included
+
+**Errors**: Panics if `low` is greater than `high`.
+
+### pick
+
+```saqut signature
+opt<T> pick<T>(items : T[])
+```
+
+One element of the array, `null` for an empty one.
+
+**Parameters**
+
+- **items** (`T[]`): the array
+
+### shuffle
+
+```saqut signature
+void shuffle<T>(items : T[])
+```
+
+Puts the elements in a random order, in place.
+
+**Parameters**
+
+- **items** (`T[]`): the array
+
+### Random
+
+```saqut signature
+class Random {
+    Random(seed : ulong);
+}
+```
+
+A generator of your own: the same seed gives the same sequence on every computer. One object belongs to one thread.
+
+**Parameters**
+
+- **seed** (`ulong`): the starting number
+
+#### Random.nextUlong
+
+```saqut signature
+ulong nextUlong()
+```
+
+The next 64 bits of the sequence.
+
+#### Random.randomInt
+
+```saqut signature
+int randomInt(low : int, high : int)
+```
+
+As [`randomInt`](/random/#randomint), from this sequence.
+
+**Parameters**
+
+- **low** (`int`): smallest possible value
+- **high** (`int`): largest possible value, included
+
+**Errors**: Panics if `low` is greater than `high`.
+
+#### Random.randomLong
+
+```saqut signature
+long randomLong(low : long, high : long)
+```
+
+As [`randomLong`](/random/#randomlong), from this sequence.
+
+**Parameters**
+
+- **low** (`long`): smallest possible value
+- **high** (`long`): largest possible value, included
+
+**Errors**: Panics if `low` is greater than `high`.
+
+#### Random.randomDouble
+
+```saqut signature
+double randomDouble()
+```
+
+As [`randomDouble`](/random/#randomdouble), from this sequence.
+
+#### Random.randomBool
+
+```saqut signature
+bool randomBool()
+```
+
+As [`randomBool`](/random/#randombool), from this sequence.
+
+#### Random.randomBytes
+
+```saqut signature
+byte[] randomBytes(count : int)
+```
+
+As [`randomBytes`](/random/#randombytes), from this sequence.
+
+**Parameters**
+
+- **count** (`int`): how many bytes
+
+**Errors**: Panics if `count` is negative.
+
+### uuid
+
+```saqut signature
+Result<string> uuid()
+```
+
+A new random identifier (UUID version 4), 36 characters in lower case.
+
+**Errors**: The system cannot give random bytes.
+
+**Error type**: The system's reason.
+
+### secureInt
+
+```saqut signature
+Result<int> secureInt(low : int, high : int)
+```
+
+Like [`randomInt`](/random/#randomint), fit for secrets.
+
+**Parameters**
+
+- **low** (`int`): smallest possible value
+- **high** (`int`): largest possible value, included
+
+**Errors**: The system cannot give random bytes. Panics if `low` is greater than `high`.
+
+**Error type**: The system's reason.
+
+### secureBytes
+
+```saqut signature
+Result<byte[]> secureBytes(count : int)
+```
+
+`count` bytes fit for passwords, keys and tokens, from the operating system.
+
+**Parameters**
+
+- **count** (`int`): how many bytes
+
+**Errors**: The system cannot give them. Panics if `count` is negative.
+
+**Error type**: The system's reason.
+
+### randomLong
+
+```saqut signature
+long randomLong(low : long, high : long)
+```
+
+Like [`randomInt`](/random/#randomint), for `long`.
+
+**Parameters**
+
+- **low** (`long`): smallest possible value
+- **high** (`long`): largest possible value, included
+
+**Errors**: Panics if `low` is greater than `high`.
+
+### randomDouble
+
+```saqut signature
+double randomDouble()
+```
+
+A number from 0 up to, not including, 1.
+
+### randomBool
+
+```saqut signature
+bool randomBool()
+```
+
+`true` or `false`.
+
+### randomBytes
+
+```saqut signature
+byte[] randomBytes(count : int)
+```
+
+`count` random bytes.
+
+**Parameters**
+
+- **count** (`int`): how many bytes
+
+**Errors**: Panics if `count` is negative.
+
+### shuffleWith
+
+```saqut signature
+void shuffleWith<T>(
+    items : T[],
+    generator : Random
+)
+```
+
+Like [`shuffle`](/random/#shuffle), in the order a seeded generator gives.
+
+**Parameters**
+
+- **items** (`T[]`): the array
+- **generator** (`Random`): a [`Random`](/random/#random)
+
+### pickWith
+
+```saqut signature
+opt<T> pickWith<T>(
+    items : T[],
+    generator : Random
+)
+```
+
+Like [`pick`](/random/#pick), chosen by a seeded generator.
+
+**Parameters**
+
+- **items** (`T[]`): the array
+- **generator** (`Random`): a [`Random`](/random/#random)
+
+## Fast randomness
 
 ```saqut title="first.sqt"
 import { randomInt, pick, shuffle } from "random";
@@ -74,11 +317,6 @@ The values differ on every run, so these examples only check that they are in ra
 
 A **seed** is a starting number. The same seed gives the same sequence, on every computer. This is useful when a test or a game must be replayed.
 
-`class Random` is made with `new Random(seed)`, where `seed` is a `ulong`. It has `randomInt`, `randomLong`, `randomDouble`, `randomBool`, `randomBytes` and `ulong nextUlong()` (the next 64 bits). These work with a seeded generator too:
-
-- `void shuffleWith<T>(items : T[], generator : Random)`
-- `opt<T> pickWith<T>(items : T[], generator : Random)`
-
 ```saqut title="seeded.sqt"
 import { Random, shuffleWith, pickWith } from "random";
 
@@ -114,15 +352,9 @@ Q K J A
 K
 ```
 
-One `Random` object belongs to one thread.
-
 ## Safe randomness
 
 These ask the operating system. They return a [`Result`](/errors/) because that request can fail.
-
-- `Result<byte[]> secureBytes(count : int)`<br />`count` safe bytes
-- `Result<int> secureInt(low : int, high : int)`<br />from `low` to `high`, both included
-- `Result<string> uuid()`<br />a new **UUID**, an identifier of 36 characters such as `3f2a...`, made so that two are practically never the same
 
 ```saqut title="secure.sqt"
 import { secureBytes, secureInt, uuid } from "random";

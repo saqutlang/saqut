@@ -1,9 +1,716 @@
 ---
 title: "math"
 description: "Absolute value, smaller, larger, powers, rounding and square root."
+tableOfContents:
+  maxHeadingLevel: 4
 ---
 
 The `math` module has small number functions. It is imported by name.
+
+## Reference
+
+Every name needs an import from `"math"`. Angles are in radians (a full turn is `2 * [`PI`](/math/#pi)`). Functions without another type written take and give `double`.
+
+### abs
+
+```saqut signature
+int abs(n : int)
+long abs(n : long)
+double abs(n : double)
+decimal abs(n : decimal)
+```
+
+The number without its sign. For the smallest `int` or `long` it overflows: a panic with `--debug`, else the same number.
+
+**Parameters**
+
+- **n** (`int` or `long` or `double` or `decimal`): the number
+
+### min
+
+```saqut signature
+int min(a : int, b : int)
+long min(a : long, b : long)
+double min(a : double, b : double)
+decimal min(a : decimal, b : decimal)
+```
+
+The smaller of two numbers of the same type.
+
+**Parameters**
+
+- **a** (`int` or `long` or `double` or `decimal`): the first number
+- **b** (`int` or `long` or `double` or `decimal`): the second number
+
+### max
+
+```saqut signature
+int max(a : int, b : int)
+long max(a : long, b : long)
+double max(a : double, b : double)
+decimal max(a : decimal, b : decimal)
+```
+
+The larger of two numbers of the same type.
+
+**Parameters**
+
+- **a** (`int` or `long` or `double` or `decimal`): the first number
+- **b** (`int` or `long` or `double` or `decimal`): the second number
+
+### sqrt
+
+```saqut signature
+double sqrt(n : double)
+```
+
+The square root; NaN for a negative number.
+
+**Parameters**
+
+- **n** (`double`): the number
+
+### pow
+
+```saqut signature
+double pow(base : double, exponent : double)
+```
+
+`base` to the power `exponent`.
+
+**Parameters**
+
+- **base** (`double`): the number
+- **exponent** (`double`): the power
+
+### floor
+
+```saqut signature
+double floor(n : double)
+```
+
+The next whole number down.
+
+**Parameters**
+
+- **n** (`double`): the number
+
+### ceil
+
+```saqut signature
+double ceil(n : double)
+```
+
+The next whole number up.
+
+**Parameters**
+
+- **n** (`double`): the number
+
+### round
+
+```saqut signature
+double round(n : double)
+```
+
+The nearest whole number; halves go away from zero.
+
+**Parameters**
+
+- **n** (`double`): the number
+
+### PI
+
+```saqut signature
+const PI : double = 3.141592653589793
+```
+
+The number pi.
+
+### E
+
+```saqut signature
+const E : double = 2.718281828459045
+```
+
+The base of the natural logarithm.
+
+### sin
+
+```saqut signature
+double sin(n : double)
+```
+
+Sine of an angle; NaN for an infinity.
+
+**Parameters**
+
+- **n** (`double`): angle in radians
+
+### cos
+
+```saqut signature
+double cos(n : double)
+```
+
+Cosine of an angle; NaN for an infinity.
+
+**Parameters**
+
+- **n** (`double`): angle in radians
+
+### tan
+
+```saqut signature
+double tan(n : double)
+```
+
+Tangent of an angle; NaN for an infinity.
+
+**Parameters**
+
+- **n** (`double`): angle in radians
+
+### asin
+
+```saqut signature
+double asin(n : double)
+```
+
+The angle whose sine is `n`, from -PI/2 to PI/2; NaN outside -1 to 1.
+
+**Parameters**
+
+- **n** (`double`): the number
+
+### acos
+
+```saqut signature
+double acos(n : double)
+```
+
+The angle whose cosine is `n`, from 0 to PI; NaN outside -1 to 1.
+
+**Parameters**
+
+- **n** (`double`): the number
+
+### atan
+
+```saqut signature
+double atan(n : double)
+```
+
+The angle whose tangent is `n`, from -PI/2 to PI/2.
+
+**Parameters**
+
+- **n** (`double`): the number
+
+### atan2
+
+```saqut signature
+double atan2(y : double, x : double)
+```
+
+The angle of the point `(x, y)`, from -PI to PI. `y` comes first.
+
+**Parameters**
+
+- **y** (`double`): vertical part
+- **x** (`double`): horizontal part
+
+### sinh
+
+```saqut signature
+double sinh(n : double)
+```
+
+Hyperbolic sine.
+
+**Parameters**
+
+- **n** (`double`): the number
+
+### cosh
+
+```saqut signature
+double cosh(n : double)
+```
+
+Hyperbolic cosine.
+
+**Parameters**
+
+- **n** (`double`): the number
+
+### tanh
+
+```saqut signature
+double tanh(n : double)
+```
+
+Hyperbolic tangent.
+
+**Parameters**
+
+- **n** (`double`): the number
+
+### exp
+
+```saqut signature
+double exp(n : double)
+```
+
+`E` to the power `n`.
+
+**Parameters**
+
+- **n** (`double`): the number
+
+### log
+
+```saqut signature
+double log(n : double)
+```
+
+The natural logarithm; -INFINITY for 0, NaN for a negative number.
+
+**Parameters**
+
+- **n** (`double`): the number
+
+### log2
+
+```saqut signature
+double log2(n : double)
+```
+
+The logarithm to base 2; -INFINITY for 0, NaN for a negative number.
+
+**Parameters**
+
+- **n** (`double`): the number
+
+### log10
+
+```saqut signature
+double log10(n : double)
+```
+
+The logarithm to base 10; -INFINITY for 0, NaN for a negative number.
+
+**Parameters**
+
+- **n** (`double`): the number
+
+### log1p
+
+```saqut signature
+double log1p(n : double)
+```
+
+`log(1 + n)`, precise also when `n` is close to 0.
+
+**Parameters**
+
+- **n** (`double`): the number
+
+### expm1
+
+```saqut signature
+double expm1(n : double)
+```
+
+`exp(n) - 1`, precise also when `n` is close to 0.
+
+**Parameters**
+
+- **n** (`double`): the number
+
+### cbrt
+
+```saqut signature
+double cbrt(n : double)
+```
+
+The cube root, also of a negative number.
+
+**Parameters**
+
+- **n** (`double`): the number
+
+### hypot
+
+```saqut signature
+double hypot(a : double, b : double)
+```
+
+`sqrt(a*a + b*b)` without overflow in between.
+
+**Parameters**
+
+- **a** (`double`): one side
+- **b** (`double`): other side
+
+### trunc
+
+```saqut signature
+double trunc(n : double)
+```
+
+The whole part: the fraction is cut off.
+
+**Parameters**
+
+- **n** (`double`): the number
+
+### fract
+
+```saqut signature
+double fract(n : double)
+```
+
+The fraction, with the sign of `n`; `fract(-1.25)` is -0.25.
+
+**Parameters**
+
+- **n** (`double`): the number
+
+### sign
+
+```saqut signature
+int sign(n : int)
+long sign(n : long)
+double sign(n : double)
+decimal sign(n : decimal)
+```
+
+-1, 0 or 1 for a negative, zero or positive number. A `double` gives -1.0 or 1.0; zero and NaN come back unchanged.
+
+**Parameters**
+
+- **n** (`int` or `long` or `double` or `decimal`): the number
+
+### mod
+
+```saqut signature
+int mod(a : int, b : int)
+long mod(a : long, b : long)
+double mod(a : double, b : double)
+```
+
+The remainder of division rounded down; it has the sign of `b`: `mod(-7, 3)` is 2, while `-7 % 3` is -1.
+
+**Parameters**
+
+- **a** (`int` or `long` or `double`): the number divided
+- **b** (`int` or `long` or `double`): the divisor
+
+**Errors**: A zero divisor panics for `int` and `long`; `double` gives NaN.
+
+### clamp
+
+```saqut signature
+int clamp(
+    value : int,
+    low : int,
+    high : int
+)
+long clamp(
+    value : long,
+    low : long,
+    high : long
+)
+double clamp(
+    value : double,
+    low : double,
+    high : double
+)
+decimal clamp(
+    value : decimal,
+    low : decimal,
+    high : decimal
+)
+```
+
+`value`, kept between `low` and `high`. A NaN stays NaN.
+
+**Parameters**
+
+- **value** (`int` or `long` or `double` or `decimal`): the number
+- **low** (`int` or `long` or `double` or `decimal`): lower limit
+- **high** (`int` or `long` or `double` or `decimal`): upper limit
+
+**Errors**: Panics if `low` is greater than `high`.
+
+### lerp
+
+```saqut signature
+double lerp(
+    a : double,
+    b : double,
+    t : double
+)
+```
+
+The point between `a` and `b`: `t` 0 gives `a`, 1 gives `b`. `t` is not limited.
+
+**Parameters**
+
+- **a** (`double`): start
+- **b** (`double`): end
+- **t** (`double`): how far
+
+### toRadians
+
+```saqut signature
+double toRadians(degrees : double)
+```
+
+Degrees to radians.
+
+**Parameters**
+
+- **degrees** (`double`): angle in degrees
+
+### toDegrees
+
+```saqut signature
+double toDegrees(radians : double)
+```
+
+Radians to degrees.
+
+**Parameters**
+
+- **radians** (`double`): angle in radians
+
+### isNaN
+
+```saqut signature
+bool isNaN(n : double)
+```
+
+Says whether `n` is NaN ("not a number"); `==` never finds that.
+
+**Parameters**
+
+- **n** (`double`): the number
+
+### isInfinite
+
+```saqut signature
+bool isInfinite(n : double)
+```
+
+Says whether `n` is `INFINITY` or `-INFINITY`.
+
+**Parameters**
+
+- **n** (`double`): the number
+
+### isFinite
+
+```saqut signature
+bool isFinite(n : double)
+```
+
+Says whether `n` is neither infinite nor NaN.
+
+**Parameters**
+
+- **n** (`double`): the number
+
+### INFINITY
+
+```saqut signature
+const INFINITY : double = 1.0 / 0.0
+```
+
+Larger than every number.
+
+### NAN
+
+```saqut signature
+const NAN : double = 0.0 / 0.0
+```
+
+"Not a number"; equal to nothing, itself included.
+
+### INT_MIN
+
+```saqut signature
+const INT_MIN : int = -2147483648
+```
+
+The smallest `int`.
+
+### INT_MAX
+
+```saqut signature
+const INT_MAX : int = 2147483647
+```
+
+The largest `int`.
+
+### LONG_MIN
+
+```saqut signature
+const LONG_MIN : long = -9223372036854775808
+```
+
+The smallest `long`.
+
+### LONG_MAX
+
+```saqut signature
+const LONG_MAX : long = 9223372036854775807
+```
+
+The largest `long`.
+
+### DOUBLE_MAX
+
+```saqut signature
+const DOUBLE_MAX : double =
+    1.7976931348623157e308
+```
+
+The largest finite `double`.
+
+### DOUBLE_EPSILON
+
+```saqut signature
+const DOUBLE_EPSILON : double =
+    2.220446049250313e-16
+```
+
+The distance from 1.0 to the next larger `double`.
+
+### gcd
+
+```saqut signature
+int gcd(a : int, b : int)
+long gcd(a : long, b : long)
+```
+
+The greatest common divisor, never negative; `gcd(0, 0)` is 0.
+
+**Parameters**
+
+- **a** (`int` or `long`): the first number
+- **b** (`int` or `long`): the second number
+
+### lcm
+
+```saqut signature
+int lcm(a : int, b : int)
+long lcm(a : long, b : long)
+```
+
+The least common multiple, never negative; 0 if one of them is 0. A result that does not fit panics with `--debug`, else it wraps.
+
+**Parameters**
+
+- **a** (`int` or `long`): the first number
+- **b** (`int` or `long`): the second number
+
+### countOnes
+
+```saqut signature
+int countOnes(value : uint)
+int countOnes(value : ulong)
+```
+
+How many bits are 1.
+
+**Parameters**
+
+- **value** (`uint` or `ulong`): the number
+
+### leadingZeros
+
+```saqut signature
+int leadingZeros(value : uint)
+int leadingZeros(value : ulong)
+```
+
+The 0 bits above the highest 1; the width of the type for 0.
+
+**Parameters**
+
+- **value** (`uint` or `ulong`): the number
+
+### trailingZeros
+
+```saqut signature
+int trailingZeros(value : uint)
+int trailingZeros(value : ulong)
+```
+
+The 0 bits below the lowest 1; the width of the type for 0.
+
+**Parameters**
+
+- **value** (`uint` or `ulong`): the number
+
+### rotateLeft
+
+```saqut signature
+uint rotateLeft(value : uint, count : int)
+ulong rotateLeft(value : ulong, count : int)
+```
+
+Moves the bits up; those that fall out come back below.
+
+**Parameters**
+
+- **value** (`uint` or `ulong`): the bits
+- **count** (`int`): how many places; a negative one turns the other way
+
+### rotateRight
+
+```saqut signature
+uint rotateRight(value : uint, count : int)
+ulong rotateRight(
+    value : ulong,
+    count : int
+)
+```
+
+Moves the bits down; those that fall out come back above.
+
+**Parameters**
+
+- **value** (`uint` or `ulong`): the bits
+- **count** (`int`): how many places; a negative one turns the other way
+
+### bitsOf
+
+```saqut signature
+ulong bitsOf(value : double)
+```
+
+The 64 bits of a `double` as a `ulong`.
+
+**Parameters**
+
+- **value** (`double`): the number
+
+### fromBits
+
+```saqut signature
+double fromBits(bits : ulong)
+```
+
+The `double` with these bits.
+
+**Parameters**
+
+- **bits** (`ulong`): the bits
+
+## First example
 
 ```saqut title="first.sqt"
 import { abs, min, max, sqrt } from "math";
@@ -23,20 +730,6 @@ int main() {
 9
 4
 ```
-
-| Signature | What it gives |
-|---|---|
-| `abs(n)` for `int`, `long`, `double` | the value without its sign |
-| `min(a, b)` for `int`, `long`, `double` | the smaller one |
-| `max(a, b)` for `int`, `long`, `double` | the larger one |
-| `double sqrt(n : double)` | the square root; the result is not a number (NaN) for a negative number |
-| `double pow(base : double, exponent : double)` | `base` to the power `exponent` |
-| `double floor(n : double)` | the next whole number down |
-| `double ceil(n : double)` | the next whole number up |
-| `double round(n : double)` | the nearest whole number; halves go away from zero |
-| `PI`, `E` | the two constants, as `double` |
-
-Both arguments of `min` and `max` have the same type.
 
 ```saqut title="types.sqt"
 import { abs, max } from "math";
@@ -100,20 +793,6 @@ int main() {
 
 ## More functions
 
-The same module has the other usual functions. They take and give `double` unless the table says otherwise; angles are in **radians** (a full turn is `2 * PI`).
-
-| Signature | What it gives |
-|---|---|
-| `sin`, `cos`, `tan`, `asin`, `acos`, `atan` `(n)` | trigonometry and its inverses |
-| `atan2(y, x)` | the angle of the point `(x, y)` |
-| `sinh`, `cosh`, `tanh` `(n)` | hyperbolic functions |
-| `toRadians(degrees)`, `toDegrees(radians)` | change the unit of an angle |
-| `exp(n)`, `log(n)`, `log2(n)`, `log10(n)` | `E` to the power `n`; logarithms |
-| `log1p(n)`, `expm1(n)` | `log(1 + n)` and `exp(n) - 1`, precise for small `n` |
-| `cbrt(n)`, `hypot(a, b)` | cube root; length of the long side of a right triangle |
-| `trunc(n)`, `fract(n)` | the whole part and the fraction part |
-| `lerp(a, b, t)` | the point between `a` and `b`; `t` 0 gives `a`, 1 gives `b` |
-
 ```saqut title="math.sqt"
 import { sin, cos, tan, asin, acos, atan, atan2, sinh, cosh, tanh, PI } from "math";
 import { exp, log, log2, log10, log1p, expm1, cbrt, hypot, trunc, fract, lerp, toRadians, toDegrees } from "math";
@@ -171,21 +850,6 @@ int main() {
 Calculations with `double` are not exact; the cube root of 27 above is one example.
 
 ## Whole numbers, bits and limits
-
-| Signature | What it gives |
-|---|---|
-| `sign(n)` for `int`, `long`, `double`, `decimal` | -1, 0 or 1 |
-| `mod(a, b)` for `int`, `long`, `double` | the remainder that is never negative for a positive `b`; `%` keeps the sign of `a` |
-| `clamp(value, low, high)` for `int`, `long`, `double`, `decimal` | the value, kept between the limits |
-| `gcd(a, b)`, `lcm(a, b)` for `int`, `long` | greatest common divisor, least common multiple |
-| `countOnes`, `leadingZeros`, `trailingZeros` `(value)` for `uint`, `ulong` | counts of bits |
-| `rotateLeft`, `rotateRight` `(value, count)` for `uint`, `ulong` | bits moved round |
-| `isNaN`, `isInfinite`, `isFinite` `(n : double)` | what kind of number it is |
-| `ulong bitsOf(double)`, `double fromBits(ulong)` | the 64 bits of a `double` and back |
-| `INFINITY`, `NAN` | `double` constants |
-| `INT_MIN`, `INT_MAX`, `LONG_MIN`, `LONG_MAX`, `DOUBLE_MAX`, `DOUBLE_EPSILON` | limits of the types |
-
-`abs`, `min` and `max` also work for `decimal`.
 
 ```saqut title="ints.sqt"
 import { sign, mod, clamp, gcd, lcm, countOnes, leadingZeros, trailingZeros, rotateLeft, rotateRight, isNaN, isInfinite, isFinite, bitsOf, fromBits, sqrt } from "math";

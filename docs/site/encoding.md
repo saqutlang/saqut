@@ -1,14 +1,192 @@
 ---
 title: "encoding, utf8 and latin1"
 description: "Turn text into bytes and bytes into text."
+tableOfContents:
+  maxHeadingLevel: 4
 ---
 
-Files and streams carry bytes. An **encoding** says which bytes stand for which letters. Both modules have the same two functions:
-
-- `byte[] encode(text : string)`<br />text to bytes
-- `Result<string> decode(data : byte[])`<br />bytes to text; an error if the bytes are not valid
+Files and streams carry bytes. An **encoding** says which bytes stand for which letters.
 
 Nothing is converted behind your back: you choose the encoding and call it.
+
+## Reference
+
+Import `encode` and `decode` from `"utf8"` or `"latin1"`; both have the same names.
+These names need an import from `"encoding"`.
+
+**Error types**: an entry names the `type` of its [error](/errors/).
+
+### encode
+
+```saqut signature
+byte[] encode(text : string)
+byte[] encode(text : string)
+```
+
+Turns text into bytes.
+
+**Parameters**
+
+- **text** (`string`): the text
+
+**Errors**: `latin1` panics for a letter above U+00FF, which Latin-1 does not have.
+
+### decode
+
+```saqut signature
+Result<string> decode(data : byte[])
+Result<string> decode(data : byte[])
+```
+
+Turns bytes into text.
+
+**Parameters**
+
+- **data** (`byte[]`): the bytes
+
+**Errors**: `utf8`: the bytes are not valid UTF-8; the message says where. `latin1` accepts every byte.
+
+**Error type**: `InvalidData`.
+
+### base64Encode
+
+```saqut signature
+string base64Encode(data : byte[])
+```
+
+Writes bytes as base64 (letters, digits, `+`, `/`, `=`), without line breaks.
+
+**Parameters**
+
+- **data** (`byte[]`): the bytes
+
+### base64Decode
+
+```saqut signature
+Result<byte[]> base64Decode(text : string)
+```
+
+Reads padded base64 back to bytes.
+
+**Parameters**
+
+- **text** (`string`): the text
+
+**Errors**: White space, line breaks, wrong length or padding, or another character.
+
+**Error type**: `InvalidData`.
+
+### base64UrlEncode
+
+```saqut signature
+string base64UrlEncode(data : byte[])
+```
+
+The form for addresses and file names: `-` and `_`, no `=`.
+
+**Parameters**
+
+- **data** (`byte[]`): the bytes
+
+### base64UrlDecode
+
+```saqut signature
+Result<byte[]> base64UrlDecode(
+    text : string
+)
+```
+
+Reads that form, with or without `=`.
+
+**Parameters**
+
+- **text** (`string`): the text
+
+**Errors**: As strict as [`base64Decode`](/encoding/#base64decode).
+
+**Error type**: `InvalidData`.
+
+### hexEncode
+
+```saqut signature
+string hexEncode(data : byte[])
+```
+
+Two lower case hexadecimal digits for every byte.
+
+**Parameters**
+
+- **data** (`byte[]`): the bytes
+
+### hexDecode
+
+```saqut signature
+Result<byte[]> hexDecode(text : string)
+```
+
+Pairs of hexadecimal digits back to bytes.
+
+**Parameters**
+
+- **text** (`string`): the text
+
+**Errors**: An odd number of digits or another character, also a space or `0x`.
+
+**Error type**: `InvalidData`.
+
+### urlEncode
+
+```saqut signature
+string urlEncode(text : string)
+```
+
+Text for one part of a web address; a space becomes `%20`.
+
+**Parameters**
+
+- **text** (`string`): the text
+
+### urlDecode
+
+```saqut signature
+Result<string> urlDecode(text : string)
+```
+
+Turns `%XX` back into bytes; `+` stays `+`.
+
+**Parameters**
+
+- **text** (`string`): the text
+
+**Errors**: A `%` without two hexadecimal digits, or a result that is not UTF-8.
+
+**Error type**: `InvalidData`.
+
+### htmlEscape
+
+```saqut signature
+string htmlEscape(text : string)
+```
+
+Rewrites `& < > " '` so that a web page shows them as text.
+
+**Parameters**
+
+- **text** (`string`): the text
+
+### htmlUnescape
+
+```saqut signature
+string htmlUnescape(text : string)
+```
+
+The reverse, also numeric references such as `&#39;`; unknown names stay.
+
+**Parameters**
+
+- **text** (`string`): the text
+
+## First example
 
 ```saqut title="use.sqt"
 import { encode, decode } from "utf8";
@@ -69,19 +247,6 @@ panic: character does not fit in Latin-1
 ## The encoding module: base64, hex, URL and HTML
 
 Sometimes bytes or text must go where only some characters are allowed. The `encoding` module converts between the forms.
-
-| Signature | What it gives |
-|---|---|
-| `string base64Encode(data : byte[])` | **base64**: bytes written with letters, digits, `+`, `/` and `=` |
-| `Result<byte[]> base64Decode(text : string)` | back to bytes; spaces, line breaks and wrong padding are errors |
-| `string base64UrlEncode(data : byte[])` | the form for addresses and file names: `-` and `_`, no `=` |
-| `Result<byte[]> base64UrlDecode(text : string)` | back to bytes, with or without `=` |
-| `string hexEncode(data : byte[])` | two lower case hexadecimal digits for each byte |
-| `Result<byte[]> hexDecode(text : string)` | back to bytes; an odd number of digits or another character is an error |
-| `string urlEncode(text : string)` | text for one part of a web address; a space becomes `%20` |
-| `Result<string> urlDecode(text : string)` | back to text; `+` stays `+` |
-| `string htmlEscape(text : string)` | `& < > " '` written so that a web page shows them as text |
-| `string htmlUnescape(text : string)` | the reverse; unknown names stay as they are |
 
 ```saqut title="base.sqt"
 import { base64Encode, base64Decode, base64UrlEncode, base64UrlDecode, hexEncode, hexDecode } from "encoding";

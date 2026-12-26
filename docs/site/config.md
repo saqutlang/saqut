@@ -1,6 +1,8 @@
 ---
 title: "ini, dotenv, toml"
 description: "Read settings from INI files, .env files and TOML files."
+tableOfContents:
+  maxHeadingLevel: 4
 ---
 
 Programs keep their settings (a port, a name, a path) in a file, so that they can be changed without changing the code. saQut reads three common formats:
@@ -12,6 +14,587 @@ Programs keep their settings (a port, a name, a path) in a file, so that they ca
 | `toml` | like INI, with numbers, lists and nested tables | richer settings |
 
 All three parse a `string`. Read a file first with [`fs`](/fs/) and [`utf8`](/encoding/). Mistakes come back as [`Result`](/errors/) errors.
+
+## Reference
+
+Import `loadEnvFile` and `parseEnvFile` from `"dotenv"`, the INI names from `"ini"` and the TOML names from `"toml"`. Methods need none.
+
+**Error types**: an entry names the `type` of its [error](/errors/). "The system's reason" means the type follows what the operating system reports (`NotFound`, `AlreadyExists`, `PermissionDenied`, `InvalidArgument`, `Closed`, `ConnectionFailed`, `TimedOut`, `LimitReached`, `Unsupported` or `Other`), and `e.code` holds its name, such as `"ENOENT"`.
+
+### parseIni
+
+```saqut signature
+Result<Ini> parseIni(text : string)
+```
+
+Reads INI text. The format is described under [INI](/config/#ini).
+
+**Parameters**
+
+- **text** (`string`): the text
+
+**Errors**: A line is malformed or the text has a zero byte; the message names line and column.
+
+**Error type**: `InvalidData`.
+
+### Ini struct
+
+```saqut signature
+struct Ini {
+    sections : IniNames;
+    contents : IniSection[];
+}
+```
+
+Settings: named sections of keys with text values. It may be sent to a thread.
+
+**Fields**
+
+- **sections** (`IniNames`): used by the module; do not change
+- **contents** (`IniSection[]`): used by the module; do not change
+
+#### Ini.get
+
+```saqut signature
+opt<string> get(
+    section : string,
+    key : string
+)
+```
+
+The value of a key, or `null`.
+
+**Parameters**
+
+- **section** (`string`): section name, `""` for keys before the first section
+- **key** (`string`): key name
+
+#### Ini.has
+
+```saqut signature
+bool has(section : string, key : string)
+```
+
+Says whether the key exists.
+
+**Parameters**
+
+- **section** (`string`): section name, `""` for keys before the first section
+- **key** (`string`): key name
+
+#### Ini.sections
+
+```saqut signature
+string[] sections()
+```
+
+The section names, in order.
+
+#### Ini.keys
+
+```saqut signature
+string[] keys(section : string)
+```
+
+The keys of a section, in order; empty if there is no such section.
+
+**Parameters**
+
+- **section** (`string`): section name, `""` for keys before the first section
+
+#### Ini.set
+
+```saqut signature
+void set(
+    section : string,
+    key : string,
+    value : string
+)
+```
+
+Sets a value; the section is added if needed.
+
+**Parameters**
+
+- **section** (`string`): section name, `""` for keys before the first section
+- **key** (`string`): key name
+- **value** (`string`): the value
+
+#### Ini.remove
+
+```saqut signature
+void remove(section : string, key : string)
+```
+
+Removes a key if it exists; the section stays.
+
+**Parameters**
+
+- **section** (`string`): section name, `""` for keys before the first section
+- **key** (`string`): key name
+
+#### Ini.removeSection
+
+```saqut signature
+void removeSection(section : string)
+```
+
+Removes a section with its keys, if it exists.
+
+**Parameters**
+
+- **section** (`string`): section name, `""` for keys before the first section
+
+#### Ini.toString
+
+```saqut signature
+Result<string> toString()
+```
+
+The settings as text; comments and layout of the original are not kept.
+
+**Errors**: A name or value set by the program cannot be written.
+
+**Error type**: `InvalidArgument`.
+
+### newIni
+
+```saqut signature
+Ini newIni()
+```
+
+Empty settings.
+
+### loadEnvFile
+
+```saqut signature
+Result<void> loadEnvFile(path : string)
+```
+
+Reads a file and sets the variables the environment does not have yet: what the program was started with wins. Of a repeated name the last line counts.
+
+**Parameters**
+
+- **path** (`string`): path of the file
+
+**Errors**: The file cannot be read or has a mistake; then nothing is set.
+
+**Error type**: `InvalidData` for a mistake in the file; otherwise the system's reason.
+
+### parseEnvFile
+
+```saqut signature
+Result<EnvEntry[]> parseEnvFile(
+    text : string
+)
+```
+
+Gives the pairs of a `.env` text in order, repeats included. A name has ASCII letters, digits and `_` and does not start with a digit. A line may start with `export`. Nothing is expanded: `$HOME` stays as written. `EnvEntry` comes from [`sys`](/sys/#enventry).
+
+**Parameters**
+
+- **text** (`string`): the text
+
+**Errors**: A line is malformed or the text has a zero byte; the message names line and column.
+
+**Error type**: `InvalidData`.
+
+### parseToml
+
+```saqut signature
+Result<Toml> parseToml(text : string)
+```
+
+Reads TOML 1.0.0 text strictly and gives its table.
+
+**Parameters**
+
+- **text** (`string`): the text
+
+**Errors**: A syntax mistake, a key defined twice, a number beyond 64 bits, a date that does not exist, over 512 levels, or text that is not UTF-8. The message names line and column.
+
+**Error type**: `LimitReached` for too deep nesting, `InvalidData` for the other cases.
+
+### Toml struct
+
+```saqut signature
+struct Toml {
+    tag : TomlKind;
+    payload : string;
+    contents : opt<TomlContents>;
+}
+```
+
+One TOML value: a table, an array or a single value. It may be sent to a thread.
+
+**Fields**
+
+- **tag** (`TomlKind`): used by the module; do not change
+- **payload** (`string`): used by the module; do not change
+- **contents** (`opt<TomlContents>`): used by the module; do not change
+
+#### Toml.isString
+
+```saqut signature
+bool isString()
+```
+
+Says whether the value is a string.
+
+#### Toml.isInt
+
+```saqut signature
+bool isInt()
+```
+
+Says whether the value is an integer.
+
+#### Toml.isDouble
+
+```saqut signature
+bool isDouble()
+```
+
+Says whether the value is a float.
+
+#### Toml.isNumber
+
+```saqut signature
+bool isNumber()
+```
+
+Says whether the value is an integer or a float.
+
+#### Toml.isBool
+
+```saqut signature
+bool isBool()
+```
+
+Says whether the value is a boolean.
+
+#### Toml.isDate
+
+```saqut signature
+bool isDate()
+```
+
+Says whether the value is a date, a time or both.
+
+#### Toml.isArray
+
+```saqut signature
+bool isArray()
+```
+
+Says whether the value is an array.
+
+#### Toml.isTable
+
+```saqut signature
+bool isTable()
+```
+
+Says whether the value is a table.
+
+#### Toml.asString
+
+```saqut signature
+Result<string> asString()
+```
+
+This value as a string.
+
+**Errors**: The value is of another kind.
+
+**Error type**: `InvalidData`.
+
+#### Toml.asBool
+
+```saqut signature
+Result<bool> asBool()
+```
+
+This value as a `bool`.
+
+**Errors**: The value is of another kind.
+
+**Error type**: `InvalidData`.
+
+#### Toml.asInt
+
+```saqut signature
+Result<int> asInt()
+```
+
+This value as a `int`.
+
+**Errors**: The value is of another kind.
+
+**Error type**: `InvalidData`.
+
+#### Toml.asLong
+
+```saqut signature
+Result<long> asLong()
+```
+
+This value as a `long`.
+
+**Errors**: The value is of another kind.
+
+**Error type**: `InvalidData`.
+
+#### Toml.asDouble
+
+```saqut signature
+Result<double> asDouble()
+```
+
+This value as a `double`.
+
+**Errors**: The value is of another kind.
+
+**Error type**: `InvalidData`.
+
+#### Toml.asDate
+
+```saqut signature
+Result<string> asDate()
+```
+
+This value as a date or time, as the file wrote it.
+
+**Errors**: The value is of another kind.
+
+**Error type**: `InvalidData`.
+
+#### Toml.has
+
+```saqut signature
+bool has(name : string)
+```
+
+Says whether the table has the key; `false` if the value is not a table.
+
+**Parameters**
+
+- **name** (`string`): the key
+
+#### Toml.get
+
+```saqut signature
+Result<Toml> get(name : string)
+```
+
+The value of a key. `get("a.b")` asks for a key named `a.b`, not for `b` inside `a`.
+
+**Parameters**
+
+- **name** (`string`): the key
+
+**Errors**: The value is not a table, or the key is missing.
+
+**Error type**: `NotFound` for a missing key, `InvalidData` when the value is not a table.
+
+#### Toml.getString
+
+```saqut signature
+Result<string> getString(name : string)
+```
+
+[`Toml.get`](/config/#tomlget) followed by [`Toml.asString`](/config/#tomlasstring).
+
+**Parameters**
+
+- **name** (`string`): the key
+
+**Errors**: The value is not a table, the key is missing, or its value is of another kind.
+
+**Error type**: `NotFound` for a missing key, `InvalidData` for another kind.
+
+#### Toml.getBool
+
+```saqut signature
+Result<bool> getBool(name : string)
+```
+
+[`Toml.get`](/config/#tomlget) followed by [`Toml.asBool`](/config/#tomlasbool).
+
+**Parameters**
+
+- **name** (`string`): the key
+
+**Errors**: The value is not a table, the key is missing, or its value is of another kind.
+
+**Error type**: `NotFound` for a missing key, `InvalidData` for another kind.
+
+#### Toml.getInt
+
+```saqut signature
+Result<int> getInt(name : string)
+```
+
+[`Toml.get`](/config/#tomlget) followed by [`Toml.asInt`](/config/#tomlasint).
+
+**Parameters**
+
+- **name** (`string`): the key
+
+**Errors**: The value is not a table, the key is missing, or its value is of another kind.
+
+**Error type**: `NotFound` for a missing key, `InvalidData` for another kind.
+
+#### Toml.getLong
+
+```saqut signature
+Result<long> getLong(name : string)
+```
+
+[`Toml.get`](/config/#tomlget) followed by [`Toml.asLong`](/config/#tomlaslong).
+
+**Parameters**
+
+- **name** (`string`): the key
+
+**Errors**: The value is not a table, the key is missing, or its value is of another kind.
+
+**Error type**: `NotFound` for a missing key, `InvalidData` for another kind.
+
+#### Toml.getDouble
+
+```saqut signature
+Result<double> getDouble(name : string)
+```
+
+[`Toml.get`](/config/#tomlget) followed by [`Toml.asDouble`](/config/#tomlasdouble).
+
+**Parameters**
+
+- **name** (`string`): the key
+
+**Errors**: The value is not a table, the key is missing, or its value is of another kind.
+
+**Error type**: `NotFound` for a missing key, `InvalidData` for another kind.
+
+#### Toml.getDate
+
+```saqut signature
+Result<string> getDate(name : string)
+```
+
+[`Toml.get`](/config/#tomlget) followed by [`Toml.asDate`](/config/#tomlasdate).
+
+**Parameters**
+
+- **name** (`string`): the key
+
+**Errors**: The value is not a table, the key is missing, or its value is of another kind.
+
+**Error type**: `NotFound` for a missing key, `InvalidData` for another kind.
+
+#### Toml.items
+
+```saqut signature
+Result<Toml[]> items()
+```
+
+The values of an array: its own list, not a copy.
+
+**Errors**: The value is not an array.
+
+**Error type**: `InvalidData`.
+
+#### Toml.keys
+
+```saqut signature
+Result<string[]> keys()
+```
+
+A copy of the keys of a table, in order.
+
+**Errors**: The value is not a table.
+
+**Error type**: `InvalidData`.
+
+#### Toml.count
+
+```saqut signature
+Result<int> count()
+```
+
+The number of items of an array or keys of a table.
+
+**Errors**: The value is neither.
+
+**Error type**: `InvalidData`.
+
+#### Toml.set
+
+```saqut signature
+void set(name : string, value : Toml)
+void set(name : string, value : string)
+void set(name : string, value : int)
+void set(name : string, value : long)
+void set(name : string, value : double)
+void set(name : string, value : bool)
+```
+
+Puts a key into a table.
+
+**Parameters**
+
+- **name** (`string`): the key
+- **value** (`Toml` or `string` or `int` or `long` or `double` or `bool`): a `Toml` or a plain value; it is not copied, so a later change shows in the container
+
+**Errors**: Panics if this value is not a table.
+
+#### Toml.push
+
+```saqut signature
+void push(value : Toml)
+void push(value : string)
+void push(value : int)
+void push(value : long)
+void push(value : double)
+void push(value : bool)
+```
+
+Appends to an array.
+
+**Parameters**
+
+- **value** (`Toml` or `string` or `int` or `long` or `double` or `bool`): a `Toml` or a plain value; it is not copied, so a later change shows in the container
+
+**Errors**: Panics if this value is not an array.
+
+#### Toml.toString
+
+```saqut signature
+Result<string> toString()
+```
+
+The value as TOML text; for a table, plain keys first, then sections.
+
+**Errors**: A string is not UTF-8, the tree is deeper than 512, or the text would pass 100 MB.
+
+**Error type**: `InvalidArgument` for a string that is not UTF-8, `LimitReached` for too deep nesting or too long a text.
+
+### newTomlTable
+
+```saqut signature
+Toml newTomlTable()
+```
+
+An empty table, to build a document.
+
+### newTomlArray
+
+```saqut signature
+Toml newTomlArray()
+```
+
+An empty array.
 
 ## INI
 
@@ -72,14 +655,6 @@ width = 800
 
 Keys before the first `[section]` line are in the section `""`. Names are case sensitive and blanks around names and values are dropped. Lines starting with `;` or `#` are comments. A value may be in single or double quotes to keep its spaces. A repeated key keeps the last value. All values are text; convert numbers with `int.parse`.
 
-Members:
-
-- `Ini newIni()`, `Result<Ini> parseIni(text : string)`
-- `opt<string> get(section : string, key : string)`, `bool has(section : string, key : string)`
-- `string[] sections()`, `string[] keys(section : string)`
-- `void set(section : string, key : string, value : string)`, `void remove(section : string, key : string)`, `void removeSection(section : string)`
-- `Result<string> toString()`<br />writes the settings back; comments and the layout of the original are not kept
-
 ## .env
 
 A **`.env` file** holds environment variables: named values that a program gets from the system (see [sys](/sys/)). It is a usual place for passwords, so keep it out of version control.
@@ -111,10 +686,6 @@ DB_HOST = db
 DB_PORT = 5432
 PASSWORD = p#ss $word
 ```
-
-- `Result<EnvEntry[]> parseEnvFile(text : string)`<br />gives the pairs in order. `EnvEntry` comes from `sys` and has `name` and `value`. A line may start with `export`. Nothing is expanded: `$HOME` stays as written.
-
-- `Result<void> loadEnvFile(path : string)`<br />reads a file and sets the variables that are not set yet. What the program was started with wins over the file.
 
 ```saqut title="envload.sqt"
 import { loadEnvFile } from "dotenv";
@@ -203,25 +774,6 @@ b
 Ada
 Alan
 ```
-
-Reading:
-
-- `Result<Toml> parseToml(text : string)`
-- `has(name)`, `Result<Toml> get(name)`<br />`get("a.b")` asks for a key named `a.b`, not for `b` inside `a`
-- `getString`, `getBool`, `getInt`, `getLong`, `getDouble`, `getDate`<br />the value of a key, as a `Result`
-- `asString`, `asBool`, `asInt`, `asLong`, `asDouble`, `asDate`<br />this value itself
-- `items()` of an array, `keys()` of a table, `count()` of either
-- `isString`, `isInt`, `isDouble`, `isNumber`, `isBool`, `isDate`, `isArray`, `isTable`
-
-A date or time is kept as the text the file wrote.
-
-Building and writing:
-
-- `Toml newTomlTable()`, `Toml newTomlArray()`
-- `set(name, value)` on a table, `push(value)` on an array; the value is a `Toml`, `string`, `int`, `long`, `double` or `bool`
-- `Result<string> toString()`
-
-`set` on something that is not a table, or `push` on something that is not an array, stops the program with a panic. A value is not copied when added: a later change to it shows in the container.
 
 ```saqut title="tomlbuild.sqt"
 import { newTomlTable, newTomlArray, Toml } from "toml";

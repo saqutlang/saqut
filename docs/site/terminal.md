@@ -1,14 +1,81 @@
 ---
 title: "terminal"
 description: "Ask about the terminal, read key presses and get the window size."
+tableOfContents:
+  maxHeadingLevel: 4
 ---
 
 A **terminal** is the text window you type commands in. The `terminal` module asks about it.
 
-- `bool isTTY()`<br />true when standard output is a terminal, not a file or a pipe
-- `bool isErrorTTY()`<br />the same for standard error
-
 It helps a program decide whether to print decorations that make no sense in a file.
+
+## Reference
+
+Names need an import from `"terminal"`.
+
+**Error types**: an entry names the `type` of its [error](/errors/). "The system's reason" means the type follows what the operating system reports (`NotFound`, `AlreadyExists`, `PermissionDenied`, `InvalidArgument`, `Closed`, `ConnectionFailed`, `TimedOut`, `LimitReached`, `Unsupported` or `Other`), and `e.code` holds its name, such as `"ENOENT"`.
+
+### isTTY
+
+```saqut signature
+bool isTTY()
+```
+
+Says whether standard output is a terminal, not a file or a pipe.
+
+### isErrorTTY
+
+```saqut signature
+bool isErrorTTY()
+```
+
+The same for standard error.
+
+### size
+
+```saqut signature
+Result<Size> size()
+```
+
+The size of the terminal now.
+
+**Errors**: Standard output, input and error are none of them a terminal, or the terminal does not tell.
+
+**Error type**: `Unsupported`.
+
+### Size struct
+
+```saqut signature
+struct Size {
+    columns : int;
+    rows : int;
+}
+```
+
+The size of a terminal, in character cells.
+
+**Fields**
+
+- **columns** (`int`): width
+- **rows** (`int`): height
+
+### setRaw
+
+```saqut signature
+Result<void> setRaw(on : bool)
+```
+
+Turns raw mode on or off; see [raw mode](/terminal/#reading-key-presses-raw-mode).
+
+**Parameters**
+
+- **on** (`bool`): `true` turns it on
+
+**Errors**: Standard input is not a terminal.
+
+**Error type**: `Unsupported` when the input is not a terminal; otherwise the system's reason.
+
+## First example
 
 ```saqut title="use.sqt"
 import { isTTY } from "terminal";
@@ -47,8 +114,6 @@ false
 ## Reading key presses: raw mode
 
 Normally the terminal gives your program a whole line after Enter, and shows what you type. In **raw mode** each key press arrives at once and nothing is shown.
-
-- `Result<void> setRaw(on : bool)`<br />turns raw mode on or off; an error when standard input is not a terminal
 
 Read the keys with `read` from [`stdin`](/standard-streams/). In raw mode:
 
@@ -101,9 +166,6 @@ press keys, q ends
 The repository's `examples/keys.sqt` is a longer program of this kind.
 
 ## The size of the window
-
-- `struct Size { columns : int; rows : int; }`
-- `Result<Size> size()`<br />the width and height in character cells; an error when the program has no terminal
 
 ```saqut title="notty.sqt"
 import { setRaw, size, Size } from "terminal";

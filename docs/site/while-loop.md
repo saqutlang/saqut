@@ -51,6 +51,28 @@ int main() {
 6
 ```
 
+## Building a list with the loop
+
+A loop can also give an [array](/arrays/): each `yield` adds one element and the loop goes on.
+
+```saqut title="halves.sqt"
+int main() {
+    let n = 40;
+    let halves : int[] = while (n > 1) {
+        yield n;
+        n /= 2;
+    };
+    print(halves.toString());
+    return 0;
+}
+```
+
+```text output
+[40, 20, 10, 5, 2]
+```
+
+Mind the `;` in the last `};`: the loop is part of the `let halves` line here. Skip this if it is too much on a first read; [yield](/yield/) explains it in full.
+
 ## Common mistake
 
 The variable in the condition has to change, so it cannot be a `const`:
