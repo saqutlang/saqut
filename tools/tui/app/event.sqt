@@ -7,7 +7,12 @@ export enum EventKind {
     Signal,
     // Nothing more arrived after an unfinished escape sequence.
     EscapeTimeout,
-    Tick
+    Tick,
+    // What the language server wrote, and that it ended.
+    ServerData,
+    ServerClosed,
+    // `data`: the path that changed in the watched folder; `number`: which watch.
+    FileChanged
 }
 
 // `data`: input bytes. `number`: the signal, or which timer this is.

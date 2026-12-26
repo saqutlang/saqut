@@ -1,6 +1,7 @@
 // The threads that feed the event channel. They only send; they never touch the state.
 import { read } from "stdin";
 import { sleep } from "thread";
+import { FileChange } from "fs";
 import { Event, EventKind, event } from "event.sqt";
 
 export void readInput(events : channel<Event>) {
@@ -13,7 +14,7 @@ export void readInput(events : channel<Event>) {
             events.send(event(EventKind.InputClosed, 0));
             return;
         }
-        events.send(event(EventKind.Input, bytes, 0));
+        events.send(event(EventKind.Input, bytes.slice(0, bytes.length), 0));
     }
 }
 
@@ -27,4 +28,24 @@ export void forwardSignals(received : channel<int>, events : channel<Event>) {
 export void after(events : channel<Event>, milliseconds : int, kind : EventKind, number : int) {
     sleep(milliseconds);
     events.send(event(kind, number));
+}
+
+export void forwardBytes(parts : channel<byte[]>, events : channel<Event>, kind : EventKind,
+                         ended : EventKind) {
+    for (const part : byte[] in parts) {
+        events.send(event(kind, part.slice(0, part.length), 0));
+    }
+    events.send(event(ended, 0));
+}
+
+// Reads what nobody wants, so that a full pipe never stops the writer.
+export void discard(parts : channel<byte[]>) {
+    for (const part : byte[] in parts) {
+    }
+}
+
+export void forwardChanges(changes : channel<FileChange>, events : channel<Event>, number : int) {
+    for (const change : FileChange in changes) {
+        events.send(event(EventKind.FileChanged, change.path as byte[], number));
+    }
 }

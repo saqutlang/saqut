@@ -12,6 +12,12 @@ if ! [ -t 0 ] || ! [ -t 1 ]; then
     exit 2
 fi
 
+# before the screen: a wrong argument is only a message
+if ! [ -d "${1:-.}" ]; then
+    echo "saqut-tui: not a directory: $1" >&2
+    exit 2
+fi
+
 saved=$(stty -g)
 errors=$(mktemp) || exit 2
 child=
@@ -29,8 +35,9 @@ trap 'forward HUP' HUP
 trap 'forward INT' INT
 trap 'forward TERM' TERM
 
+# -O0: the screen draws in a few milliseconds either way, and starts several times sooner
 exec 3<&0
-"$SAQUT" run "$here/main.sqt" -- "$@" <&3 2>"$errors" &
+"$SAQUT" run "$here/main.sqt" -O0 -- "$@" <&3 2>"$errors" &
 child=$!
 # a trapped signal ends `wait` early: wait again while the screen is still there
 while :; do

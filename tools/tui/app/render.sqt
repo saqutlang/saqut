@@ -1,9 +1,64 @@
 // State to frame. No terminal is needed.
-import { Frame, newFrame } from "../screen/frame.sqt";
+import { Frame, newFrame, drawText, paint } from "../screen/frame.sqt";
+import { DIM, BACKGROUND } from "../screen/color.sqt";
 import { drawHeader } from "../views/header.sqt";
 import { drawFooter, Hint } from "../views/footer.sqt";
 import { isTooSmall, drawTooSmall } from "../views/too_small.sqt";
+import { layoutFor, Layout, Box, Pane } from "../views/layout.sqt";
+import { drawTitle, bodyOf } from "../views/panel.sqt";
+import { drawFolder } from "../views/folder_view.sqt";
+import { drawSymbols } from "../views/symbols_view.sqt";
+import { drawSource } from "../views/source_view.sqt";
+import { Document } from "../data/document.sqt";
+import { basename } from "path";
 import { Model } from "model.sqt";
+
+export const SPINNER : string[] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+
+// A pane that is sliding in starts further right and is cut at its own right edge.
+Box slid(box : Box, offset : int) {
+    if (offset >= box.width) {
+        return {row = box.row, column = box.column + box.width, height = box.height, width = 0};
+    }
+    return {row = box.row, column = box.column + offset, height = box.height,
+            width = box.width - offset};
+}
+
+void drawPanes(frame : Frame, model : Model) {
+    let layout : Layout = layoutFor(model.columns, model.rows, model.focus);
+    let title : string = if (model.document != null) {
+        yield basename((model.document else { return; }).path);
+    } else {
+        yield "source";
+    };
+    let folder : opt<Box> = layout.folder;
+    if (folder != null) {
+        let box : Box = folder else { return; };
+        drawTitle(frame, box, model.root.name, model.focus == Pane.Folder);
+        drawFolder(frame, bodyOf(box), model.entries, model.folderTop, model.entry);
+    }
+    let symbols : opt<Box> = layout.symbols;
+    if (symbols != null) {
+        let box : Box = slid(symbols else { return; }, model.slide);
+        drawTitle(frame, box, "symbols", model.focus == Pane.Symbols);
+        if (model.document != null) {
+            drawSymbols(frame, bodyOf(box), model.outline, model.symbolTop, model.symbol,
+                        SPINNER[model.spinner % SPINNER.length]);
+        } else {
+            drawText(frame, box.row + 1, box.column + 2, box.column + box.width,
+                     "choose a .sqt file", paint(DIM, BACKGROUND));
+        }
+    }
+    let source : opt<Box> = layout.source;
+    if (source != null) {
+        let box : Box = slid(source else { return; }, model.slide);
+        drawTitle(frame, box, title, model.focus == Pane.Source);
+        if (model.document != null) {
+            let document : Document = model.document else { return; };
+            drawSource(frame, bodyOf(box), document, model.sourceTop, model.marked);
+        }
+    }
+}
 
 export Frame render(model : Model) {
     let frame : Frame = newFrame(model.columns, model.rows);
@@ -12,7 +67,13 @@ export Frame render(model : Model) {
         return frame;
     }
     drawHeader(frame, model.versions, model.grown);
-    let hints : Hint[] = [{keys = "q", label = "quit", action = "quit"}];
+    drawPanes(frame, model);
+    let hints : Hint[] = [
+        {keys = "↑↓", label = "move", action = "down"},
+        {keys = "⏎", label = "open", action = "open"},
+        {keys = "tab", label = "panel", action = "panel"},
+        {keys = "q", label = "quit", action = "quit"}
+    ];
     model.hintSpots = drawFooter(frame, hints, model.message);
     return frame;
 }

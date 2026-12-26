@@ -1,11 +1,13 @@
 // The one event loop: wait, change the state, draw, and give the terminal back at the end.
 import { exec, signals, ExecResult, SIGHUP, SIGINT, SIGTERM, SIGCONT, SIGWINCH } from "process";
 import { size, Size } from "terminal";
+import { basename } from "path";
 import { TerminalScreen, enterScreen, leaveScreen, present } from "../screen/terminal_screen.sqt";
 import { Model, newModel } from "model.sqt";
 import { Event } from "event.sqt";
 import { readInput, forwardSignals } from "sources.sqt";
-import { update, startModel } from "update.sqt";
+import { update, keepTicking } from "update.sqt";
+import { stopServer } from "../data/lsp.sqt";
 import { render } from "render.sqt";
 
 // Stops the whole process group, as Ctrl+Z does outside raw mode; goes on after `fg`.
@@ -43,19 +45,23 @@ Result<void> loop(model : Model, screen : TerminalScreen, events : channel<Event
 
 // Returns the exit code. The threads that read input are still waiting: the caller ends the
 // program with `exit`.
-export Result<int> runScreen(screen : TerminalScreen, versions : string[]) {
+export Result<int> runScreen(screen : TerminalScreen, versions : string[], compiler : string,
+                             directory : string) {
     let events : channel<Event> = channel<Event>(256);
     let received : channel<int> = signals([SIGHUP, SIGINT, SIGTERM, SIGCONT, SIGWINCH])?;
     enterScreen(screen)?;
     let now : Size = size()?;
-    let model : Model = newModel(now.columns, now.rows, versions);
+    let model : Model = newModel(now.columns, now.rows, versions, compiler, directory,
+                                 basename(directory));
     spawn readInput(events);
     spawn forwardSignals(received, events);
-    startModel(model, events);
+    keepTicking(model, events);
     loop(model, screen, events) catch e {
+        stopServer(model.server);
         leaveScreen(screen)?;
         return Error("tui: " + e.message, e);
     };
+    stopServer(model.server);
     leaveScreen(screen)?;
     return model.exitCode;
 }

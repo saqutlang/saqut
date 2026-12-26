@@ -1,31 +1,258 @@
 // What a key or a click does.
 import { InputEvent, Key, MouseAction } from "../input/event.sqt";
 import { HintSpot } from "../views/footer.sqt";
+import { layoutFor, scrolledTo, isInside, Layout, Box, Pane } from "../views/layout.sqt";
+import { bodyOf } from "../views/panel.sqt";
+import { symbolRows } from "../views/symbols_view.sqt";
+import { isTooSmall } from "../views/too_small.sqt";
+import { newFrame } from "../screen/frame.sqt";
+import { Node, NodeKind, toggle, visibleRows } from "../data/tree.sqt";
+import { Document } from "../data/document.sqt";
 import { Model } from "model.sqt";
+import { Event } from "event.sqt";
+import { openFile } from "open_file.sqt";
 
-void runAction(model : Model, action : string) {
-    if (action == "quit") {
-        model.quit = true;
+const WHEEL_ROWS : int = 3;
+
+int clamp(value : int, count : int) {
+    if (value >= count) {
+        value = count - 1;
+    }
+    if (value < 0) {
+        value = 0;
+    }
+    return value;
+}
+
+int bodyHeight(model : Model) {
+    return model.rows - 4;
+}
+
+void selectEntry(model : Model, index : int) {
+    model.entry = clamp(index, model.entries.length);
+    model.folderTop = scrolledTo(model.folderTop, model.entry, bodyHeight(model),
+                                 model.entries.length);
+}
+
+// Opens or closes a folder, or shows a file.
+void activate(model : Model, events : channel<Event>) {
+    let node : Node = model.entries[model.entry];
+    if (node.kind == NodeKind.Directory) {
+        toggle(node);
+        model.entries = visibleRows(model.root);
+        selectEntry(model, model.entry);
+    } else if (node.kind == NodeKind.File) {
+        openFile(model, events, node.path);
     }
 }
 
-void click(model : Model, input : InputEvent) {
-    if (input.row == model.rows - 1) {
-        for (const spot : HintSpot in model.hintSpots) {
-            if (input.column >= spot.first && input.column <= spot.last) {
-                runAction(model, spot.action);
+// Shows the line in the source, a few lines below the top.
+export void showLine(model : Model, line : int) {
+    let document : Document = model.document else {
+        return;
+    };
+    model.marked = clamp(line, document.lines.length);
+    model.sourceTop = scrolledTo(model.marked - 3, -1, bodyHeight(model), document.lines.length);
+}
+
+void selectSymbol(model : Model, index : int) {
+    if (model.outline.symbols.isEmpty()) {
+        return;
+    }
+    model.symbol = clamp(index, model.outline.symbols.length);
+    let height : int = bodyHeight(model);
+    if (model.outline.errors > 0) {
+        height -= 1;
+    }
+    model.symbolTop = scrolledTo(model.symbolTop, model.symbol, height,
+                                 model.outline.symbols.length);
+    showLine(model, model.outline.symbols[model.symbol].line);
+}
+
+void scrollSource(model : Model, amount : int) {
+    let document : Document = model.document else {
+        return;
+    };
+    model.sourceTop = scrolledTo(model.sourceTop + amount, -1, bodyHeight(model),
+                                 document.lines.length);
+}
+
+void moveBy(model : Model, amount : int) {
+    if (model.focus == Pane.Folder) {
+        selectEntry(model, model.entry + amount);
+    } else if (model.focus == Pane.Symbols) {
+        selectSymbol(model, model.symbol + amount);
+    } else {
+        scrollSource(model, amount);
+    }
+}
+
+void nextPane(model : Model, step : int) {
+    let number : int = (model.focus as int + step + 3) % 3;
+    model.focus = Pane.from(number) ?? Pane.Folder;
+}
+
+// Left on an open folder closes it, otherwise goes to the folder above.
+void goLeft(model : Model) {
+    if (model.focus == Pane.Symbols) {
+        model.focus = Pane.Folder;
+    } else if (model.focus == Pane.Source) {
+        model.focus = Pane.Symbols;
+    } else {
+        let node : Node = model.entries[model.entry];
+        if (node.kind == NodeKind.Directory && node.open && node.depth > 0) {
+            toggle(node);
+            model.entries = visibleRows(model.root);
+            selectEntry(model, model.entry);
+            return;
+        }
+        for (let i : int = model.entry - 1; i >= 0; i -= 1) {
+            if (model.entries[i].depth < node.depth) {
+                selectEntry(model, i);
                 return;
             }
         }
     }
 }
 
-export void handleInput(model : Model, input : InputEvent) {
+void goRight(model : Model, events : channel<Event>) {
+    if (model.focus == Pane.Folder) {
+        let node : Node = model.entries[model.entry];
+        if (node.kind == NodeKind.Directory && !node.open) {
+            activate(model, events);
+        } else {
+            model.focus = Pane.Symbols;
+        }
+    } else {
+        model.focus = Pane.Source;
+    }
+}
+
+void open(model : Model, events : channel<Event>) {
+    if (model.focus == Pane.Folder) {
+        activate(model, events);
+    } else if (model.focus == Pane.Symbols) {
+        selectSymbol(model, model.symbol);
+        model.focus = Pane.Source;
+    }
+}
+
+void runAction(model : Model, events : channel<Event>, action : string) {
+    switch (action) {
+        case "quit": model.quit = true;
+        case "down": moveBy(model, 1);
+        case "open": open(model, events);
+        case "panel": nextPane(model, 1);
+    }
+}
+
+// The row of a pane's body under the pointer, or -1.
+int rowIn(box : opt<Box>, input : InputEvent) {
+    let found : Box = box else {
+        return -1;
+    };
+    if (!isInside(found, input.column, input.row)) {
+        return -1;
+    }
+    return input.row - bodyOf(found).row;
+}
+
+void press(model : Model, events : channel<Event>, input : InputEvent) {
+    if (input.row == model.rows - 1) {
+        for (const spot : HintSpot in model.hintSpots) {
+            if (input.column >= spot.first && input.column <= spot.last) {
+                runAction(model, events, spot.action);
+                return;
+            }
+        }
+        return;
+    }
+    let layout : Layout = layoutFor(model.columns, model.rows, model.focus);
+    if (isInside(layout.folder, input.column, input.row)) {
+        model.focus = Pane.Folder;
+        let at : int = model.folderTop + rowIn(layout.folder, input);
+        if (at >= model.folderTop && at < model.entries.length) {
+            model.entry = at;
+            activate(model, events);
+        }
+    } else if (isInside(layout.symbols, input.column, input.row)) {
+        model.focus = Pane.Symbols;
+        let box : Box = layout.symbols else { return; };
+        let height : int = symbolRows(bodyOf(box), model.outline);
+        let at : int = rowIn(box, input);
+        if (at >= height && model.outline.errors > 0) {
+            showLine(model, model.outline.errorLine);
+        } else if (at >= 0 && at < height &&
+                   model.symbolTop + at < model.outline.symbols.length) {
+            selectSymbol(model, model.symbolTop + at);
+        }
+    } else if (isInside(layout.source, input.column, input.row)) {
+        model.focus = Pane.Source;
+    }
+}
+
+// Dragging over the symbols moves the selection with the pointer.
+void drag(model : Model, input : InputEvent) {
+    let layout : Layout = layoutFor(model.columns, model.rows, model.focus);
+    let at : int = rowIn(layout.symbols, input);
+    if (at >= 0 && model.symbolTop + at < model.outline.symbols.length) {
+        selectSymbol(model, model.symbolTop + at);
+    }
+}
+
+// The wheel scrolls the pane under the pointer and selects nothing.
+void wheel(model : Model, input : InputEvent, amount : int) {
+    let layout : Layout = layoutFor(model.columns, model.rows, model.focus);
+    if (isInside(layout.folder, input.column, input.row)) {
+        model.folderTop = scrolledTo(model.folderTop + amount, -1, bodyHeight(model),
+                                     model.entries.length);
+    } else if (isInside(layout.symbols, input.column, input.row)) {
+        model.symbolTop = scrolledTo(model.symbolTop + amount, -1, bodyHeight(model),
+                                     model.outline.symbols.length);
+    } else if (isInside(layout.source, input.column, input.row)) {
+        scrollSource(model, amount);
+    }
+}
+
+void mouse(model : Model, events : channel<Event>, input : InputEvent) {
+    if (input.mouse == MouseAction.WheelUp) {
+        wheel(model, input, -WHEEL_ROWS);
+    } else if (input.mouse == MouseAction.WheelDown) {
+        wheel(model, input, WHEEL_ROWS);
+    } else if (input.mouse == MouseAction.Press && input.button == 0) {
+        press(model, events, input);
+    } else if (input.mouse == MouseAction.Drag && input.button == 0) {
+        drag(model, input);
+    }
+}
+
+export void handleInput(model : Model, events : channel<Event>, input : InputEvent) {
     if (input.key == Key.Interrupt || (input.key == Key.Letter && input.letter == "q")) {
         model.quit = true;
-    } else if (input.key == Key.Suspend) {
+        return;
+    }
+    if (input.key == Key.Suspend) {
         model.suspend = true;
-    } else if (input.key == Key.Mouse && input.mouse == MouseAction.Press && input.button == 0) {
-        click(model, input);
+        return;
+    }
+    // nothing is shown to act on
+    if (isTooSmall(newFrame(model.columns, model.rows))) {
+        return;
+    }
+    switch (input.key) {
+        case Key.Up: moveBy(model, -1);
+        case Key.Down: moveBy(model, 1);
+        case Key.PageUp: moveBy(model, -bodyHeight(model));
+        case Key.PageDown: moveBy(model, bodyHeight(model));
+        case Key.Home: moveBy(model, -1000000);
+        case Key.End: moveBy(model, 1000000);
+        case Key.Left: goLeft(model);
+        case Key.Right: goRight(model, events);
+        case Key.Enter: open(model, events);
+        case Key.Tab: nextPane(model, 1);
+        case Key.BackTab: nextPane(model, -1);
+        case Key.Escape: model.focus = Pane.Folder;
+        case Key.Mouse: mouse(model, events, input);
+        case Key.Letter, Key.Backspace, Key.Delete, Key.Interrupt, Key.Suspend: {}
     }
 }

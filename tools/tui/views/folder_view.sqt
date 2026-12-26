@@ -1,0 +1,48 @@
+// The folder tree.
+import { Frame, fill, drawText, paint } from "../screen/frame.sqt";
+import { TEXT, DIM, BACKGROUND, HIGHLIGHT, BLUE, GREEN, ORANGE, STYLE_SELECTED, STYLE_BOLD }
+    from "../screen/color.sqt";
+import { Node, NodeKind, isQuiet } from "../data/tree.sqt";
+import { Box } from "layout.sqt";
+
+int nodeColor(node : Node) {
+    if (node.kind == NodeKind.Note) {
+        return ORANGE;
+    }
+    if (node.depth > 0 && isQuiet(node.name)) {
+        return DIM;
+    }
+    if (node.kind == NodeKind.Directory) {
+        return BLUE;
+    }
+    return if (node.name.endsWith(".sqt")) { yield GREEN; } else { yield TEXT; };
+}
+
+string nodeMark(node : Node) {
+    if (node.kind == NodeKind.Directory) {
+        return if (node.open) { yield "▾ "; } else { yield "▸ "; };
+    }
+    return "  ";
+}
+
+export void drawFolder(frame : Frame, body : Box, rows : Node[], top : int, selected : int) {
+    let right : int = body.column + body.width;
+    for (let i : int = 0; i < body.height && top + i < rows.length; i += 1) {
+        let node : Node = rows[top + i];
+        let row : int = body.row + i;
+        let ground : int = BACKGROUND;
+        let style : int = 0;
+        if (top + i == selected) {
+            ground = HIGHLIGHT;
+            style = STYLE_SELECTED | STYLE_BOLD;
+            fill(frame, row, body.column, 1, body.width, paint(TEXT, ground, style));
+        }
+        let indent : int = node.depth * 2;
+        if (indent > body.width / 2) {
+            indent = body.width / 2;
+        }
+        let column : int = drawText(frame, row, body.column + 1 + indent, right, nodeMark(node),
+                                    paint(DIM, ground, style));
+        drawText(frame, row, column, right, node.name, paint(nodeColor(node), ground, style));
+    }
+}

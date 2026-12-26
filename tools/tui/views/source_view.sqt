@@ -1,0 +1,67 @@
+// The preview: line numbers and colored source.
+import { Frame, fill, drawText, drawLetters, paint } from "../screen/frame.sqt";
+import { Letter, lettersOf } from "../screen/text.sqt";
+import { TEXT, DIM, BACKGROUND, HIGHLIGHT, PINK, ORANGE, GREEN, BLUE, PURPLE, STYLE_BOLD,
+         STYLE_SELECTED } from "../screen/color.sqt";
+import { highlight, Highlighted, Token } from "../data/highlight.sqt";
+import { Document } from "../data/document.sqt";
+import { Box } from "layout.sqt";
+
+int tokenColor(token : Token) {
+    switch (token) {
+        case Token.Keyword: return PINK;
+        case Token.Type: return PURPLE;
+        case Token.Call: return BLUE;
+        case Token.Text: return GREEN;
+        case Token.Number: return ORANGE;
+        case Token.Comment: return DIM;
+        case Token.Plain: return TEXT;
+    }
+    return TEXT;
+}
+
+// A very long line is cut before it is looked at: only what can be seen is worth the time.
+Letter[] visibleLetters(line : string, width : int) {
+    let bytes : byte[] = line as byte[];
+    if (bytes.length > width * 4) {
+        return lettersOf(bytes.slice(0, width * 4));
+    }
+    return lettersOf(bytes);
+}
+
+void drawLine(frame : Frame, row : int, column : int, right : int, letters : Letter[],
+              inComment : bool, ground : int) {
+    let colored : Highlighted = highlight(letters, inComment);
+    let x : int = column;
+    for (let i : int = 0; i < letters.length && x < right; i += 1) {
+        let one : Letter[] = [letters[i]];
+        x = drawLetters(frame, row, x, right, one, paint(tokenColor(colored.tokens[i]), ground));
+    }
+}
+
+export void drawSource(frame : Frame, body : Box, document : Document, top : int, marked : int) {
+    let right : int = body.column + body.width;
+    let height : int = body.height;
+    if (document.note != "") {
+        height -= 1;
+        drawText(frame, body.row + height, body.column + 1, right, document.note,
+                 paint(ORANGE, BACKGROUND));
+    }
+    let gutter : int = document.lines.length.toString().length + 2;
+    for (let i : int = 0; i < height && top + i < document.lines.length; i += 1) {
+        let row : int = body.row + i;
+        let index : int = top + i;
+        let ground : int = BACKGROUND;
+        if (index == marked) {
+            ground = HIGHLIGHT;
+            fill(frame, row, body.column, 1, body.width, paint(TEXT, ground, STYLE_SELECTED));
+            drawText(frame, row, body.column, right, "▶", paint(PINK, ground, STYLE_BOLD));
+        }
+        let number : string = (index + 1).toString();
+        drawText(frame, row, body.column + gutter - 1 - number.length, right, number,
+                 paint(DIM, ground));
+        drawLine(frame, row, body.column + gutter, right,
+                 visibleLetters(document.lines[index], body.width), document.commented[index],
+                 ground);
+    }
+}

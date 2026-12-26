@@ -1,0 +1,88 @@
+// The classes, structs, functions and members of the file in the preview.
+import { Frame, fill, drawText, paint } from "../screen/frame.sqt";
+import { TEXT, DIM, BACKGROUND, HIGHLIGHT, PINK, ORANGE, GREEN, BLUE, PURPLE, STYLE_SELECTED,
+         STYLE_BOLD } from "../screen/color.sqt";
+import { Symbol } from "../data/lsp_messages.sqt";
+import { Outline } from "../data/lsp.sqt";
+import { Box } from "layout.sqt";
+
+struct Badge {
+    text : string;
+    color : int;
+}
+
+// The numbers are the protocol's SymbolKind. The letter tells the kind without color.
+Badge badgeOf(kind : int) {
+    switch (kind) {
+        case 5: return {text = "C", color = PINK};
+        case 6, 9: return {text = "m", color = BLUE};
+        case 8, 7: return {text = "·", color = DIM};
+        case 10: return {text = "E", color = ORANGE};
+        case 11: return {text = "I", color = PURPLE};
+        case 12: return {text = "ƒ", color = GREEN};
+        case 22: return {text = "•", color = DIM};
+        case 23: return {text = "S", color = ORANGE};
+        default: return {text = "v", color = TEXT};
+    }
+    return {text = "?", color = TEXT};
+}
+
+// A field or an enum value comes as `Owner.name : type`: the owner is the line above already.
+string labelOf(symbol : Symbol) {
+    if (symbol.detail == "") {
+        return symbol.name;
+    }
+    if (symbol.kind == 8 || symbol.kind == 22) {
+        let at : int = symbol.detail.indexOf("." + symbol.name) ?? -1;
+        if (at >= 0) {
+            return symbol.detail.slice(at + 1, symbol.detail.length);
+        }
+    }
+    return symbol.detail;
+}
+
+// Rows the list has; the error line takes one when there are errors.
+export int symbolRows(body : Box, outline : Outline) {
+    if (outline.errors > 0 || outline.problem != "") {
+        return body.height - 1;
+    }
+    return body.height;
+}
+
+export void drawSymbols(frame : Frame, body : Box, outline : Outline, top : int,
+                        selected : int, spinner : string) {
+    let right : int = body.column + body.width;
+    let height : int = symbolRows(body, outline);
+    if (outline.symbols.isEmpty()) {
+        let text : string = if (outline.waiting) { yield spinner + " reading symbols"; }
+                            else { yield "no symbols"; };
+        drawText(frame, body.row, body.column + 2, right, text, paint(DIM, BACKGROUND));
+    }
+    for (let i : int = 0; i < height && top + i < outline.symbols.length; i += 1) {
+        let symbol : Symbol = outline.symbols[top + i];
+        let row : int = body.row + i;
+        let ground : int = BACKGROUND;
+        let style : int = 0;
+        if (top + i == selected) {
+            ground = HIGHLIGHT;
+            style = STYLE_SELECTED | STYLE_BOLD;
+            fill(frame, row, body.column, 1, body.width, paint(TEXT, ground, style));
+        }
+        let badge : Badge = badgeOf(symbol.kind);
+        let column : int = drawText(frame, row, body.column + 1 + symbol.depth * 2, right,
+                                    badge.text, paint(badge.color, ground, style | STYLE_BOLD));
+        drawText(frame, row, column + 1, right, labelOf(symbol), paint(TEXT, ground, style));
+    }
+    let bottom : int = body.row + body.height - 1;
+    if (outline.problem != "") {
+        drawText(frame, bottom, body.column + 1, right, "! " + outline.problem,
+                 paint(ORANGE, BACKGROUND));
+    } else if (outline.errors > 0) {
+        let count : string = outline.errors.toString() +
+                             (if (outline.errors == 1) { yield " error"; }
+                              else { yield " errors"; });
+        drawText(frame, bottom, body.column + 1, right,
+                 "✗ " + count + " · line " + (outline.errorLine + 1).toString() + ": " +
+                 outline.firstError, paint(PINK, BACKGROUND, STYLE_BOLD));
+    }
+}

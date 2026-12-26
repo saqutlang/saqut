@@ -1,26 +1,59 @@
 // The whole state of the screen. Only the main loop writes it.
-import { Frame } from "../screen/frame.sqt";
+import { FileChange } from "fs";
 import { Decoder, newDecoder } from "../input/decoder.sqt";
 import { HintSpot } from "../views/footer.sqt";
+import { Pane } from "../views/layout.sqt";
+import { Node, NodeKind, newNode, readDirectory, visibleRows } from "../data/tree.sqt";
+import { Document } from "../data/document.sqt";
+import { Outline, emptyOutline, LanguageServer, newLanguageServer } from "../data/lsp.sqt";
 
 export struct Model {
     columns : int;
     rows : int;
     versions : string[];
+    compiler : string;
     message : string;
     // How much of the opening transition has run, 0 to 100.
     grown : int;
+    // Columns the symbols and source panes still have to slide into place.
+    slide : int;
+    spinner : int;
+    ticking : bool;
+    waitedTicks : int;
     hintSpots : HintSpot[];
     decoder : Decoder;
     escapeTimer : int;
+    focus : Pane;
+    root : Node;
+    // The rows of the tree as shown; rebuilt when a folder opens, closes or changes.
+    entries : Node[];
+    entry : int;
+    folderTop : int;
+    document : opt<Document>;
+    sourceTop : int;
+    // The line a symbol or an error pointed at, -1 for none.
+    marked : int;
+    outline : Outline;
+    symbol : int;
+    symbolTop : int;
+    server : LanguageServer;
+    changes : opt<channel<FileChange>>;
+    watchNumber : int;
     quit : bool;
     suspend : bool;
     exitCode : int;
 }
 
-export Model newModel(columns : int, rows : int, versions : string[]) {
+export Model newModel(columns : int, rows : int, versions : string[], compiler : string,
+                      directory : string, name : string) {
     let spots : HintSpot[] = [];
-    return {columns = columns, rows = rows, versions = versions, message = "", grown = 0,
-            hintSpots = spots, decoder = newDecoder(), escapeTimer = 0, quit = false,
-            suspend = false, exitCode = 0};
+    let root : Node = newNode(name, directory, NodeKind.Directory, 0);
+    readDirectory(root);
+    return {columns = columns, rows = rows, versions = versions, compiler = compiler,
+            message = "", grown = 0, slide = 0, spinner = 0, ticking = false, waitedTicks = 0,
+            hintSpots = spots, decoder = newDecoder(), escapeTimer = 0, focus = Pane.Folder,
+            root = root, entries = visibleRows(root), entry = 0, folderTop = 0, sourceTop = 0,
+            marked = -1, outline = emptyOutline(), symbol = 0, symbolTop = 0,
+            server = newLanguageServer(), watchNumber = 0, quit = false, suspend = false,
+            exitCode = 0};
 }

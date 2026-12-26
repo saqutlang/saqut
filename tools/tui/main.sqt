@@ -4,6 +4,8 @@
 import { exec, exit, ExecResult } from "process";
 import { isTTY } from "terminal";
 import { write } from "stdout";
+import { args } from "sys";
+import { realPath, isDirectory } from "fs";
 import { TerminalScreen } from "screen/terminal_screen.sqt";
 import { detectColorMode } from "screen/color.sqt";
 import { compilerPath, compilerVersion, systemName } from "data/versions.sqt";
@@ -26,7 +28,17 @@ int main() {
     }
     let screen : TerminalScreen = {mode = detectColorMode(), shown = null};
     let versions : string[] = [compilerVersion(compiler), systemName()];
-    let code : int = runScreen(screen, versions) catch e {
+    let arguments : string[] = args();
+    let asked : string = if (arguments.isEmpty()) { yield "."; } else { yield arguments[0]; };
+    let directory : string = realPath(asked) catch e {
+        print(e.message);
+        return 2;
+    };
+    if (!isDirectory(directory)) {
+        print("not a directory: " + asked);
+        return 2;
+    }
+    let code : int = runScreen(screen, versions, compiler, directory) catch e {
         print(e.message);
         yield 2;
     };

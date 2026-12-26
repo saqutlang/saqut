@@ -7,12 +7,63 @@ import { Model } from "model.sqt";
 import { Event, EventKind } from "event.sqt";
 import { after } from "sources.sqt";
 import { handleInput } from "actions.sqt";
+import { reloadFile } from "open_file.sqt";
+import { receive } from "../data/lsp.sqt";
+import { readDirectory, visibleRows, Node, NodeKind } from "../data/tree.sqt";
+import { Document } from "../data/document.sqt";
+import { dirname } from "path";
+import { scrolledTo } from "../views/layout.sqt";
 
 const ESCAPE_WAIT : int = 40;
-const INTRO_FRAME : int = 25;
+const TICK : int = 35;
+// About eight seconds of ticks: a server that does not answer stops the spinner.
+const ANSWER_TICKS : int = 230;
 
-export void startModel(model : Model, events : channel<Event>) {
-    spawn after(events, INTRO_FRAME, EventKind.Tick, 0);
+// Ticks only while something moves: an idle screen runs no timer.
+export void keepTicking(model : Model, events : channel<Event>) {
+    if (!model.ticking && (model.grown < 100 || model.slide > 0 || model.outline.waiting)) {
+        model.ticking = true;
+        spawn after(events, TICK, EventKind.Tick, 0);
+    }
+}
+
+void tick(model : Model) {
+    model.ticking = false;
+    if (model.grown < 100) {
+        model.grown += 10;
+    }
+    model.slide = model.slide * 2 / 3;
+    if (model.outline.waiting) {
+        model.spinner += 1;
+        model.waitedTicks += 1;
+        if (model.waitedTicks > ANSWER_TICKS) {
+            model.outline.waiting = false;
+            model.outline.problem = "the language server does not answer";
+        }
+    }
+}
+
+// Something changed in the folder of the file in the preview.
+void changed(model : Model, events : channel<Event>, path : string) {
+    let folder : string = dirname(path);
+    for (const node : Node in model.entries) {
+        if (node.kind == NodeKind.Directory && node.open && node.path == folder) {
+            readDirectory(node);
+            model.entries = visibleRows(model.root);
+            if (model.entry >= model.entries.length) {
+                model.entry = model.entries.length - 1;
+            }
+            model.folderTop = scrolledTo(model.folderTop, -1, model.rows - 4,
+                                         model.entries.length);
+            break;
+        }
+    }
+    let document : Document = model.document else {
+        return;
+    };
+    if (document.path == path) {
+        reloadFile(model, events);
+    }
 }
 
 void measure(model : Model) {
@@ -21,11 +72,13 @@ void measure(model : Model) {
     };
     model.columns = now.columns;
     model.rows = now.rows;
+    model.folderTop = scrolledTo(model.folderTop, model.entry, model.rows - 4,
+                                 model.entries.length);
 }
 
-void applyInput(model : Model, inputs : InputEvent[]) {
+void applyInput(model : Model, events : channel<Event>, inputs : InputEvent[]) {
     for (const input : InputEvent in inputs) {
-        handleInput(model, input);
+        handleInput(model, events, input);
         if (model.quit) {
             return;
         }
@@ -44,7 +97,7 @@ void signal(model : Model, number : int) {
 export void update(model : Model, events : channel<Event>, next : Event) {
     switch (next.kind) {
         case EventKind.Input: {
-            applyInput(model, decode(model.decoder, next.data));
+            applyInput(model, events, decode(model.decoder, next.data));
             model.escapeTimer += 1;
             if (isWaiting(model.decoder)) {
                 spawn after(events, ESCAPE_WAIT, EventKind.EscapeTimeout, model.escapeTimer);
@@ -55,17 +108,36 @@ export void update(model : Model, events : channel<Event>, next : Event) {
         }
         case EventKind.EscapeTimeout: {
             if (next.number == model.escapeTimer) {
-                applyInput(model, giveUp(model.decoder));
+                applyInput(model, events, giveUp(model.decoder));
             }
         }
         case EventKind.Signal: {
             signal(model, next.number);
         }
         case EventKind.Tick: {
-            if (model.grown < 100) {
-                model.grown += 10;
-                spawn after(events, INTRO_FRAME, EventKind.Tick, 0);
+            tick(model);
+        }
+        case EventKind.ServerData: {
+            receive(model.server, model.outline, next.data);
+            // a new reading may be shorter than the one scrolled through
+            if (model.symbol >= model.outline.symbols.length) {
+                model.symbol = 0;
+            }
+            if (model.symbolTop >= model.outline.symbols.length) {
+                model.symbolTop = 0;
+            }
+        }
+        case EventKind.ServerClosed: {
+            model.server.process = null;
+            model.server.uri = "";
+            model.outline.waiting = false;
+            model.outline.problem = "the language server stopped";
+        }
+        case EventKind.FileChanged: {
+            if (next.number == model.watchNumber) {
+                changed(model, events, next.data as string);
             }
         }
     }
+    keepTicking(model, events);
 }
