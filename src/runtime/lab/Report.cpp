@@ -216,6 +216,7 @@ void writeReport(std::FILE *out, Session &session, double milliseconds,
                      program.limit, (unsigned long long)folded);
     writeScheduling(out, session, ticksPerMillisecond);
     program.waits.write(out, startTicks, ticksPerMillisecond);
+    writeFrequencies(out, program, startTicks, ticksPerMillisecond);
     std::vector<Flat> flat(program.entries.size());
     collect(root, flat);
     mostCalled(writer, flat);

@@ -31,6 +31,7 @@ struct Session {
     uint64_t startTicks = ticks();
     double startMilliseconds = 0;
     bool written = false;
+    uint32_t firstExtern = UINT32_MAX; // the numbers from here on are C functions
 };
 
 // Null until `rt_lab_start`. Never destroyed: other threads may still run while the process exits.
@@ -39,6 +40,7 @@ extern Session *gSession;
 // The shard of the calling OS thread.
 Shard &shardHere();
 double monotonicMilliseconds();
+uint32_t firstExtern(const std::vector<Entry> &entries);
 
 template <typename T> T &slot(GreenThread *thread, size_t offset) {
     return *reinterpret_cast<T *>(reinterpret_cast<char *>(thread) + offset);

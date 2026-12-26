@@ -20,6 +20,8 @@ inline constexpr size_t kReadySlot = rt::config::kStackRecordBytes - 24;
 inline constexpr size_t kLastWorkerSlot = rt::config::kStackRecordBytes - 32;
 inline constexpr size_t kPreemptSlot = rt::config::kStackRecordBytes - 40;
 inline constexpr size_t kPlaceSlot = rt::config::kStackRecordBytes - 48;
-inline constexpr size_t kLowestSlot = kPlaceSlot;
+// uint64_t[]: how often each counting of a reference ran (the keys: saqut_lab_rc_keys).
+inline constexpr size_t kEventsSlot = rt::config::kStackRecordBytes - 56;
+inline constexpr size_t kLowestSlot = kEventsSlot;
 
 } // namespace saqut::lab

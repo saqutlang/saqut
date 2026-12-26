@@ -16,6 +16,9 @@
 #include <mutex>
 #include <unistd.h>
 
+// Written into the program by the compiler (lab/Instrument.cpp).
+extern "C" const char saqut_lab_rc_keys[];
+
 namespace saqut::rt {
 
 static_assert(sizeof(GreenThread) <= saqut::lab::kLowestSlot, "the lab's slots are free");
@@ -39,6 +42,13 @@ Shard &shardHere() {
         of = gSession;
     }
     return *mine;
+}
+
+uint32_t firstExtern(const std::vector<Entry> &entries) {
+    for (size_t i = 0; i < entries.size(); ++i)
+        if (entries[i].kind == 'x')
+            return i;
+    return UINT32_MAX;
 }
 
 uint32_t functionOf(const Recorder &recorder, bool own) {
@@ -86,7 +96,7 @@ std::vector<Entry> parseTable(const char *table, size_t &functions) {
         const char *name = std::strchr(file, '\t') + 1;
         entries.push_back({line[0], static_cast<unsigned>(std::atoi(number)),
                            std::string(file, name - 1), std::string(name, end)});
-        functions += line[0] != 'r';
+        functions += line[0] == 'u' || line[0] == 's';
         line = end + 1;
     }
     return entries;
@@ -189,11 +199,16 @@ void threadStarted(GreenThread *thread) {
     if (session) {
         recorder =
             new Recorder(session->program.functions, session->program.limit, originOf(thread));
+        recorder->often.prepare(session->program.functions, session->program.rcKeys.size(),
+                                session->firstExtern);
         std::lock_guard<std::mutex> lock(session->lock);
         session->running.insert(recorder);
     }
     slot<Recorder *>(thread, saqut::lab::kRecorderSlot) = recorder;
-    slot<uint64_t *>(thread, saqut::lab::kCountsSlot) = recorder ? recorder->counts.data() : nullptr;
+    slot<uint64_t *>(thread, saqut::lab::kEventsSlot) =
+        recorder ? recorder->often.counted.data() : nullptr;
+    slot<uint64_t *>(thread, saqut::lab::kCountsSlot) =
+        recorder ? recorder->counts.data() : nullptr;
 }
 
 void threadEnded(GreenThread *thread) {
@@ -256,6 +271,10 @@ void rt_lab_start(const char *output, const char *table, const char *programFold
     for (const lab::Entry &entry : lab::gSession->program.entries)
         lab::gSession->definitions.push_back(entry.file + ":" + std::to_string(entry.line) + "\t" +
                                              entry.name);
+    lab::gSession->program.rcKeys = lab::parseRcKeys(saqut_lab_rc_keys);
+    lab::Program &program = lab::gSession->program;
+    program.often.prepare(functions, program.rcKeys.size(), 0);
+    lab::gSession->firstExtern = lab::firstExtern(program.entries);
     lab::gSession->startMilliseconds = lab::monotonicMilliseconds();
     setForeignSearchFolders(programFolder, compilerFolder);
 }

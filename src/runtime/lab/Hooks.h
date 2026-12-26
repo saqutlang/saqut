@@ -2,6 +2,7 @@
 // compiled with SAQUT_LAB; in every other build these are empty.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 // A hook among the steps of a runtime function: not even an empty call is left of it without the
@@ -40,6 +41,8 @@ void threadStolen();
 void preempting(GreenThread *thread, bool now);
 void workerSurplus(bool begins);
 void standInStarted(int atOnce);
+// A block of the heap of the running thread.
+void allocated(size_t bytes);
 // Between the hooks of the lab: a thread is switched out.
 void keepPlace(GreenThread *thread, const struct Recorder &recorder);
 void countPreemption(GreenThread *thread);

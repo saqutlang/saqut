@@ -190,7 +190,7 @@ std::string tableText(const Plan &plan) {
     for (const std::string &symbol : plan.operations)
         text += "r\t0\t-\t" + operationName(symbol) + '\n';
     for (const std::string &name : plan.externs)
-        text += "r\t0\t-\textern " + name + '\n';
+        text += "x\t0\t-\textern " + name + '\n';
     return text;
 }
 

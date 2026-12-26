@@ -52,8 +52,11 @@ llvm::Instruction *bodyStart(llvm::Function &function) {
     return &*function.getEntryBlock().getFirstNonPHIOrDbgOrAlloca();
 }
 
-void addCounter(llvm::Function &function, unsigned number) {
-    llvm::IRBuilder<> builder(bodyStart(function));
+// Adds one to element `number` of the thread's array in `slotOffset`, before `before`.
+void count(llvm::Instruction *before, size_t slotOffset, unsigned number) {
+    llvm::IRBuilder<> builder(before);
+    if (llvm::DISubprogram *program = before->getFunction()->getSubprogram())
+        builder.SetCurrentDebugLocation(llvm::DILocation::get(before->getContext(), 0, 0, program));
     llvm::Type *word = builder.getInt64Ty();
     // without side effects: one green thread keeps one record for its whole life
     auto *read =
@@ -61,7 +64,7 @@ void addCounter(llvm::Function &function, unsigned number) {
     llvm::Value *stack = builder.CreateCall(read);
     llvm::Value *record = builder.CreateAnd(stack, ~uint64_t(rt::config::kStackAlignBytes - 1));
     llvm::Value *slot = builder.CreateIntToPtr(
-        builder.CreateAdd(record, builder.getInt64(kCountsSlot)), builder.getPtrTy());
+        builder.CreateAdd(record, builder.getInt64(slotOffset)), builder.getPtrTy());
     llvm::Value *counts = builder.CreateLoad(builder.getPtrTy(), slot);
     llvm::Value *count = builder.CreateConstInBoundsGEP1_64(word, counts, number);
     llvm::Value *old = builder.CreateLoad(word, count);
@@ -289,6 +292,63 @@ void timeOperations(llvm::Module &module, Timers &timers, const Plan &plan) {
     }
 }
 
+// "function  file:line": the innermost function of the program or the library that `at` is in.
+std::string rcOwner(const llvm::Instruction &at, const Plan &plan) {
+    if (const llvm::DILocation *place = at.getDebugLoc().get())
+        if (const llvm::DISubprogram *function = place->getScope()->getSubprogram()) {
+            std::string name = function->getName().str();
+            if (!function->getLine()) // the code that takes a dead object apart
+                return "(freeing dead values)";
+            if (name.find(".lambda.") != std::string::npos)
+                name = "lambda";
+            return name + "  " +
+                   std::filesystem::path(function->getFilename().str()).filename().string() + ":" +
+                   std::to_string(function->getLine());
+        }
+    int number = numberOf(at.getFunction());
+    if (number < 0)
+        return "(code the compiler made)";
+    const Function &known = plan.functions[number];
+    return known.name + "  " + known.file + ":" + std::to_string(known.line);
+}
+
+// Every counting of a reference the optimizer has left says so in its note; each gets a counter.
+// The names of the counters become the constant `saqut_lab_rc_keys`, one line for each.
+void countReferences(llvm::Module &module, const Plan &plan) {
+    std::map<std::string, unsigned> keys;
+    std::string table;
+    std::vector<std::pair<llvm::Instruction *, unsigned>> found;
+    unsigned kind = module.getContext().getMDKindID("saqut.note");
+    for (llvm::Function &function : module) {
+        if (function.isDeclaration() || function.getName() == "main")
+            continue;
+        for (llvm::Instruction &instruction : llvm::instructions(function)) {
+            llvm::MDNode *note = instruction.getMetadata(kind);
+            if (!note)
+                continue;
+            llvm::StringRef text = llvm::cast<llvm::MDString>(note->getOperand(0))->getString();
+            char sign = text.front();
+            // mutation 1158: a retain is told as a release
+            if (compilerMutation() == 1158)
+                sign = '-';
+            std::string type = text.drop_front().str(); // without the module of the generated names
+            for (size_t at; (at = type.find("sqt.")) != std::string::npos;)
+                type.erase(at, 4);
+            std::string key = rcOwner(instruction, plan) + "\t" + type + "\t" + sign;
+            auto [entry, added] = keys.try_emplace(key, keys.size());
+            if (added)
+                table += key + "\n";
+            found.push_back({&instruction, entry->second});
+        }
+        forgetMemoryPromises(function);
+    }
+    for (auto [instruction, number] : found)
+        count(instruction, kEventsSlot, number);
+    auto *bytes = llvm::ConstantDataArray::getString(module.getContext(), table);
+    new llvm::GlobalVariable(module, bytes->getType(), true, llvm::GlobalValue::ExternalLinkage,
+                             bytes, "saqut_lab_rc_keys");
+}
+
 } // namespace
 
 void addCounters(llvm::Module &module, const Plan &plan) {
@@ -301,7 +361,7 @@ void addCounters(llvm::Module &module, const Plan &plan) {
         // mutation 1141: a function with a loop may vanish into its caller
         if (keptAsFunction(*function, plan.functions[number]) && compilerMutation() != 1141)
             keepCall(*function);
-        addCounter(*function, number);
+        count(bodyStart(*function), kCountsSlot, number);
     }
     for (llvm::Function &function : module)
         // mutation 1131: a thread's own function may be inlined into generated code
@@ -312,6 +372,7 @@ void addCounters(llvm::Module &module, const Plan &plan) {
 }
 
 void addTimers(llvm::Module &module, const Plan &plan) {
+    countReferences(module, plan);
     Timers timers(module);
     timeFunctions(module, timers);
     // mutation 1138: the runtime operations are not timed

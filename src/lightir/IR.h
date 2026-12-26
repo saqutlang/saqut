@@ -334,6 +334,7 @@ public:
     bool asmSideEffect = true;
     Variable *dest = nullptr;          // if the result is written to a $variable (then it is not a %value)
     SrcLoc loc;                        // source location (DWARF)
+    std::string note;                  // Load/Store/AtomicRMW/Call: kept as metadata `saqut.note`
     unsigned textLine = 0, textCol = 0;// its place in the .lir (for error messages)
     BasicBlock *parent = nullptr;
 

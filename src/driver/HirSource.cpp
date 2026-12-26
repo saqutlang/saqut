@@ -48,11 +48,13 @@ std::unique_ptr<hir::Module> loadHir(const std::string &path, std::string &error
 }
 
 std::unique_ptr<lir::Module> lowerChecked(const hir::Module &module, std::string &error, bool debug,
-                                          bool profile, bool linesForRemarks) {
+                                          bool profile, bool linesForRemarks,
+                                          bool markCounters) {
     hir::LowerOptions options;
     options.debug = debug;
     options.profile = profile;
     options.linesForRemarks = linesForRemarks;
+    options.markCounters = markCounters;
     auto lowered = hir::lower(module, options);
     auto errors = lir::verify(*lowered);
     if (!errors.empty()) {

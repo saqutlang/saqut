@@ -281,5 +281,20 @@ done
 SAQUT_WORKERS=1 lab busy.sqt -o report.txt
 at_least "preempted waits" "$(kind_waits preempted)" 3
 
+# ---- how often
+externs() { section 'calls into C'; }
+latest() { section 'last calls into C' | grep -E '^ +[0-9.]+ +[0-9.]+  '; }
+references() { section 'reference counts'; }
+same_as_run often.sqt
+is "calls of a C function" "$(externs | awk '$NF == "crc32" && $1 ~ /^[0-9]+$/ { print $1 }')" 39
+externs | grep -q 'called most by early  often.sqt:16 (39 times)'
+check "the place that calls most" $? "$report"
+is "the last calls are thirty" "$(latest | grep -c .)" 30
+is "the latest call is among them" "$(latest | grep -c 'adler32, late  often.sqt:20')" 1
+is "references counted in a function" "$(references | awk '/  build  / { print $1, $2; exit }')" "999 999"
+is "references of values put into an array" "$(references | awk '/  keep  / { print $1; exit }')" 100
+is "references by type" "$(references | awk '$3 == "Node" { print $1 }')" 1099
+is "allocations of a function" "$(section 'allocations' | awk '/  build  / { print $1, $2 }')" "1000 32000"
+
 echo "lab: $((checks - failures))/$checks checks passed"
 [ "$failures" = 0 ]

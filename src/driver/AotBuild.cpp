@@ -119,7 +119,7 @@ std::unique_ptr<lir::Module> lowerProgram(const hir::Module &module,
     std::string error;
     // `lab` wants the lines of the calls, without changing the code
     auto lowered = lowerChecked(module, error, options.debugger, !options.profileOutput.empty(),
-                                options.lab != nullptr);
+                                options.lab != nullptr, options.lab != nullptr);
     if (!lowered) {
         std::fprintf(stderr, "saqut: %s\n", error.c_str());
         return nullptr;

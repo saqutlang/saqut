@@ -45,6 +45,7 @@ void Recorder::enter(uint32_t number, Site at) {
         site = at;
         object = nullptr;
         operationWaited = 0;
+        operationStart = last;
     }
     become(node);
 }
@@ -55,6 +56,8 @@ void Recorder::leave() {
         // however often the operation was woken, it waited once
         if (operationWaited)
             recordWait(*this, waitStart, operationWaited, false, false);
+        if (operation >= often.firstExtern)
+            often.externCalled({operationStart, last - operationStart, operation, site});
         operation = kRootNumber;
         site = nullptr;
         object = nullptr;

@@ -10,6 +10,9 @@ namespace saqut::rt::lab {
 
 namespace {
 
+// The green thread the calling OS thread runs: only it can be asked about its heap.
+thread_local GreenThread *tRunning = nullptr;
+
 size_t bucketOf(uint64_t duration) {
     if (duration < 4)
         return duration;
@@ -132,6 +135,7 @@ void workerStarted(int index) {
 void threadRunning(GreenThread *thread, int worker, bool reserved) {
     if (!gSession)
         return;
+    tRunning = thread;
     Shard &shard = shardHere();
     std::lock_guard<std::mutex> lock(shard.lock);
     WorkerStats &stats = shard.worker;
@@ -157,6 +161,7 @@ void threadRunning(GreenThread *thread, int worker, bool reserved) {
 
 // Back on the worker's loop, the thread's context saved.
 void threadStopped(GreenThread *thread) {
+    tRunning = nullptr;
     if (!gSession)
         return;
     Shard &shard = shardHere();
@@ -222,6 +227,14 @@ void standInStarted(int atOnce) {
     uint64_t most = all.mostAtOnce.load();
     while (most < uint64_t(atOnce) && !all.mostAtOnce.compare_exchange_weak(most, atOnce)) {
     }
+}
+
+void allocated(size_t bytes) {
+    if (!gSession || !tRunning)
+        return;
+    Recorder *recorder = slot<Recorder *>(tRunning, saqut::lab::kRecorderSlot);
+    if (recorder)
+        recorder->often.allocated(functionOf(*recorder, false), bytes);
 }
 
 } // namespace saqut::rt::lab

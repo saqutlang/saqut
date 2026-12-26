@@ -46,6 +46,7 @@ void Program::add(const Recorder &recorder, bool running) {
         return;
     for (size_t i = 0; i < functions; ++i)
         totals[i] += recorder.counts[i];
+    often.add(recorder.often);
     folded += const_cast<Tree &>(recorder.tree).folded();
     uint32_t origin = originNumber(recorder.origin);
     ++perOrigin[origin - kThreadNumbers];

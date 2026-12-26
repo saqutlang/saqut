@@ -10,7 +10,7 @@
 namespace saqut::rt::lab {
 
 struct Entry {
-    char kind; // 'u' user, 's' standard library, 'r' runtime operation
+    char kind; // 'u' user, 's' standard library, 'r' runtime operation, 'x' C function
     unsigned line;
     std::string file, name;
 };
@@ -29,6 +29,8 @@ struct Program {
     std::vector<std::string> origins;
     std::vector<size_t> perOrigin; // how many threads
     Waits waits;
+    Frequencies often;
+    std::vector<RcKey> rcKeys;
     uint64_t folded = 0;
     size_t threads = 0;
 
@@ -40,6 +42,9 @@ struct Program {
 
 // `milliseconds`: of the whole run; `ticksPerMillisecond` converts the tree's times.
 struct Session;
+// Extern calls, counts of references and allocations (runtime/lab/FrequencyReport.cpp).
+void writeFrequencies(std::FILE *out, const Program &program, uint64_t startTicks,
+                      double ticksPerMillisecond);
 void writeReport(std::FILE *out, Session &session, double milliseconds, double ticksPerMillisecond);
 // Where `recorder` is: the call of its running operation, or else (the call is inside the standard
 // library only) the definition of the innermost function of the program.

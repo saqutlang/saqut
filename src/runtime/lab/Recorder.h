@@ -1,6 +1,7 @@
 // What one green thread records about itself. Only its own thread writes it.
 #pragma once
 
+#include "runtime/lab/Frequencies.h"
 #include "runtime/lab/Tree.h"
 #include "runtime/lab/Waits.h"
 
@@ -35,7 +36,7 @@ struct Recorder {
     uint32_t operation = kRootNumber;
     Site site = nullptr;
     Object *object = nullptr; // the channel or mutex it works on
-    uint64_t operationWaited = 0, waitStart = 0, switchedAt = 0;
+    uint64_t operationWaited = 0, operationStart = 0, waitStart = 0, switchedAt = 0;
     struct Held {
         Object *mutex;
         uint64_t since;
@@ -43,6 +44,7 @@ struct Recorder {
     };
     std::vector<Held> held; // the mutexes this thread is inside
     std::string origin;     // "main thread", "thread spawned at ..."
+    Frequencies often;
 
   private:
     void become(Node *node);
