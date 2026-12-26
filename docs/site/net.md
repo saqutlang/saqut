@@ -1,9 +1,217 @@
 ---
 title: "net"
 description: "Open TCP connections and listen for them."
+tableOfContents:
+  maxHeadingLevel: 4
 ---
 
 **TCP** is the way two programs send a stream of bytes to each other over a network. One side **listens** on a numbered **port**; the other **connects** to it. After that both can write and read. The `net` module does this. For web pages use [`http`](/http/), which is built for that protocol.
+
+## Reference
+
+Every name the `net` module exports. Methods need no import.
+
+**Error types**: an entry names the `type` of its [error](/errors/). "The system's reason" means the type follows what the operating system reports (`NotFound`, `AlreadyExists`, `PermissionDenied`, `InvalidArgument`, `Closed`, `ConnectionFailed`, `TimedOut`, `LimitReached`, `Unsupported` or `Other`), and `e.code` holds its name, such as `"ENOENT"`.
+
+### tcpListen
+
+```saqut signature
+Result<Listener> tcpListen(
+    address : string,
+    port : int
+)
+```
+
+Listens for TCP connections.
+
+**Parameters**
+
+- **address** (`string`): a numeric address: `"127.0.0.1"` (this computer only), `"0.0.0.0"` (all IPv4) or `"::"` (all IPv4 and IPv6). Names are not looked up
+- **port** (`int`): 0 to 65535; with `0` the system picks a free one
+
+**Returns**: a [`Listener`](/net/#listener).
+
+**Errors**
+
+- The address is not numeric or the port is out of range.
+- The system refuses, for example because the port is in use.
+
+**Error type**: `InvalidArgument` for a bad address, port or option, `NotFound` for a name with no address; otherwise the system's reason.
+
+### tcpConnect
+
+```saqut signature
+Result<Connection> tcpConnect(
+    host : string,
+    port : int,
+    timeout : int
+)
+```
+
+Connects to another program. The addresses of a name are tried in turn.
+
+**Parameters**
+
+- **host** (`string`): a host name or a numeric address
+- **port** (`int`): 1 to 65535
+- **timeout** (`int`): the most milliseconds for the lookup and all attempts together, at least 1
+
+**Returns**: a [`Connection`](/net/#connection).
+
+**Errors**
+
+- The host, the port or the timeout is not valid, or the name has no address.
+- Nobody listens there (connection refused), or the time is over.
+
+**Error type**: `InvalidArgument` for a bad address, port or option, `NotFound` for a name with no address; otherwise the system's reason.
+
+### Listener
+
+```saqut signature
+struct Listener {
+    id : long;
+    port : int;
+}
+```
+
+A listening socket, made by [`tcpListen`](/net/#tcplisten).
+
+**Fields**
+
+- **id** (`long`): the number the library uses for the listener; do not change it
+- **port** (`int`): the port it really listens on
+
+#### Listener.accept
+
+```saqut signature
+Result<opt<Connection>> accept()
+```
+
+Waits for the next client.
+
+**Returns**: a [`Connection`](/net/#connection), or `null` once the listener is closed.
+
+**Errors**: The system cannot take the connection.
+
+**Error type**: The system's reason.
+
+#### Listener.close
+
+```saqut signature
+void close()
+```
+
+Stops listening. A waiting `accept` gives `null`. Open connections go on.
+
+### Connection
+
+```saqut signature
+struct Connection {
+    id : long;
+    remoteAddress : string;
+    remotePort : int;
+}
+```
+
+One TCP connection, made by [`tcpConnect`](/net/#tcpconnect) or [`Listener.accept`](/net/#listeneraccept). Close it when you are done.
+
+**Fields**
+
+- **id** (`long`): the number the library uses for the connection; do not change it
+- **remoteAddress** (`string`): the numeric address of the other side
+- **remotePort** (`int`): the port of the other side
+
+#### Connection.read
+
+```saqut signature
+Result<byte[]> read(max : int)
+```
+
+Waits for at least one byte and reads what has arrived.
+
+**Parameters**
+
+- **max** (`int`): the largest number of bytes to return, at least 1
+
+**Returns**: the bytes; an empty array when the other side has finished.
+
+**Errors**
+
+- The value of `max` is below 1, or the timeout is negative.
+- The time set with [`Connection.setTimeout`](/net/#connectionsettimeout) is over. The connection stays open.
+- The connection is closed or has broken.
+
+**Error type**: `TimedOut` when the time is over, `Closed` for a closed connection; otherwise the system's reason.
+
+#### Connection.write
+
+```saqut signature
+Result<void> write(data : byte[])
+```
+
+Writes all of the data and waits while the other side does not take it. Two writes at the same time take turns.
+
+**Parameters**
+
+- **data** (`byte[]`): the bytes to send
+
+**Errors**: The connection is closed or breaks, or the time is over. After such an error the connection is closed, because it is unknown how much went out.
+
+**Error type**: `TimedOut` when the time is over, `Closed` for a closed connection; otherwise the system's reason.
+
+#### Connection.setTimeout
+
+```saqut signature
+void setTimeout(milliseconds : int)
+```
+
+Sets the longest wait of a later `read` or `write` without any progress.
+
+**Parameters**
+
+- **milliseconds** (`int`): the limit; `0`, the default, waits for ever. A negative value makes `read` and `write` fail
+
+#### Connection.close
+
+```saqut signature
+void close()
+```
+
+Closes the connection. A thread that waits in `read` or `write` wakes with an error. Closing again does nothing.
+
+#### Connection.localAddress
+
+```saqut signature
+Result<string> localAddress()
+```
+
+Asks the address on your side.
+
+**Returns**: the numeric address of this end of the connection.
+
+**Errors**: The connection is closed.
+
+**Error type**: `Closed`.
+
+### lookup
+
+```saqut signature
+Result<string[]> lookup(name : string)
+```
+
+Finds the numeric addresses of a host name. It waits at most 30 seconds.
+
+**Parameters**
+
+- **name** (`string`): a host name; a numeric address gives itself
+
+**Returns**: the addresses, in the order of the system, without repeats.
+
+**Errors**: The name is not valid or has no address, or the time is over.
+
+**Error type**: `NotFound` for a name with no address, `TimedOut` when the time is over; otherwise the system's reason.
+
+## First example
 
 This program is a server that sends back what it receives (an *echo* server), and a client, in one file:
 
@@ -77,16 +285,7 @@ hello
 
 ## Members
 
-- `Result<Listener> tcpListen(address : string, port : int)`<br />the address is a number: `"127.0.0.1"`, `"0.0.0.0"` (all IPv4) or `"::"` (all IPv4 and IPv6); names are not looked up
-- `Result<Connection> tcpConnect(host : string, port : int, timeout : int)`<br />a name or an address; the timeout covers the lookup and all attempts, at least 1
-- `Result<opt<Connection>> accept()` on a `Listener`<br />`null` once the listener is closed
-- `Result<byte[]> read(max : int)`, `Result<void> write(data : byte[])`
-- `void setTimeout(milliseconds : int)`<br />the longest wait of a later `read` or `write`; `0` (the default) waits for ever
-- `void close()` on a `Connection` or a `Listener`
-- `Result<string> localAddress()`<br />the address of this end
-- `Result<string[]> lookup(name : string)`<br />the numeric addresses of a host name; waits at most 30 seconds
-
-A `Connection` is a [struct](/structs/) with `id`, `remoteAddress` and `remotePort`. A `Listener` has `id` and `port`.
+In the reference: [`tcpListen`](/net/#tcplisten), [`tcpConnect`](/net/#tcpconnect), [`Listener.accept`](/net/#listeneraccept), [`Connection.read`](/net/#connectionread), [`Connection.write`](/net/#connectionwrite), [`Connection.setTimeout`](/net/#connectionsettimeout), [`Connection.close`](/net/#connectionclose), [`Listener.close`](/net/#listenerclose), [`Connection.localAddress`](/net/#connectionlocaladdress), [`lookup`](/net/#lookup).
 
 Bytes can arrive in pieces that do not match the writes. If your messages have a shape, for example lines, collect the pieces until you have a whole one.
 

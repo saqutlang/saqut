@@ -43,7 +43,7 @@ syntax is frozen.
 | Debug information for gdb and lldb | Experimental |
 | Files, paths, standard input and output, encodings, system information, time, other programs and signals | Beta |
 | `Map`, `Set`, JSON, CSV, XML, regular expressions, TCP and HTTP | Beta |
-| Calling C libraries from saQut | Planned |
+| [Calling C libraries](/c-libraries/) from saQut | Beta |
 | Single-file installation | Planned |
 
 What the next release brings is on the [roadmap](/roadmap/).

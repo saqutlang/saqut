@@ -1,9 +1,177 @@
 ---
 title: "log"
 description: "Write timestamped messages with levels, to standard error or to a file."
+tableOfContents:
+  maxHeadingLevel: 4
 ---
 
 A **log** is the list of messages a program writes about what it is doing. The `log` module puts the time and a **level** in front of each one. A level says how serious it is: `Debug`, `Info`, `Warn`, `Error`.
+
+## Reference
+
+`LogLevel`, `Logger`, `newLogger` and `logToFile` need an import from `"log"`; methods need none. A line that cannot be written to the file goes to standard error with the reason, and the program continues.
+
+**Error types**: an entry names the `type` of its [error](/errors/). "The system's reason" means the type follows what the operating system reports (`NotFound`, `AlreadyExists`, `PermissionDenied`, `InvalidArgument`, `Closed`, `ConnectionFailed`, `TimedOut`, `LimitReached`, `Unsupported` or `Other`), and `e.code` holds its name, such as `"ENOENT"`.
+
+### newLogger
+
+```saqut signature
+Logger newLogger(level : LogLevel)
+```
+
+A logger to standard error. The level word is colored when standard error is a terminal and `NO_COLOR` is not set.
+
+**Parameters**
+
+- **level** (`LogLevel`): lines below it are dropped
+
+### logToFile
+
+```saqut signature
+Result<Logger> logToFile(path : string)
+Result<Logger> logToFile(
+    path : string,
+    level : LogLevel
+)
+```
+
+A logger that appends to a file, creating it; without colors.
+
+**Parameters**
+
+- **path** (`string`): the file
+- **level** (`LogLevel`): the default is `Info`
+
+**Errors**: The file cannot be opened.
+
+**Error type**: The system's reason.
+
+### Logger
+
+```saqut signature
+struct Logger {
+    level : LogLevel;
+    fields : string;
+    file : opt<File>;
+    colored : bool;
+}
+```
+
+Where lines go and from which level. It may be sent to a thread.
+
+**Fields**
+
+- **level** (`LogLevel`): the lowest level written
+- **fields** (`string`): the text [`Logger.with`](/log/#loggerwith) collected
+- **file** (`opt<File>`): the file, `null` for standard error
+- **colored** (`bool`): whether the level word is colored
+
+#### Logger.with
+
+```saqut signature
+Logger with(key : string, value : string)
+Logger with(key : string, value : int)
+Logger with(key : string, value : long)
+Logger with(key : string, value : double)
+Logger with(key : string, value : bool)
+```
+
+A new logger whose lines end with `key=value`; the old one does not change.
+
+**Parameters**
+
+- **key** (`string`): field name
+- **value** (`string` or `int` or `long` or `double` or `bool`): field value
+
+#### Logger.debug
+
+```saqut signature
+void debug(message : string)
+```
+
+Writes one line at level `Debug`; nothing if the logger starts higher.
+
+**Parameters**
+
+- **message** (`string`): the text of the line
+
+#### Logger.info
+
+```saqut signature
+void info(message : string)
+```
+
+Writes one line at level `Info`; nothing if the logger starts higher.
+
+**Parameters**
+
+- **message** (`string`): the text of the line
+
+#### Logger.warn
+
+```saqut signature
+void warn(message : string)
+```
+
+Writes one line at level `Warn`; nothing if the logger starts higher.
+
+**Parameters**
+
+- **message** (`string`): the text of the line
+
+#### Logger.error
+
+```saqut signature
+void error(message : string)
+```
+
+Writes one line at level `Error`; nothing if the logger starts higher.
+
+**Parameters**
+
+- **message** (`string`): the text of the line
+
+#### Logger.isEnabled
+
+```saqut signature
+bool isEnabled(level : LogLevel)
+```
+
+Says whether a line of this level would be written; use it to skip useless work.
+
+**Parameters**
+
+- **level** (`LogLevel`): the level
+
+#### Logger.close
+
+```saqut signature
+void close()
+```
+
+Closes the file of this logger and of those made from it with `with`; standard error stays open.
+
+### LogLevel
+
+```saqut signature
+enum LogLevel {
+    Debug,
+    Info,
+    Warn,
+    Error
+}
+```
+
+How serious a line is.
+
+**Values**
+
+- **Debug**: details
+- **Info**: normal events
+- **Warn**: something odd
+- **Error**: a failure
+
+## First example
 
 ```saqut fragment title="first.sqt"
 import { newLogger, Logger, LogLevel } from "log";
@@ -35,18 +203,6 @@ The time is in UTC and differs on every run.
 - `with(key, value)` returns a new logger whose lines end with `key=value`. The old logger does not change. The value can be a `string`, `int`, `long`, `double` or `bool`.
 
 The level word is colored when standard error is a terminal and `NO_COLOR` is not set.
-
-## Members
-
-- `Logger newLogger(level : LogLevel)`
-- `Result<Logger> logToFile(path : string)`<br />appends to a file, creating it; from `Info`, without colors
-- `Result<Logger> logToFile(path : string, level : LogLevel)`
-- `Logger with(key : string, value : ...)`
-- `void debug(message : string)`, `void info(...)`, `void warn(...)`, `void error(...)`
-- `bool isEnabled(level : LogLevel)`<br />would a line of this level be written? Use it to skip work nobody will see
-- `void close()`<br />closes the file of the logger (and of loggers made from it with `with`); standard error stays open
-
-`LogLevel` is an [enum](/enums/) with `Debug`, `Info`, `Warn` and `Error`. `Logger` is a [struct](/structs/) with `level`, `fields`, `file` and `colored`.
 
 ## Writing to a file
 
@@ -115,7 +271,7 @@ Result<void> run() {
     log.debug("not written: the file logger starts at Info");
 
     let done : channel<int> = channel<int>(1);
-    spawn work(copy log.with("thread", "a"), done);
+    spawn work(log.with("thread", "a"), done);
     done.receive();
     log.close();
 
@@ -138,9 +294,6 @@ false
 true
 INFO  worker ran thread=a
 ```
-
-For a file logger made with `with`, write `copy` even when you do not keep it: without it the program stops with `value is still referenced elsewhere`.
-
 ## Common mistake
 
 The folder of the log file must exist:

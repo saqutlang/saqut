@@ -34,6 +34,26 @@ Every variable also has a **type**, the kind of value it holds. `10` is a whole 
 
 `score = 25;` puts a new value in the same variable. `=` means "put the value on the right into the name on the left", not "is equal to".
 
+## Names
+
+A name is made of the English letters `a` to `z` and `A` to `Z`, digits and `_`. It cannot start with a digit. Upper and lower case are different: `score` and `Score` are two names.
+
+Some words belong to the language and cannot be names. Besides words you write in programs, such as `int`, `if` or `return`, these are also reserved: `interface`, `virtual`, `override`, `extends`, `implements`, `protected`, `super`, `weak`, `static`, `in`, `unsafe`, `is`, `match`, `union`, `abstract`, `constructor`, `async`, `await`, `try`, `throw`, `finally`, `operator`, `typeof`, `instanceof`, `macro`, `defer`.
+
+```saqut title="reserved.sqt"
+int main() {
+    let match = 1;
+    return 0;
+}
+```
+
+```text error
+reserved.sqt:2:9: error: `match` is a reserved word and cannot be a name [UnsupportedSyntax]
+hint: the word is reserved: choose another name
+```
+
+The words from `is` to `defer` in that list are still allowed as the name of a struct or class field, a method or an enum value.
+
 ## Constants
 
 `const` declares a name that cannot be given another value. Use `const` by default and `let` when the value has to change.

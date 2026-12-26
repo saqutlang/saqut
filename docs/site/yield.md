@@ -173,7 +173,7 @@ int main() {
 
 ```text error
 missing.sqt:3:26: error: cannot initialize string variable `label` with opt<string> [TypeMismatch]
-hint: convert explicitly with `as`
+hint: it may be `null`: take the value out with `x else { ... }`, or give another one with `x ?? other`
 ```
 
 Branches with different types:

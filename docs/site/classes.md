@@ -323,7 +323,7 @@ int main() {
 
 ```text error
 iteronevar.sqt:39:5: error: `Team` gives a key and a value in each round [TypeMismatch]
-  hint: write a name for the key and one for the value, or walk `keys()`
+  hint: write a name for the key and one for the value
 ```
 
 ## Common mistakes

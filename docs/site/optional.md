@@ -132,7 +132,7 @@ int main() {
 
 ```text error
 direct.sqt:3:19: error: cannot initialize int variable `b` with opt<int> [TypeMismatch]
-hint: convert explicitly with `as`
+hint: it may be `null`: take the value out with `x else { ... }`, or give another one with `x ?? other`
 ```
 
 A plain type cannot be `null`:

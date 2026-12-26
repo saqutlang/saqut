@@ -72,6 +72,26 @@ int main() {
 ***
 ```
 
+## Building a list with the loop
+
+A loop can also give an [array](/arrays/): each `yield` adds one element and the loop goes on.
+
+```saqut title="squares.sqt"
+int main() {
+    let squares : int[] = for (let i = 1; i <= 5; i += 1) {
+        yield i * i;
+    };
+    print(squares.toString());
+    return 0;
+}
+```
+
+```text output
+[1, 4, 9, 16, 25]
+```
+
+Mind the `;` in the last `};`: the loop is part of the `let squares` line here. Skip this if it is too much on a first read; [yield](/yield/) explains it in full.
+
 ## Common mistake
 
 A variable declared in the header exists only inside the loop:

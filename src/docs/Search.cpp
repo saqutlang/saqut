@@ -73,6 +73,16 @@ bool isCalled(const std::string &declared, const std::string &name) {
     return full == name || full.substr(full.rfind('.') + 1) == name;
 }
 
+// The part without the entries that follow, when the list that names `name` stands before them.
+std::string_view listedIn(std::string_view markdown, const std::vector<Entry> &entries,
+                          const std::string &name) {
+    if (entries.empty())
+        return markdown;
+    std::string_view before = markdown.substr(0, markdown.find(entries[0].markdown));
+    std::vector<std::string> names = signatureNames(before);
+    return std::find(names.begin(), names.end(), name) == names.end() ? markdown : before;
+}
+
 std::vector<Place> membersNamed(const Library &library, const std::string &name) {
     std::vector<Place> places;
     for (const Page *page : referencePages(library)) {
@@ -95,7 +105,8 @@ std::vector<Place> membersNamed(const Library &library, const std::string &name)
             // the entries' own names come first and are already placed
             for (size_t i = entries.size(); i < listed.size(); ++i)
                 if (lower(listed[i]) == name) {
-                    places.push_back({page, part, listed[i], page->name + "." + listed[i]});
+                    Part shown = {part.heading, listedIn(part.markdown, entries, listed[i])};
+                    places.push_back({page, shown, listed[i], page->name + "." + listed[i]});
                     break;
                 }
         }
@@ -193,6 +204,11 @@ std::vector<const Page *> pagesAbout(const Library &library, std::string_view wo
         if (long count = timesAsCode(page.body, wanted))
             byCode.emplace_back(-count, &page);
     }
+    // `struct` is what the page `structs` is about, not one of its places
+    for (const Page *page : named)
+        if (compilerMutation() != 492 &&
+            (lower(page->name) == wanted + "s" || lower(page->name) == wanted + "es"))
+            return {page};
     if (!named.empty()) { // the title says it; the headings are further reading
         named.insert(named.end(), byHeading.begin(), byHeading.end());
         return named;

@@ -28,7 +28,9 @@ go
 
 ## Line by line
 
-`enum Color { Red, Green, Blue }` declares the type. A value is written `Color.Green`. A [`switch`](/switch/) over an enum must handle every value, so adding a value shows you every place to update.
+`enum Color { Red, Green, Blue }` declares the type. A value is written `Color.Green`. A [`switch`](/switch/) over an enum must handle every value, so adding a value shows you every place to update. Each `case` ends by itself: no `break` is needed.
+
+A comma after the last name is allowed: `enum Color { Red, Green, Blue, }`.
 
 ## Numbers behind the names
 

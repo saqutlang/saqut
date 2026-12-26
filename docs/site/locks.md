@@ -53,7 +53,7 @@ If a thread panics inside a `lock` block, the value may be half changed. The mut
 
 ## atomic
 
-An **atomic** is a single value whose operations cannot be interrupted. It is for counters and flags. It exists for `int`, `long`, `uint` and `bool`.
+An **atomic** is a single value whose operations cannot be interrupted. It is for counters and flags. It exists for `int`, `long`, `uint`, `bool` and [`decimal`](/decimal/#with-threads).
 
 ```saqut title="atomic.sqt"
 void visit(counter : atomic<int>, done : channel<bool>) {
@@ -80,7 +80,7 @@ int main() {
 2000
 ```
 
-Its operations are `get`, `set`, `add`, `sub` and `compareExchange(expected, desired)`, which changes the value only if it equals `expected` and says whether it did. `bool` has no `add` and `sub`.
+Its operations are `get`, `set`, `add`, `sub` and `compareExchange(expected, desired)`, which changes the value only if it equals `expected` and says whether it did. `bool` has no `add` and `sub`. With `decimal`, `add` and `sub` panic on overflow, as ordinary `decimal` arithmetic does.
 
 ```saqut title="ops.sqt"
 int main() {

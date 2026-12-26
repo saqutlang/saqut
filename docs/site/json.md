@@ -1,9 +1,460 @@
 ---
 title: "json"
 description: "Read and write JSON, a common text format for data."
+tableOfContents:
+  maxHeadingLevel: 4
 ---
 
 **JSON** is a text format that many programs use to exchange data. It has numbers, texts, `true`, `false`, `null`, lists `[...]` and objects `{...}`, which are lists of named values. The `json` module reads it into a `Json` value and writes it back.
+
+## Reference
+
+Every name the `json` module exports. Methods need no import.
+
+**Error types**: an entry names the `type` of its [error](/errors/).
+
+### parseJson
+
+```saqut signature
+Result<Json> parseJson(text : string)
+```
+
+Reads a whole text as one JSON value. The text must follow the standard: no comments, no comma after the last item, no name twice in an object, no byte order mark, at most 512 levels.
+
+**Parameters**
+
+- **text** (`string`): the JSON text
+
+**Returns**: a [`Json`](/json/#json).
+
+**Errors**: The text is not valid JSON; the message names the line, the column and what was expected.
+
+**Error type**: `LimitReached` for more than 512 levels, `InvalidData` for the other cases.
+
+### newJsonObject
+
+```saqut signature
+Json newJsonObject()
+```
+
+Makes an empty object.
+
+**Returns**: a [`Json`](/json/#json).
+
+### newJsonArray
+
+```saqut signature
+Json newJsonArray()
+```
+
+Makes an empty list.
+
+**Returns**: a [`Json`](/json/#json).
+
+### Json
+
+```saqut signature
+struct Json {
+    tag : JsonKind;
+    payload : string;
+    contents : opt<JsonContents>;
+}
+```
+
+One JSON value: a number, a text, `true`, `false`, `null`, a list or an object. Get one from [`parseJson`](/json/#parsejson), [`newJsonObject`](/json/#newjsonobject) or [`newJsonArray`](/json/#newjsonarray). The type has no fields for you to use.
+
+**Fields**
+
+- **tag** (`JsonKind`): used by the library
+- **payload** (`string`): used by the library
+- **contents** (`opt<JsonContents>`): used by the library
+
+#### Json.isNull
+
+```saqut signature
+bool isNull()
+```
+
+Is the value `null`?
+
+**Returns**: `true` or `false`.
+
+#### Json.isBool
+
+```saqut signature
+bool isBool()
+```
+
+Is the value `true` or `false`?
+
+**Returns**: `true` or `false`.
+
+#### Json.isNumber
+
+```saqut signature
+bool isNumber()
+```
+
+Is the value a number?
+
+**Returns**: `true` or `false`.
+
+#### Json.isString
+
+```saqut signature
+bool isString()
+```
+
+Is the value a text?
+
+**Returns**: `true` or `false`.
+
+#### Json.isArray
+
+```saqut signature
+bool isArray()
+```
+
+Is the value a list?
+
+**Returns**: `true` or `false`.
+
+#### Json.isObject
+
+```saqut signature
+bool isObject()
+```
+
+Is the value an object?
+
+**Returns**: `true` or `false`.
+
+#### Json.asString
+
+```saqut signature
+Result<string> asString()
+```
+
+Gives the text.
+
+**Returns**: the text.
+
+**Errors**: The value is not a text.
+
+**Error type**: `InvalidData`.
+
+#### Json.asBool
+
+```saqut signature
+Result<bool> asBool()
+```
+
+Gives the `bool`.
+
+**Returns**: the value.
+
+**Errors**: The value is not `true` or `false`.
+
+**Error type**: `InvalidData`.
+
+#### Json.asInt
+
+```saqut signature
+Result<int> asInt()
+```
+
+Gives the number as an `int`. A number keeps its text until you ask, so nothing is rounded on the way.
+
+**Returns**: the number.
+
+**Errors**: The value is not a number, is written with a point or an exponent, or does not fit an `int`.
+
+**Error type**: `InvalidData`.
+
+#### Json.asLong
+
+```saqut signature
+Result<long> asLong()
+```
+
+Like [`Json.asInt`](/json/#jsonasint), as a `long`.
+
+**Returns**: the number.
+
+**Errors**: The value is not a number, is written with a point or an exponent, or does not fit a `long`.
+
+**Error type**: `InvalidData`.
+
+#### Json.asDouble
+
+```saqut signature
+Result<double> asDouble()
+```
+
+Gives the number as a `double`.
+
+**Returns**: the number.
+
+**Errors**: The value is not a number.
+
+**Error type**: `InvalidData`.
+
+#### Json.has
+
+```saqut signature
+bool has(name : string)
+```
+
+Is there a field with this name?
+
+**Parameters**
+
+- **name** (`string`): the field name
+
+**Returns**: `true` or `false`; `false` when the value is not an object.
+
+#### Json.get
+
+```saqut signature
+Result<Json> get(name : string)
+```
+
+Gives the value of a field.
+
+**Parameters**
+
+- **name** (`string`): the field name
+
+**Returns**: a [`Json`](/json/#json).
+
+**Errors**: The value is not an object, or the field is missing.
+
+**Error type**: `NotFound` for a missing field, `InvalidData` when the value is not an object.
+
+#### Json.getString
+
+```saqut signature
+Result<string> getString(name : string)
+```
+
+[`Json.get`](/json/#jsonget) and [`Json.asString`](/json/#jsonasstring) in one step.
+
+**Parameters**
+
+- **name** (`string`): the field name
+
+**Returns**: the text.
+
+**Errors**: The field is missing or is not a text, or the value is not an object.
+
+**Error type**: `NotFound` for a missing field, `InvalidData` for another kind.
+
+#### Json.getBool
+
+```saqut signature
+Result<bool> getBool(name : string)
+```
+
+[`Json.get`](/json/#jsonget) and [`Json.asBool`](/json/#jsonasbool) in one step.
+
+**Parameters**
+
+- **name** (`string`): the field name
+
+**Returns**: the value.
+
+**Errors**: As for [`Json.get`](/json/#jsonget) and [`Json.asBool`](/json/#jsonasbool).
+
+**Error type**: `NotFound` for a missing field, `InvalidData` for another kind.
+
+#### Json.getInt
+
+```saqut signature
+Result<int> getInt(name : string)
+```
+
+[`Json.get`](/json/#jsonget) and [`Json.asInt`](/json/#jsonasint) in one step.
+
+**Parameters**
+
+- **name** (`string`): the field name
+
+**Returns**: the number.
+
+**Errors**: As for [`Json.get`](/json/#jsonget) and [`Json.asInt`](/json/#jsonasint).
+
+**Error type**: `NotFound` for a missing field, `InvalidData` for another kind.
+
+#### Json.getLong
+
+```saqut signature
+Result<long> getLong(name : string)
+```
+
+[`Json.get`](/json/#jsonget) and [`Json.asLong`](/json/#jsonaslong) in one step.
+
+**Parameters**
+
+- **name** (`string`): the field name
+
+**Returns**: the number.
+
+**Errors**: As for [`Json.get`](/json/#jsonget) and [`Json.asLong`](/json/#jsonaslong).
+
+**Error type**: `NotFound` for a missing field, `InvalidData` for another kind.
+
+#### Json.getDouble
+
+```saqut signature
+Result<double> getDouble(name : string)
+```
+
+[`Json.get`](/json/#jsonget) and [`Json.asDouble`](/json/#jsonasdouble) in one step.
+
+**Parameters**
+
+- **name** (`string`): the field name
+
+**Returns**: the number.
+
+**Errors**: As for [`Json.get`](/json/#jsonget) and [`Json.asDouble`](/json/#jsonasdouble).
+
+**Error type**: `NotFound` for a missing field, `InvalidData` for another kind.
+
+#### Json.items
+
+```saqut signature
+Result<Json[]> items()
+```
+
+Gives the values of a list. It is the list's own array, so a later `push` shows in it.
+
+**Returns**: an array of [`Json`](/json/#json).
+
+**Errors**: The value is not a list.
+
+**Error type**: `InvalidData`.
+
+#### Json.keys
+
+```saqut signature
+Result<string[]> keys()
+```
+
+Gives the field names of an object, in the order they were read or set.
+
+**Returns**: a new array of names.
+
+**Errors**: The value is not an object.
+
+**Error type**: `InvalidData`.
+
+#### Json.count
+
+```saqut signature
+Result<int> count()
+```
+
+Counts the items of a list or the fields of an object.
+
+**Returns**: the number.
+
+**Errors**: The value is neither a list nor an object.
+
+**Error type**: `InvalidData`.
+
+#### Json.set
+
+```saqut signature
+void set(name : string, value : Json)
+void set(name : string, value : string)
+void set(name : string, value : int)
+void set(name : string, value : long)
+void set(name : string, value : double)
+void set(name : string, value : bool)
+```
+
+Puts a field into an object, or replaces it. A `Json` value is not copied: changing it later changes what the object holds.
+
+**Parameters**
+
+- **name** (`string`): the field name
+- **value** (`Json` or `string` or `int` or `long` or `double` or `bool`): the new value
+
+Calling it on a value that is not an object stops the program with a [panic](/errors/).
+
+#### Json.push
+
+```saqut signature
+void push(value : Json)
+void push(value : string)
+void push(value : int)
+void push(value : long)
+void push(value : double)
+void push(value : bool)
+```
+
+Adds a value to the end of a list. A `Json` value is not copied.
+
+**Parameters**
+
+- **value** (`Json` or `string` or `int` or `long` or `double` or `bool`): the value to add
+
+Calling it on a value that is not a list stops the program with a [panic](/errors/).
+
+#### Json.setNull
+
+```saqut signature
+void setNull(name : string)
+```
+
+Sets a field to `null`.
+
+**Parameters**
+
+- **name** (`string`): the field name
+
+It panics on a value that is not an object, like [`Json.set`](/json/#jsonset).
+
+#### Json.pushNull
+
+```saqut signature
+void pushNull()
+```
+
+Adds `null` to the end of a list.
+
+It panics on a value that is not a list, like [`Json.push`](/json/#jsonpush).
+
+#### Json.toString
+
+```saqut signature
+Result<string> toString()
+```
+
+Writes the value as JSON without spaces.
+
+**Returns**: the text.
+
+**Errors**: A text or a name is not UTF-8, a number is infinite or "not a number", or there are more than 512 levels, which includes a list that holds itself.
+
+**Error type**: `InvalidArgument` for a text that is not UTF-8 or a number that cannot be written, `LimitReached` for more than 512 levels.
+
+#### Json.toPrettyString
+
+```saqut signature
+Result<string> toPrettyString()
+```
+
+Like [`Json.toString`](/json/#jsontostring), with one field or item per line, indented by two spaces.
+
+**Returns**: the text.
+
+**Errors**: As for [`Json.toString`](/json/#jsontostring).
+
+**Error type**: `InvalidArgument` for a text that is not UTF-8 or a number that cannot be written, `LimitReached` for more than 512 levels.
+
+## First example
 
 ```saqut title="first.sqt"
 import { parseJson, Json } from "json";
@@ -35,31 +486,29 @@ In a saQut [string](/strings/), `{` and `}` are written twice. A text that comes
 
 ## Reading
 
-- `Result<Json> parseJson(text : string)`<br />the whole text as one value; the error names the line and the column
+In the reference: [`parseJson`](/json/#parsejson).
 
 The text must follow the JSON standard: no comments, no comma after the last item, no name twice in an object, no byte order mark, at most 512 levels of nesting.
 
 `Json` is the type of every value. These members ask what a value is, and none of them fails:
 
-- `bool isNull()`, `bool isBool()`, `bool isNumber()`, `bool isString()`, `bool isArray()`, `bool isObject()`
+In the reference: [`Json.isNull`](/json/#jsonisnull), [`Json.isBool`](/json/#jsonisbool), [`Json.isNumber`](/json/#jsonisnumber), [`Json.isString`](/json/#jsonisstring), [`Json.isArray`](/json/#jsonisarray), [`Json.isObject`](/json/#jsonisobject).
 
 These give the value itself and fail when it is another kind:
 
-- `Result<string> asString()`, `Result<bool> asBool()`, `Result<int> asInt()`, `Result<long> asLong()`, `Result<double> asDouble()`
+In the reference: [`Json.asString`](/json/#jsonasstring), [`Json.asBool`](/json/#jsonasbool), [`Json.asInt`](/json/#jsonasint), [`Json.asLong`](/json/#jsonaslong), [`Json.asDouble`](/json/#jsonasdouble).
 
 `asInt` and `asLong` accept only a number written without a point or an exponent that fits the type. A number keeps its text until you ask for a type, so nothing is rounded on the way.
 
 For an object:
 
-- `bool has(name : string)`<br />is there a field with this name; `false` for a value that is not an object
-- `Result<Json> get(name : string)`<br />the value of a field
-- `getString`, `getBool`, `getInt`, `getLong`, `getDouble`, each with `(name : string)`<br />`get` and the matching `as...` in one step
-- `Result<string[]> keys()`<br />the names, in the order they were read or set
+In the reference: [`Json.has`](/json/#jsonhas), [`Json.get`](/json/#jsonget).
+In the reference: [`Json.getString`](/json/#jsongetstring), [`Json.getBool`](/json/#jsongetbool), [`Json.getInt`](/json/#jsongetint), [`Json.getLong`](/json/#jsongetlong), [`Json.getDouble`](/json/#jsongetdouble).
+In the reference: [`Json.keys`](/json/#jsonkeys).
 
 For a list or an object:
 
-- `Result<Json[]> items()`<br />the values of a list; it is the list's own array, so `push` shows in it
-- `Result<int> count()`<br />number of items or fields
+In the reference: [`Json.items`](/json/#jsonitems), [`Json.count`](/json/#jsoncount).
 
 ```saqut title="read.sqt"
 import { parseJson, Json } from "json";
@@ -158,12 +607,7 @@ number 5e+09
 
 ## Writing
 
-- `Json newJsonObject()`, `Json newJsonArray()`<br />an empty object or list
-- `void set(name : string, value)`<br />puts a field into an object, or replaces it
-- `void push(value)`<br />adds to the end of a list
-- `void setNull(name : string)`, `void pushNull()`<br />the same with `null`
-- `Result<string> toString()`<br />the value as JSON without spaces
-- `Result<string> toPrettyString()`<br />one field or item per line, indented by two spaces
+In the reference: [`newJsonObject`](/json/#newjsonobject), [`newJsonArray`](/json/#newjsonarray), [`Json.set`](/json/#jsonset), [`Json.push`](/json/#jsonpush), [`Json.setNull`](/json/#jsonsetnull), [`Json.pushNull`](/json/#jsonpushnull), [`Json.toString`](/json/#jsontostring), [`Json.toPrettyString`](/json/#jsontoprettystring).
 
 The value given to `set` and `push` is a `Json`, `string`, `int`, `long`, `double` or `bool`. A `Json` is not copied: changing it later changes what the container holds.
 

@@ -1,9 +1,453 @@
 ---
 title: "map and set"
 description: "Find a value by its key with Map, keep each value once with Set."
+tableOfContents:
+  maxHeadingLevel: 4
 ---
 
 A **map** stores values under keys. You give the key `"apple"` and get back the number stored for it. A **set** stores values without repeats. The two come from the `map` and `set` modules.
+
+## Reference
+
+Every name the `map` and `set` modules export. Methods need no import. `K` and `T` stand for a [key type](#which-types-can-be-keys), `V` for any type.
+
+### Map
+
+```saqut signature
+class Map<K : Hashable, V> {
+    Map();
+}
+```
+
+Stores values under keys. Make one with `new Map<K, V>()`. It keeps the keys in the order they were first added.
+
+#### Map.set
+
+```saqut signature
+void set(key : K, value : V)
+```
+
+Stores a value. A key that is already there keeps its place in the order.
+
+**Parameters**
+
+- **key** (`K`): the key
+- **value** (`V`): the value
+
+#### Map.get
+
+```saqut signature
+opt<V> get(key : K)
+```
+
+Finds the value of a key.
+
+**Parameters**
+
+- **key** (`K`): the key
+
+**Returns**: the value, or `null` when the key is not there (see [opt](/optional/)).
+
+#### Map.getOr
+
+```saqut signature
+V getOr(key : K, fallback : V)
+```
+
+Like [`Map.get`](/map/#mapget), with a value of your own for a missing key.
+
+**Parameters**
+
+- **key** (`K`): the key
+- **fallback** (`V`): what to return when the key is not there
+
+**Returns**: the value or `fallback`.
+
+#### Map.has
+
+```saqut signature
+bool has(key : K)
+```
+
+Is the key there?
+
+**Parameters**
+
+- **key** (`K`): the key
+
+**Returns**: `true` or `false`.
+
+#### Map.remove
+
+```saqut signature
+bool remove(key : K)
+```
+
+Removes a key and its value.
+
+**Parameters**
+
+- **key** (`K`): the key
+
+**Returns**: `false` when the key was not there.
+
+#### Map.length
+
+```saqut signature
+int length()
+```
+
+Counts the keys.
+
+**Returns**: the number.
+
+#### Map.clear
+
+```saqut signature
+void clear()
+```
+
+Removes everything.
+
+#### Map.keys
+
+```saqut signature
+K[] keys()
+```
+
+Copies the keys into a new array, in order. Changing the map later does not change it.
+
+**Returns**: the array.
+
+#### Map.values
+
+```saqut signature
+V[] values()
+```
+
+Like [`Map.keys`](/map/#mapkeys), for the values.
+
+**Returns**: the array.
+
+#### Map.entries
+
+```saqut signature
+Entry<K, V>[] entries()
+```
+
+Like [`Map.keys`](/map/#mapkeys), for pairs.
+
+**Returns**: an array of [`Entry`](/map/#entry).
+
+#### Map.forEach
+
+```saqut signature
+void forEach(action : void(K, V))
+```
+
+Calls a function with every key and value. Inside it you may change the value of a key, but you may not add or remove a key: that panics.
+
+**Parameters**
+
+- **action** (`void(K, V)`): the function to call
+
+#### Map.iterator
+
+```saqut signature
+MapIterator<K, V> iterator()
+```
+
+Makes the walker that `for..in` uses. You do not need to call it.
+
+**Returns**: a [`MapIterator`](/map/#mapiterator-class).
+
+### mapOf
+
+```saqut signature
+Map<K, V> mapOf<K : Hashable, V>(
+    entries : Entry<K, V>[]
+)
+```
+
+Builds a map from pairs. A repeated key keeps its first place and its last value.
+
+**Parameters**
+
+- **entries** (`Entry<K, V>[]`): the pairs
+
+**Returns**: a `Map<K, V>`.
+
+### Set
+
+```saqut signature
+class Set<T : Hashable> {
+    Set();
+}
+```
+
+Holds each value once, in the order they were added. Make one with `new Set<T>()`.
+
+#### Set.add
+
+```saqut signature
+bool add(value : T)
+```
+
+Adds a value.
+
+**Parameters**
+
+- **value** (`T`): the value
+
+**Returns**: `false` when it was already there.
+
+#### Set.has
+
+```saqut signature
+bool has(value : T)
+```
+
+Is the value there?
+
+**Parameters**
+
+- **value** (`T`): the value
+
+**Returns**: `true` or `false`.
+
+#### Set.remove
+
+```saqut signature
+bool remove(value : T)
+```
+
+Removes a value.
+
+**Parameters**
+
+- **value** (`T`): the value
+
+**Returns**: `false` when it was not there.
+
+#### Set.length
+
+```saqut signature
+int length()
+```
+
+Counts the values.
+
+**Returns**: the number.
+
+#### Set.clear
+
+```saqut signature
+void clear()
+```
+
+Removes everything.
+
+#### Set.items
+
+```saqut signature
+T[] items()
+```
+
+Copies the values into a new array, in order.
+
+**Returns**: the array.
+
+#### Set.iterator
+
+```saqut signature
+SetIterator<T> iterator()
+```
+
+Makes the walker that `for..in` uses.
+
+**Returns**: a [`SetIterator`](/map/#setiterator-class).
+
+#### Set.union
+
+```saqut signature
+Set<T> union(other : Set<T>)
+```
+
+The values that are in either set.
+
+**Parameters**
+
+- **other** (`Set<T>`): the second set
+
+**Returns**: a new set; both inputs stay as they are.
+
+#### Set.intersect
+
+```saqut signature
+Set<T> intersect(other : Set<T>)
+```
+
+The values that are in both sets.
+
+**Parameters**
+
+- **other** (`Set<T>`): the second set
+
+**Returns**: a new set.
+
+#### Set.subtract
+
+```saqut signature
+Set<T> subtract(other : Set<T>)
+```
+
+The values of this set that are not in the other.
+
+**Parameters**
+
+- **other** (`Set<T>`): the second set
+
+**Returns**: a new set.
+
+### setOf
+
+```saqut signature
+Set<T> setOf<T : Hashable>(items : T[])
+```
+
+Builds a set from an array. Repeated values are kept once.
+
+**Parameters**
+
+- **items** (`T[]`): the values
+
+**Returns**: a `Set<T>`.
+
+### Entry
+
+```saqut signature
+struct Entry<K, V> {
+    key : K;
+    value : V;
+}
+```
+
+One key with its value.
+
+**Fields**
+
+- **key** (`K`): the key
+- **value** (`V`): the value
+
+### MapIterator class
+
+```saqut signature
+class MapIterator<K : Hashable, V> {
+    MapIterator(
+        items_ : opt<Entry<K, V>>[],
+        changes_ : long[]
+    );
+}
+```
+
+The walker that `for..in` uses on a map. You get one from [`Map.iterator`](/map/#mapiterator); you do not construct it yourself.
+
+**Parameters**
+
+- **items_**: used by the library
+- **changes_**: used by the library
+
+#### MapIterator.next
+
+```saqut signature
+bool next()
+```
+
+Moves to the next key.
+
+**Returns**: `false` when there is none left.
+
+It panics when a key was added or removed since the walk began.
+
+#### MapIterator.stale
+
+```saqut signature
+bool stale()
+```
+
+Was a key added or removed since the walk began?
+
+**Returns**: `true` or `false`.
+
+#### MapIterator.key
+
+```saqut signature
+K key()
+```
+
+The key the walker is at.
+
+**Returns**: the key.
+
+#### MapIterator.value
+
+```saqut signature
+V value()
+```
+
+The value the walker is at.
+
+**Returns**: the value.
+
+### SetIterator class
+
+```saqut signature
+class SetIterator<T : Hashable> {
+    SetIterator(
+        walk_ : MapIterator<T, bool>
+    );
+}
+```
+
+The walker that `for..in` uses on a set. You get one from [`Set.iterator`](/map/#setiterator); you do not construct it yourself.
+
+**Parameters**
+
+- **walk_**: used by the library
+
+#### SetIterator.next
+
+```saqut signature
+bool next()
+```
+
+Moves to the next value.
+
+**Returns**: `false` when there is none left.
+
+It panics when a value was added or removed since the walk began.
+
+#### SetIterator.stale
+
+```saqut signature
+bool stale()
+```
+
+Was a value added or removed since the walk began?
+
+**Returns**: `true` or `false`.
+
+#### SetIterator.value
+
+```saqut signature
+T value()
+```
+
+The value the walker is at.
+
+**Returns**: the value.
+
+## First example
 
 Counting words is the usual first program for a map:
 
@@ -39,20 +483,9 @@ green: 1
 
 ## Map members
 
-- `void set(key : K, value : V)`<br />stores a value; a key that is already there keeps its place in the order
-- `opt<V> get(key : K)`<br />the value, or `null` when the key is not there (see [opt](/optional/))
-- `V getOr(key : K, fallback : V)`<br />the value, or `fallback`
-- `bool has(key : K)`<br />is the key there
-- `bool remove(key : K)`<br />removes the key; `false` when it was not there
-- `int length()`<br />the number of keys
-- `void clear()`<br />removes everything
-- `K[] keys()`, `V[] values()`<br />a new [array](/arrays/) of the keys or of the values
-- `Entry<K, V>[] entries()`<br />a new array of pairs; an `Entry` is a [struct](/structs/) with the fields `key` and `value`
-- `void forEach(action : void(K, V))`<br />calls a function with every key and value
-- `MapIterator<K, V> iterator()`<br />what `for..in` uses; you do not need to call it
-- `Map<K, V> mapOf(entries : Entry<K, V>[])`<br />a function that builds a map from pairs; a repeated key keeps its first place and its last value
+In the reference: [`Map`](/map/#map), [`Map.set`](/map/#mapset), [`Map.get`](/map/#mapget), [`Map.getOr`](/map/#mapgetor), [`Map.has`](/map/#maphas), [`Map.remove`](/map/#mapremove), [`Map.length`](/map/#maplength), [`Map.clear`](/map/#mapclear), [`Map.keys`](/map/#mapkeys), [`Map.values`](/map/#mapvalues), [`Map.entries`](/map/#mapentries), [`Map.forEach`](/map/#mapforeach), [`Map.iterator`](/map/#mapiterator), [`MapIterator`](/map/#mapiterator-class), [`Entry`](/map/#entry), [`mapOf`](/map/#mapof).
 
-The `iterator()` walker has `next()`, `key()`, `value()` and `stale()` (true after a key was added or removed). The module exports it as `MapIterator`. How to give your own class such a walker is on the [classes](/classes/) page.
+How to give your own class the walker that `for..in` needs is on the [classes](/classes/) page.
 
 ```saqut title="lookup.sqt"
 import { Map } from "map";
@@ -164,14 +597,7 @@ int main() {
 
 A `Set<T>` holds each value once. It keeps the order in which the values were added.
 
-- `bool add(value : T)`<br />adds; `false` when it was already there
-- `bool has(value : T)`, `bool remove(value : T)`, `int length()`, `void clear()`
-- `T[] items()`<br />a new array of the values
-- `Set<T> union(other : Set<T>)`<br />values of either set
-- `Set<T> intersect(other : Set<T>)`<br />values in both
-- `Set<T> subtract(other : Set<T>)`<br />values of this set that are not in the other
-- `SetIterator<T> iterator()`<br />what `for..in` uses; its type is `SetIterator`, with `next()`, `value()` and `stale()`
-- `Set<T> setOf(items : T[])`<br />a function that builds a set from an array
+In the reference: [`Set`](/map/#set), [`Set.add`](/map/#setadd), [`Set.has`](/map/#sethas), [`Set.remove`](/map/#setremove), [`Set.length`](/map/#setlength), [`Set.clear`](/map/#setclear), [`Set.items`](/map/#setitems), [`Set.union`](/map/#setunion), [`Set.intersect`](/map/#setintersect), [`Set.subtract`](/map/#setsubtract), [`Set.iterator`](/map/#setiterator), [`SetIterator`](/map/#setiterator-class), [`setOf`](/map/#setof).
 
 The three set operations make a new set and leave both inputs as they are.
 

@@ -1,9 +1,332 @@
 ---
 title: "cli"
 description: "Read options and arguments from the command line of your program."
+tableOfContents:
+  maxHeadingLevel: 4
 ---
 
 The words written after a program's name, as in `greet --loud Ada`, are its **command line**. A word that starts with `-` is usually an **option** (`--greeting Hi`) or a **flag**, an option without a value (`--loud`). The other words are **arguments**. The `cli` module reads them for you and writes the help text. It is a module for your own programs; the `saqut` command itself is on the [command line page](/cli/).
+
+## Reference
+
+[`newCli`](/cli-module/#newcli) needs an import from `"cli"`; methods need none. Mistakes in a declaration are reported by [`Cli.parse`](/cli-module/#cliparse).
+
+**Error types**: an entry names the `type` of its [error](/errors/).
+
+### newCli
+
+```saqut signature
+Cli newCli(
+    name : string,
+    description : string
+)
+```
+
+Starts the description of a program.
+
+**Parameters**
+
+- **name** (`string`): program name
+- **description** (`string`): the line its help shows
+
+### Cli
+
+```saqut signature
+struct Cli {
+    name : string;
+    description : string;
+    path : string;
+    options : CliOption[];
+    arguments : CliArgument[];
+    commands : Cli[];
+    problems : string[];
+}
+```
+
+A command and what it takes. Make one with [`newCli`](/cli-module/#newcli); fill it with its methods.
+
+**Fields**
+
+- **name** (`string`): name of the program or subcommand
+- **description** (`string`): the line its help shows
+- **path** (`string`): used by the module; do not change
+- **options** (`CliOption[]`): used by the module; do not change
+- **arguments** (`CliArgument[]`): used by the module; do not change
+- **commands** (`Cli[]`): used by the module; do not change
+- **problems** (`string[]`): used by the module; do not change
+
+#### Cli.option
+
+```saqut signature
+void option(
+    name : string,
+    short : string,
+    valueName : string,
+    help : string
+)
+```
+
+Adds an option that takes a value: `--name V`, `--name=V`, `-n V` or `-nV`.
+
+**Parameters**
+
+- **name** (`string`): long name, used as `--name`
+- **short** (`string`): one letter, or `""`
+- **valueName** (`string`): the word for the value in the help
+- **help** (`string`): the line in the help
+
+#### Cli.flag
+
+```saqut signature
+void flag(
+    name : string,
+    short : string,
+    help : string
+)
+```
+
+Adds an option without a value; short ones may be joined, `-vv`.
+
+**Parameters**
+
+- **name** (`string`): long name, used as `--name`
+- **short** (`string`): one letter, or `""`
+- **help** (`string`): the line in the help
+
+#### Cli.argument
+
+```saqut signature
+void argument(name : string, help : string)
+```
+
+Adds the next positional argument; the command line must have it.
+
+**Parameters**
+
+- **name** (`string`): name of the argument
+- **help** (`string`): the line in the help
+
+#### Cli.optionalArgument
+
+```saqut signature
+void optionalArgument(
+    name : string,
+    help : string
+)
+```
+
+Like [`Cli.argument`](/cli-module/#cliargument), but it may be left out.
+
+**Parameters**
+
+- **name** (`string`): name of the argument
+- **help** (`string`): the line in the help
+
+#### Cli.restArguments
+
+```saqut signature
+void restArguments(
+    name : string,
+    help : string
+)
+```
+
+Takes all positional words that are left, none or more.
+
+**Parameters**
+
+- **name** (`string`): name of the argument
+- **help** (`string`): the line in the help
+
+#### Cli.command
+
+```saqut signature
+Cli command(
+    name : string,
+    description : string
+)
+```
+
+Adds a subcommand with its own options and arguments.
+
+**Parameters**
+
+- **name** (`string`): the word on the command line
+- **description** (`string`): the line its help shows
+
+**Returns**: The new [`Cli`](/cli-module/#cli) to declare on.
+
+#### Cli.parse
+
+```saqut signature
+Result<CliResult> parse(words : string[])
+```
+
+Reads the words of a command line, usually `args()` of [`sys`](/sys/). `--help` and `-h` only make [`CliResult.wantsHelp`](/cli-module/#cliresultwantshelp) true. It never prints or stops the program.
+
+**Parameters**
+
+- **words** (`string[]`): the words
+
+**Errors**: A word is wrong or a required argument is missing (the message names it), or the declaration has a mistake.
+
+**Error type**: `InvalidArgument`.
+
+#### Cli.help
+
+```saqut signature
+string help()
+```
+
+The help text of this command, without a final newline.
+
+### CliResult
+
+```saqut signature
+struct CliResult {
+    root : Cli;
+    reached : Cli;
+    commandNames : string[];
+    declared : string[];
+    found : string[];
+    restWords : string[];
+    optionNames : string[];
+    optionValues : string[];
+    helpWanted : bool;
+}
+```
+
+What [`Cli.parse`](/cli-module/#cliparse) found. Ask it with its methods, not through the fields.
+
+**Fields**
+
+- **root** (`Cli`): used by the module; do not change
+- **reached** (`Cli`): used by the module; do not change
+- **commandNames** (`string[]`): used by the module; do not change
+- **declared** (`string[]`): used by the module; do not change
+- **found** (`string[]`): used by the module; do not change
+- **restWords** (`string[]`): used by the module; do not change
+- **optionNames** (`string[]`): used by the module; do not change
+- **optionValues** (`string[]`): used by the module; do not change
+- **helpWanted** (`bool`): used by the module; do not change
+
+#### CliResult.option
+
+```saqut signature
+opt<string> option(name : string)
+```
+
+The value of an option, the last one if given several times; `null` if not given.
+
+**Parameters**
+
+- **name** (`string`): long name, used as `--name`
+
+**Errors**: Panics if the name was never declared.
+
+#### CliResult.values
+
+```saqut signature
+string[] values(name : string)
+```
+
+Every value of an option, in order.
+
+**Parameters**
+
+- **name** (`string`): long name, used as `--name`
+
+**Errors**: Panics if the name was never declared.
+
+#### CliResult.flag
+
+```saqut signature
+bool flag(name : string)
+```
+
+Says whether the flag or option was given.
+
+**Parameters**
+
+- **name** (`string`): long name, used as `--name`
+
+**Errors**: Panics if the name was never declared.
+
+#### CliResult.count
+
+```saqut signature
+int count(name : string)
+```
+
+How many times it was given: 3 for `-vvv`.
+
+**Parameters**
+
+- **name** (`string`): long name, used as `--name`
+
+**Errors**: Panics if the name was never declared.
+
+#### CliResult.argument
+
+```saqut signature
+opt<string> argument(name : string)
+```
+
+A positional argument by name; `null` if left out.
+
+**Parameters**
+
+- **name** (`string`): name of the argument
+
+**Errors**: Panics if the name was never declared.
+
+#### CliResult.has
+
+```saqut signature
+bool has(name : string)
+```
+
+Says whether the positional argument was given.
+
+**Parameters**
+
+- **name** (`string`): name of the argument
+
+**Errors**: Panics if the name was never declared.
+
+#### CliResult.rest
+
+```saqut signature
+string[] rest()
+```
+
+The words [`Cli.restArguments`](/cli-module/#clirestarguments) took.
+
+#### CliResult.command
+
+```saqut signature
+opt<string> command()
+```
+
+The subcommand named, `"remote add"` for a nested one; `null` if none.
+
+#### CliResult.wantsHelp
+
+```saqut signature
+bool wantsHelp()
+```
+
+True when `--help` or `-h` was given: print [`CliResult.help`](/cli-module/#cliresulthelp) and stop.
+
+#### CliResult.help
+
+```saqut signature
+string help()
+```
+
+The help of the command the line named.
+
+## First example
 
 You describe what the program takes, then give the words to `parse`. [`args()`](/sys/) gives the words; run your program with `saqut run greet.sqt -- --loud Ada`.
 
@@ -68,39 +391,8 @@ Options:
 ## Line by line
 
 - `newCli(name, description)` starts the description.
-- `option(name, short, valueName, help)` takes a value. `short` is one letter or `""`.
-- `flag(name, short, help)` has no value.
-- `restArguments(name, help)` takes all words that are left.
 - `parse(words)` returns a [`Result<CliResult>`](/errors/). It never prints or stops the program.
 - `--help` and `-h` only make `wantsHelp()` true; print `help()` and stop.
-
-## Declaring
-
-On a `Cli`:
-
-- `void option(name : string, short : string, valueName : string, help : string)`
-- `void flag(name : string, short : string, help : string)`
-- `void argument(name : string, help : string)`<br />a positional argument that must be given
-- `void optionalArgument(name : string, help : string)`<br />one that may be left out
-- `void restArguments(name : string, help : string)`<br />all that are left, none or more
-- `Cli command(name : string, description : string)`<br />a subcommand, as in `git commit`
-- `Result<CliResult> parse(words : string[])`
-- `string help()`
-
-The function `Cli newCli(name : string, description : string)` makes a `Cli`.
-
-## Reading the result
-
-On a `CliResult`, ask by the long name:
-
-- `opt<string> option(name)`: the value, the last one if given several times
-- `string[] values(name)`: every value
-- `bool flag(name)`: was it given
-- `int count(name)`: how many times
-- `opt<string> argument(name)`, `bool has(name)`: a positional argument
-- `string[] rest()`: the words of `restArguments`
-- `opt<string> command()`: the subcommand named, `null` if none
-- `bool wantsHelp()`, `string help()`
 
 ## How words may be written
 

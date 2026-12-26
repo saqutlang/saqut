@@ -1,9 +1,175 @@
 ---
 title: "csv"
 description: "Read and write tables kept as comma separated text."
+tableOfContents:
+  maxHeadingLevel: 4
 ---
 
 **CSV** (comma separated values) is a simple text format for tables: one row per line, commas between the values. Spreadsheet programs can save and open it. The `csv` module reads and writes it.
+
+## Reference
+
+Names need an import from `"csv"`; methods need none. Every value is text: no types are guessed.
+
+**Error types**: an entry names the `type` of its [error](/errors/).
+
+### parseCsv
+
+```saqut signature
+Result<Csv> parseCsv(text : string)
+Result<Csv> parseCsv(
+    text : string,
+    separator : string
+)
+```
+
+Reads a table whose first line names the columns. A value in quotes may hold the separator, line breaks and doubled quotes (`""`).
+
+**Parameters**
+
+- **text** (`string`): the CSV text
+- **separator** (`string`): one ASCII character other than `"` and line breaks; the default is `,`
+
+**Errors**: The text is empty or malformed, rows differ in length, or a column name is empty or repeated. The message names the line and column. Another separator than allowed is an error too.
+
+**Error type**: `InvalidData` for a wrong text, `InvalidArgument` for a wrong separator.
+
+### Csv
+
+```saqut signature
+struct Csv {
+    header : CsvHeader;
+    records : CsvRow[];
+}
+```
+
+A table: column names and rows.
+
+**Fields**
+
+- **header** (`CsvHeader`): used by the module; do not change
+- **records** (`CsvRow[]`): used by the module; do not change
+
+#### Csv.names
+
+```saqut signature
+string[] names()
+```
+
+The column names, in order.
+
+#### Csv.rows
+
+```saqut signature
+CsvRow[] rows()
+```
+
+The rows, without the line of names.
+
+#### Csv.toString
+
+```saqut signature
+string toString()
+```
+
+The table as text: `,` between values, CRLF (two invisible characters) after every line. A value is quoted only when it has to be.
+
+### CsvRow
+
+```saqut signature
+struct CsvRow {
+    header : CsvHeader;
+    fields : string[];
+}
+```
+
+One row: a value for every column.
+
+**Fields**
+
+- **header** (`CsvHeader`): used by the module; do not change
+- **fields** (`string[]`): used by the module; do not change
+
+#### CsvRow.get
+
+```saqut signature
+Result<string> get(name : string)
+```
+
+The value in the column of this name.
+
+**Parameters**
+
+- **name** (`string`): column name
+
+**Errors**: There is no such column.
+
+**Error type**: `NotFound`.
+
+#### CsvRow.has
+
+```saqut signature
+bool has(name : string)
+```
+
+Says whether there is a column with this name.
+
+**Parameters**
+
+- **name** (`string`): column name
+
+#### CsvRow.values
+
+```saqut signature
+string[] values()
+```
+
+All values of the row, in column order.
+
+### parseCsvRecords
+
+```saqut signature
+Result<string[][]> parseCsvRecords(
+    text : string
+)
+Result<string[][]> parseCsvRecords(
+    text : string,
+    separator : string
+)
+```
+
+Reads a text without a line of names; every line is a row. All rows must have as many fields as the first.
+
+**Parameters**
+
+- **text** (`string`): the CSV text
+- **separator** (`string`): one ASCII character other than `"` and line breaks; the default is `,`
+
+**Errors**: The text is empty or malformed, or rows differ in length.
+
+**Error type**: `InvalidData` for a wrong text, `InvalidArgument` for a wrong separator.
+
+### newCsv
+
+```saqut signature
+Result<Csv> newCsv(
+    names : string[],
+    rows : string[][]
+)
+```
+
+Makes a table from column names and rows, to be written with [`Csv.toString`](/csv/#csvtostring).
+
+**Parameters**
+
+- **names** (`string[]`): column names
+- **rows** (`string[][]`): the rows of values
+
+**Errors**: No column, an empty or repeated name, or a row with another number of values.
+
+**Error type**: `InvalidArgument`.
+
+## First example
 
 ```saqut title="first.sqt"
 import { parseCsv, Csv, CsvRow } from "csv";
@@ -32,24 +198,6 @@ Kim lives in Izmir
 The first line holds the column names. `rows` gives the other lines, and `get` finds a value by its column name.
 
 ## Reading
-
-- `Result<Csv> parseCsv(text : string)`<br />a table whose first line names the columns
-- `Result<Csv> parseCsv(text : string, separator : string)`<br />the same with another separator: one ASCII character other than `"` and line breaks
-- `Result<string[][]> parseCsvRecords(text : string)`<br />a text without a line of names; every line is a row
-- `Result<string[][]> parseCsvRecords(text : string, separator : string)`<br />the same with another separator
-
-A value in quotes may hold the separator, line breaks and quotes written twice (`""`). Every value is text; no types are guessed, so convert with [`int.parse`](/errors/) and similar.
-
-A `Csv` has:
-
-- `string[] names()`<br />the column names
-- `CsvRow[] rows()`<br />the rows without the line of names
-
-A `CsvRow` has:
-
-- `Result<string> get(name : string)`<br />the value in this column; an error when there is no such column
-- `bool has(name : string)`<br />is there a column with this name
-- `string[] values()`<br />all values, in column order
 
 ```saqut title="row.sqt"
 import { parseCsv, Csv, CsvRow } from "csv";
@@ -108,11 +256,6 @@ a + b
 ```
 
 ## Writing
-
-- `Result<Csv> newCsv(names : string[], rows : string[][])`<br />a table from column names and rows
-- `string toString()`<br />the table as text
-
-A value is put in quotes only when it has to be. Every line ends with CR and LF, two invisible characters that the CSV standard uses.
 
 ```saqut title="write.sqt"
 import { newCsv, Csv } from "csv";

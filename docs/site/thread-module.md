@@ -1,6 +1,8 @@
 ---
 title: "thread"
 description: "Control how green threads wait and run."
+tableOfContents:
+  maxHeadingLevel: 4
 ---
 
 Functions that control [threads](/threads/).
@@ -32,13 +34,69 @@ main
 slow thread
 ```
 
-| Signature | What it does |
-|---|---|
-| `void sleep(milliseconds : int)` | the calling thread waits at least this long |
-| `void yieldNow()` | other ready threads run once |
-| `int cpuCount()` | number of processors |
-| `void setMaxRunning(count : int)` | at most this many operating system threads run at once; at least 1 |
-| `int maxRunning()` | that limit |
-| `void setPreemption(on : bool)` | `true` (default): a thread running over 10 ms while another is ready is interrupted; `false`: it gives up the processor only by itself |
-
 None of them returns an error.
+
+## Reference
+
+These functions need an import from `"thread"`.
+
+### sleep
+
+```saqut signature
+void sleep(milliseconds : int)
+```
+
+Makes the calling thread wait at least this long; other threads run meanwhile.
+
+**Parameters**
+
+- **milliseconds** (`int`): how long to wait
+
+### yieldNow
+
+```saqut signature
+void yieldNow()
+```
+
+Lets the other ready threads run once.
+
+### cpuCount
+
+```saqut signature
+int cpuCount()
+```
+
+Gives the number of processors.
+
+### setMaxRunning
+
+```saqut signature
+void setMaxRunning(count : int)
+```
+
+Sets how many operating system threads may run at once.
+
+**Parameters**
+
+- **count** (`int`): the limit; values below 1 count as 1
+
+### maxRunning
+
+```saqut signature
+int maxRunning()
+```
+
+Gives that limit.
+
+### setPreemption
+
+```saqut signature
+void setPreemption(on : bool)
+```
+
+With `true` (the default), a thread that runs over 10 ms while another one is ready is interrupted. With `false`, it gives up the processor only by itself: by waiting, [`sleep`](/thread-module/#sleep) or [`yieldNow`](/thread-module/#yieldnow).
+
+**Parameters**
+
+- **on** (`bool`): turns interrupting on or off
+

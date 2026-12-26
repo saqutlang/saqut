@@ -109,22 +109,67 @@ age cannot be negative
 
 ## What an Error knows
 
-An `Error` carries more than its text:
+An `Error` carries more than its text. The extra fields help your program decide what to do, and help you find where the failure started.
 
-| Field | Type | Meaning |
+| Field | Type | What it holds |
 |---|---|---|
 | `message` | `string` | what went wrong |
-| `type` | `ErrorType` | the kind of failure, to decide what to do |
-| `code` | `string` | the code of the system or the library, such as `"ENOENT"`; `""` when there is none |
-| `cause` | `opt<Error>` | the error that was wrapped |
-| `stack` | `string` | the path of the error: where it was built, then every `?` it passed |
+| `type` | `ErrorType` | the kind of failure |
+| `code` | `string` | the code from the system or a library, such as `"ENOENT"`; `""` when there is none |
+| `cause` | `opt<Error>` | the error that was wrapped, if any |
+| `stack` | `string` | the path of the error: where it was made, then every `?` it passed |
 
-`ErrorType` has the values `Other`, `NotFound`, `AlreadyExists`, `PermissionDenied`, `TimedOut`, `Closed`, `ConnectionFailed`, `InvalidData`, `InvalidArgument`, `Unsupported` and `LimitReached`. An `Error` is built in one of four ways:
+`ErrorType` is an [enum](/enums/) with the values `Other`, `NotFound`, `AlreadyExists`, `PermissionDenied`, `TimedOut`, `Closed`, `ConnectionFailed`, `InvalidData`, `InvalidArgument`, `Unsupported` and `LimitReached`. The errors of the standard library fill in the type, so you can choose by kind instead of reading the message:
 
-- `Error("message")`: the type is `ErrorType.Other`.
-- `Error("message", ErrorType.NotFound)`
-- `Error("message", ErrorType.NotFound, "code")`
-- `Error("message", cause)`: wraps another error and takes its `type` and `code`.
+The standard library chooses the kind by one rule:
+
+| Kind | Meaning |
+|---|---|
+| `InvalidArgument` | the value you gave is wrong |
+| `InvalidData` | the data that was read is damaged |
+| `NotFound` | what was looked for is not there |
+| `Unsupported` | it cannot be done here |
+| `LimitReached` | a limit was passed |
+| `Other` | none of the above |
+
+The other names say what they are. When the operating system reports the failure, its reason decides the kind.
+
+```saqut title="kind.sqt"
+import { readFile } from "fs";
+
+int main() {
+    let data : byte[] = readFile("settings.txt") catch e {
+        print(e.message);
+        print(e.type);
+        print(e.code);
+        if (e.type == ErrorType.NotFound) {
+            print("using the defaults");
+        }
+        yield [];
+    };
+    return 0;
+}
+```
+
+```text output
+readFile "settings.txt": No such file or directory
+NotFound
+ENOENT
+using the defaults
+```
+
+`ErrorType` is built in, like `Error`: you do not import it, and you cannot give your own type that name.
+
+### Making an error
+
+| Form | Result |
+|---|---|
+| `Error("message")` | the type is `ErrorType.Other` |
+| `Error("message", ErrorType.NotFound)` | with a type |
+| `Error("message", ErrorType.NotFound, "code")` | with a type and a code |
+| `Error("message", cause)` | wraps another error and takes its type and code |
+
+Wrapping adds what you were doing, and keeps the first error in `cause`:
 
 ```saqut title="why.sqt"
 Result<int> port(text : string) {
@@ -171,7 +216,7 @@ port out of range
 port (why.sqt:4:16)
 ```
 
-`stack` is not the call stack: it lists only the places this error went through, each as `function (file:line:column)`. A very long path is cut off after 32 places and says how many were left out. `cause`, `stack` and the errors of the standard library need no debug build.
+`stack` is not the list of all running functions. It has only the places this error went through, each as `function (file:line:column)`. After 32 places the rest are not written, and a last line says how many were left out. No `--debug` is needed for `cause` or `stack`.
 
 ## Ignoring a Result
 
@@ -196,13 +241,9 @@ int main() {
 done
 ```
 
-`saqut check` and the editor warn about it:
+`saqut run`, `saqut check`, `saqut build` and the editor warn about it. `run` writes the warning to the error output before the program starts:
 
-```sh
-saqut check warn.sqt
-```
-
-```text
+```text stderr
 warn.sqt:9:5: warning: the `Result<void>` of this call is ignored: a failure would go unnoticed [IgnoredResult]
   hint: handle the failure with `save(...) catch e { ... };` (`?` needs a function that returns a Result)
 ```

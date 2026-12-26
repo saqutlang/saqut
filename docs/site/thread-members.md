@@ -1,24 +1,173 @@
 ---
 title: "channel, mutex, atomic"
 description: "Every member of the types that threads share."
+tableOfContents:
+  maxHeadingLevel: 4
 ---
 
 These three types connect [threads](/threads/). They are part of the language: nothing is imported. `T` stands for the type of the value they hold.
 
-## channel
+## Reference
 
-[Channels](/channels/) introduces them. `channel<int>(4)` makes a channel with room for 4 values.
+`channel`, `mutex` and `atomic` are part of the language: nothing is imported.
 
-| Signature | What it does |
-|---|---|
-| `bool send(value : T)` | puts a value in, waits while the channel is full; `false` if it is closed |
-| `opt<T> receive()` | takes a value out, waits while there is none; `null` if it is closed and empty |
-| `void close()` | no more values will come; what is inside can still be received |
-| `void onMessage(callback : void(T))` | calls the function for every value; see [onMessage](/on-message/) |
-| `length : int` | number of values waiting |
-| `capacity : int` | the room given when the channel was made |
+### Channel
 
-`for..in` over a channel receives until it is closed and empty.
+```saqut signature
+channel<T>(capacity : int)
+```
+
+A queue between threads; `channel<int>(4)` has room for 4 values, `channel<int>(0)` none, so sender and receiver meet. [Channels](/channels/) introduces it.
+
+Two read only members: `length : int`, the number of values waiting (it may change right after you read it), and `capacity : int`. `for..in` over a channel receives until it is closed and empty.
+
+**Parameters**
+
+- **capacity** (`int`): how many values fit
+
+**Errors**: Panics if `capacity` is negative.
+
+#### Channel.send
+
+```saqut signature
+bool send(value : T)
+```
+
+Puts a value in; waits while the channel is full.
+
+**Parameters**
+
+- **value** (`T`): the value to send
+
+**Returns**: `false` if the channel is closed.
+
+#### Channel.receive
+
+```saqut signature
+opt<T> receive()
+```
+
+Takes a value out; waits while there is none.
+
+**Returns**: The value, or `null` when the channel is closed and empty.
+
+#### Channel.onMessage
+
+```saqut signature
+void onMessage(callback : void(T))
+```
+
+Registers a function that runs for every value; see [onMessage](/on-message/).
+
+**Parameters**
+
+- **callback** (`void(T)`): your function
+
+#### Channel.close
+
+```saqut signature
+void close()
+```
+
+Says that no more values will come. What is inside can still be received.
+
+### Mutex
+
+```saqut signature
+mutex<T>(value : T)
+```
+
+A value that one thread at a time may use. [Locks and atomics](/locks/) introduces it. Use it with `lock (m as name) { ... }`: it waits for the others, names the value for the block and unlocks at the closing brace.
+
+The value can be reached only through `lock`.
+
+**Parameters**
+
+- **value** (`T`): the first value
+
+**Errors**: If a thread stops with a panic inside the block, the next `lock` on that mutex panics too.
+
+### Atomic
+
+```saqut signature
+atomic<T>(value : T)
+```
+
+One value that threads change safely without a lock. It exists for `int`, `long`, `uint`, `bool` and `decimal`.
+
+**Parameters**
+
+- **value** (`T`): the first value
+
+#### Atomic.get
+
+```saqut signature
+T get()
+```
+
+Gives the value now.
+
+#### Atomic.set
+
+```saqut signature
+void set(next : T)
+```
+
+Replaces the value.
+
+**Parameters**
+
+- **next** (`T`): the new value
+
+#### Atomic.compareExchange
+
+```saqut signature
+bool compareExchange(
+    expected : T,
+    desired : T
+)
+```
+
+Changes the value to `desired` only if it equals `expected`.
+
+**Parameters**
+
+- **expected** (`T`): the value you think it has
+- **desired** (`T`): the new value
+
+**Returns**: Whether it changed.
+
+#### Atomic.add
+
+```saqut signature
+void add(amount : T)
+```
+
+Adds to the value. Not for `bool`.
+
+**Parameters**
+
+- **amount** (`T`): what to add
+
+**Errors**: On overflow, `decimal` always panics; `int`, `long` and `uint` panic with `--debug` and wrap around otherwise.
+
+#### Atomic.sub
+
+```saqut signature
+void sub(amount : T)
+```
+
+Subtracts from the value. Not for `bool`.
+
+**Parameters**
+
+- **amount** (`T`): what to subtract
+
+**Errors**: On overflow, `decimal` always panics; `int`, `long` and `uint` panic with `--debug` and wrap around otherwise.
+
+## Examples
+
+### A channel
 
 ```saqut title="channel.sqt"
 void sender(numbers : channel<int>) {
@@ -52,15 +201,7 @@ true
 false
 ```
 
-## mutex
-
-[Locks and atomics](/locks/) introduces it. `mutex<Total>({value = 0})` makes one around a value.
-
-| Form | What it does |
-|---|---|
-| `lock (m as name) { ... }` | waits until no other thread is inside, gives the value a name for the block, unlocks at the closing brace |
-
-The value can be reached in no other way. If a thread stops with a panic inside the block, the next `lock` on that mutex panics too.
+### A mutex
 
 ```saqut title="mutex.sqt"
 struct Total {
@@ -83,17 +224,7 @@ int main() {
 5
 ```
 
-## atomic
-
-`atomic<int>(0)` makes one with its first value. It exists for `int`, `long`, `uint` and `bool`.
-
-| Signature | What it does |
-|---|---|
-| `T get()` | the value now |
-| `void set(next : T)` | replaces the value |
-| `void add(amount : T)` | adds; not for `bool` |
-| `void sub(amount : T)` | subtracts; not for `bool` |
-| `bool compareExchange(expected : T, desired : T)` | changes the value to `desired` only if it equals `expected`; says whether it did |
+### An atomic
 
 ```saqut title="atomic.sqt"
 int main() {

@@ -1,9 +1,166 @@
 ---
 title: "regex"
 description: "Find, replace and split text with regular expressions."
+tableOfContents:
+  maxHeadingLevel: 4
 ---
 
 A **regular expression** is a short text that describes a pattern, for example "one or more digits". The `regex` module finds, replaces and splits text with such patterns.
+
+## Reference
+
+Names need an import from `"regex"`; methods need none.
+
+**Error types**: an entry names the `type` of its [error](/errors/).
+
+### compileRegex
+
+```saqut signature
+Result<Regex> compileRegex(
+    pattern : string,
+    flags : string
+)
+Result<Regex> compileRegex(pattern : string)
+```
+
+Turns a pattern into a [`Regex`](/regex/#regex).
+
+**Parameters**
+
+- **pattern** (`string`): the regular expression
+- **flags** (`string`): letters: `i` ignores case, `m` makes `^` and `$` work at every line, `s` lets `.` match a line break
+
+**Errors**: The pattern or a flag is invalid; the message says where.
+
+**Error type**: `InvalidArgument` for a wrong pattern or flag, `Unsupported` for a feature that does not exist here, such as a back reference, `LimitReached` for a pattern that is too large.
+
+### Regex
+
+```saqut signature
+struct Regex {
+    ops : int[];
+    first : int[];
+    second : int[];
+    classes : int[][];
+    word : int[];
+    names : string[];
+    multiline : bool;
+    depth : int;
+}
+```
+
+A compiled pattern, made by [`compileRegex`](/regex/#compileregex). It is a plain value: a thread gets its own copy.
+
+**Fields**
+
+- **ops** (`int[]`): used by the module; do not change
+- **first** (`int[]`): used by the module; do not change
+- **second** (`int[]`): used by the module; do not change
+- **classes** (`int[][]`): used by the module; do not change
+- **word** (`int[]`): used by the module; do not change
+- **names** (`string[]`): used by the module; do not change
+- **multiline** (`bool`): used by the module; do not change
+- **depth** (`int`): used by the module; do not change
+
+#### Regex.matches
+
+```saqut signature
+bool matches(text : string)
+```
+
+Says whether the pattern is found anywhere; write `^` and `$` to ask about the whole text.
+
+**Parameters**
+
+- **text** (`string`): the text to search
+
+#### Regex.find
+
+```saqut signature
+opt<Match> find(text : string)
+```
+
+The first match, or `null`.
+
+**Parameters**
+
+- **text** (`string`): the text to search
+
+#### Regex.findAll
+
+```saqut signature
+Match[] findAll(text : string)
+```
+
+Every match from left to right, without overlaps.
+
+**Parameters**
+
+- **text** (`string`): the text to search
+
+#### Regex.replace
+
+```saqut signature
+string replace(
+    text : string,
+    replacement : string
+)
+```
+
+Replaces every match.
+
+**Parameters**
+
+- **text** (`string`): the text to search
+- **replacement** (`string`): new text; `$1` is the first group, `$0` the whole match, `${name}` a named group, `$$` a dollar
+
+#### Regex.split
+
+```saqut signature
+string[] split(text : string)
+```
+
+The pieces between the matches. Groups of the pattern are put between the pieces.
+
+**Parameters**
+
+- **text** (`string`): the text to search
+
+### Match
+
+```saqut signature
+struct Match {
+    text : string;
+    start : int;
+    end : int;
+    groups : opt<string>[];
+    names : string[];
+}
+```
+
+One match. Positions are letters, so `text.slice(m.start, m.end) == m.text`.
+
+**Fields**
+
+- **text** (`string`): what was matched
+- **start** (`int`): first letter of the match
+- **end** (`int`): the letter after the match
+- **groups** (`opt<string>[]`): the groups; `groups[0]` is the first; `null` if a group took no part
+- **names** (`string[]`): the name of each group, empty for none
+
+#### Match.group
+
+```saqut signature
+opt<string> group(name : string)
+```
+
+The text of a named group; `null` if it took no part or there is none.
+
+**Parameters**
+
+- **name** (`string`): name of the group
+
+## First example
 
 ```saqut title="first.sqt"
 import { compileRegex, Regex, Match } from "regex";
@@ -60,13 +217,6 @@ Back references (`\1`) and look around (`(?=...)`) do not exist. In return, a se
 
 ## Making a Regex
 
-- `Result<Regex> compileRegex(pattern : string)`
-- `Result<Regex> compileRegex(pattern : string, flags : string)`
-
-The flags are letters: `i` ignores upper and lower case, `m` makes `^` and `$` work at every line, `s` lets `.` match a line break.
-
-A `Regex` is a plain value; a thread gets its own copy.
-
 ```saqut title="flags.sqt"
 import { compileRegex, Regex } from "regex";
 
@@ -98,21 +248,6 @@ true
 ```
 
 ## Searching
-
-- `bool matches(text : string)`<br />is the pattern found anywhere in the text; use `^` and `$` to ask about the whole
-- `opt<Match> find(text : string)`<br />the first match, or `null`
-- `Match[] findAll(text : string)`<br />every match from left to right, without overlaps
-
-A `Match` has these fields:
-
-- `text : string`<br />what was matched
-- `start : int`, `end : int`<br />positions in letters, as `slice` counts them
-- `groups : opt<string>[]`<br />the groups; `groups[0]` is the first; a group that took no part is `null`
-- `names : string[]`<br />the name of each group, empty for none
-
-and one member:
-
-- `opt<string> group(name : string)`<br />the group with this name, or `null`
 
 ```saqut title="groups.sqt"
 import { compileRegex, Regex, Match } from "regex";
@@ -152,11 +287,6 @@ year
 ```
 
 ## Replacing and splitting
-
-- `string replace(text : string, replacement : string)`<br />every match replaced
-- `string[] split(text : string)`<br />the pieces between the matches
-
-In the replacement, `$1` is the first group, `$0` the whole match, `$name` or `${name}` a named group and `$$` a dollar. When the pattern of `split` has groups, their text is put between the pieces.
 
 ```saqut title="all.sqt"
 import { compileRegex, Regex, Match } from "regex";

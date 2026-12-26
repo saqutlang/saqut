@@ -1,12 +1,51 @@
 ---
 title: "serialize"
 description: "Turn values into bytes and back, for caches and temporary storage."
+tableOfContents:
+  maxHeadingLevel: 4
 ---
 
-To **serialize** a value is to turn it into bytes, so that it can be kept in a file. To **deserialize** is to read the value back from those bytes. The `serialize` module has these two functions:
+To **serialize** a value is to turn it into bytes, so that it can be kept in a file. To **deserialize** is to read the value back from those bytes.
 
-- `byte[] serialize<T : Serializable>(value : T)`<br />the value as compact bytes
-- `Result<T> deserialize<T : Serializable>(data : byte[])`<br />the value the bytes hold; any other bytes are an error
+## Reference
+
+Both names need an import from `"serialize"`. The type must be `Serializable`: see [What can be serialized](/serialize/#what-can-be-serialized).
+
+**Error types**: an entry names the `type` of its [error](/errors/).
+
+### serialize
+
+```saqut signature
+byte[] serialize<T : Serializable>(
+    value : T
+)
+```
+
+The value as compact bytes. A struct or array reached twice is written once; cycles are kept.
+
+**Parameters**
+
+- **value** (`T`): the value
+
+### deserialize
+
+```saqut signature
+Result<T> deserialize<T : Serializable>(
+    data : byte[]
+)
+```
+
+Reads the value back. You write the type: `deserialize<City>(data)`.
+
+**Parameters**
+
+- **data** (`byte[]`): bytes from [`serialize`](/serialize/#serialize)
+
+**Errors**: The bytes are damaged or were written from another type.
+
+**Error type**: `InvalidData`.
+
+## First example
 
 ```saqut title="first.sqt"
 import { serialize, deserialize } from "serialize";
