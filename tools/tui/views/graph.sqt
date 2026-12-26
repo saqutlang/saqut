@@ -1,16 +1,11 @@
-// A row of numbers as a filled chart of block letters; the newest is at the right.
+// A row of numbers as a filled chart of block letters, the newest to the right.
 import { Frame, drawText, paint } from "../screen/frame.sqt";
 import { BACKGROUND, BORDER } from "../screen/color.sqt";
 import { Box } from "layout.sqt";
 
 const blocks : string[] = [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
 
-// `ceiling`: the value that fills the box. The newest is at the right.
-export void drawGraph(frame : Frame, box : Box, values : long[], ceiling : long, color : int) {
-    drawChart(frame, box, values, ceiling, color, false);
-}
-
-// `fromLeft`: while the values do not fill the box they start at its left side.
+// `ceiling`: the value that fills the box. `fromLeft`: while the values do not fill the box they start at its left side.
 export void drawChart(frame : Frame, box : Box, values : long[], ceiling : long, color : int,
                       fromLeft : bool) {
     let top : long = if (ceiling < 1) { yield 1 as long; } else { yield ceiling; };
