@@ -59,6 +59,36 @@ bool CallSiteEmitter::callsPanic(const FunctionInfo &info) const {
     return false;
 }
 
+namespace {
+
+bool declares(const StructInfo *interface, const std::string &name) {
+    for (const auto &method : interface->classInfo->methods)
+        if (method->name == name)
+            return true;
+    for (const StructInfo *parent : interface->classInfo->interfaces)
+        if (declares(parent, name))
+            return true;
+    return false;
+}
+
+} // namespace
+
+bool CallSiteEmitter::inInterfaceTable(const FunctionInfo &info) const {
+    for (const auto &type : program_.structs) {
+        bool derives = false, listed = false;
+        for (const StructInfo *at = type.get(); at != nullptr && at->classInfo != nullptr;
+             at = at->classInfo->base) {
+            derives = derives || at == info.methodOf;
+            for (const StructInfo *interface : at->classInfo->interfaces)
+                listed = listed || declares(interface, info.name);
+        }
+        // mutation 1176: the table gets a method with three hidden parameters
+        if (derives && listed && compilerMutation() != 1176)
+            return true;
+    }
+    return false;
+}
+
 void CallSiteEmitter::markSiteFunctions() {
     if (compilerMutation() == 142) // mutation 142: a std panic keeps pointing into std/*.sqt
         return;
@@ -82,6 +112,15 @@ void CallSiteEmitter::markSiteFunctions() {
             info->methodOf->name == "__Atomic_decimal" &&
             (info->name == "add" || info->name == "sub") &&
             compilerMutation() != 1110) // mutation 1110: the overflow points into std/sync.sqt
+            siteFunctions_.insert(info.get());
+    // The methods of `Random` that refuse their arguments: at the caller. A user's subclass may
+    // answer an interface with such a method, through a table that has no room for the site:
+    // then that method keeps its own place.
+    for (auto &info : program_.methods)
+        if (info->module->isStandard && info->methodOf != nullptr &&
+            info->methodOf->name == "Random" && !info->isConstructor && callsPanic(*info) &&
+            !inInterfaceTable(*info) &&
+            compilerMutation() != 1175) // mutation 1175: the panic points into std/random.sqt
             siteFunctions_.insert(info.get());
     bool changed = true;
     while (changed) {

@@ -1,0 +1,33 @@
+// A panic of a method of `Random` points at the call, like the module's functions do: from a
+// function, a loop and a chain of calls.
+// OUTPUT: 3
+// OUTPUT: done
+// PANIC_LINE: panic: low (5) is greater than high (1) at random_panic_at_caller.sqt:12:11 (thread spawned at random_panic_at_caller.sqt:28:5)
+// PANIC_LINE: panic: low (9) is greater than high (8) at random_panic_at_caller.sqt:18:15 (thread spawned at random_panic_at_caller.sqt:29:5)
+// PANIC_LINE: panic: invalid array capacity at random_panic_at_caller.sqt:23:11 (thread spawned at random_panic_at_caller.sqt:30:5)
+import { Random } from "random";
+
+void first() {
+    let generator : Random = new Random(1);
+    print(generator.randomInt(5, 1));
+}
+
+void inLoop() {
+    let generator : Random = new Random(1);
+    for (let i : int = 0; i < 3; i += 1) {
+        print(generator.randomLong(9, 8));
+    }
+}
+
+void bytes() {
+    print(new Random(2).randomBytes(-1).length);
+}
+
+int main() {
+    print(new Random(3).randomInt(3, 3));
+    spawn first();
+    spawn inLoop();
+    spawn bytes();
+    print("done");
+    return 0;
+}
