@@ -32,7 +32,7 @@ jobs:
     needs: llvm
     runs-on: ubuntu-24.04
     strategy:
-      fail-fast: false
+      fail-fast: false # a sweep takes hours: ten parts stay well below the 6 hours a job may take
       matrix:
         include:
           - {name: release, dir: build, flags: ""}
@@ -41,6 +41,12 @@ jobs:
           - {name: mutasyon-2, dir: build-mutation, flags: "-DSAQUT_MUTATION_TESTS=ON", shard: 2}
           - {name: mutasyon-3, dir: build-mutation, flags: "-DSAQUT_MUTATION_TESTS=ON", shard: 3}
           - {name: mutasyon-4, dir: build-mutation, flags: "-DSAQUT_MUTATION_TESTS=ON", shard: 4}
+          - {name: mutasyon-5, dir: build-mutation, flags: "-DSAQUT_MUTATION_TESTS=ON", shard: 5}
+          - {name: mutasyon-6, dir: build-mutation, flags: "-DSAQUT_MUTATION_TESTS=ON", shard: 6}
+          - {name: mutasyon-7, dir: build-mutation, flags: "-DSAQUT_MUTATION_TESTS=ON", shard: 7}
+          - {name: mutasyon-8, dir: build-mutation, flags: "-DSAQUT_MUTATION_TESTS=ON", shard: 8}
+          - {name: mutasyon-9, dir: build-mutation, flags: "-DSAQUT_MUTATION_TESTS=ON", shard: 9}
+          - {name: mutasyon-10, dir: build-mutation, flags: "-DSAQUT_MUTATION_TESTS=ON", shard: 10}
     name: test (${{ matrix.name }})
     steps:
       - uses: actions/checkout@v4
@@ -53,7 +59,7 @@ jobs:
       - name: Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build zlib1g-dev libzstd-dev libxml2-dev libsqlite3-0 libssl3 sqlite3 openssl
+          sudo apt-get install -y ninja-build zlib1g-dev libzstd-dev libxml2-dev libsqlite3-0 libssl3 sqlite3 openssl qemu-user
           echo "$PWD/llvm-install-shared/bin" >> "$GITHUB_PATH"
       - name: "lldb (apt.llvm.org, the major LLVM version of the compiler: 23)"
         run: |
@@ -89,6 +95,9 @@ jobs:
           scripts/rcopt_mutation.sh build-mutation/saqut
           scripts/builder_mutation.sh build-mutation/saqut-builder-tests
           scripts/frontend_mutation.sh build-mutation/frontendtest
+      - name: Mutation sweep (runtime)
+        if: ${{ matrix.shard == 2 }}
+        run: scripts/runtime_mutation.sh build-mutation/saqut
       # A mutation can turn a loop into an endless allocation. The limit kills only that program;
       # without it the whole runner dies.
       - name: Mutation sweep (compiler)
@@ -96,7 +105,7 @@ jobs:
         run: |
           sudo systemd-run --scope --quiet --uid="$(id -u)" --gid="$(id -g)" \
             -p MemoryMax=10G -p MemorySwapMax=0 -p OOMPolicy=continue \
-            env SHARD=${{ matrix.shard }}/4 PATH="$PATH" \
+            env SHARD=${{ matrix.shard }}/10 PATH="$PATH" \
             scripts/compiler_mutation.sh build-mutation/saqut build-asan-mutation/saqut
 
   # `build --cpu` executables on QEMU's processors (tests/cpu.sh, DECISIONS.md K-167). QEMU does not
