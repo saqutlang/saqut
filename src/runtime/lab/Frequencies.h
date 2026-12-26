@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <map>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -41,6 +42,8 @@ struct Frequencies {
     // `function`: its number, or anything larger: outside the program's functions.
     void allocated(uint32_t function, size_t bytes);
     void add(const Frequencies &other);
+    // Around the C calls of a running thread: the report of a signal reads them meanwhile.
+    mutable std::mutex lock;
 
     uint32_t firstExtern = UINT32_MAX; // the numbers from here on are C functions
     std::map<uint32_t, ExternTimes> externs;

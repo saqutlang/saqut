@@ -247,7 +247,7 @@ same_as_run site.sqt
 grep -q 'sleep, nap  site.sqt:5, main thread' report.txt
 check "an inlined function keeps its own line" $? "$report"
 same_as_run byvalue.sqt
-grep -q 'files and processes, run  byvalue.sqt:4, main thread' report.txt
+grep -q 'files and processes, run  byvalue.sqt:5[^,]*, main thread' report.txt
 check "a wait with no line of its own names the function" $? "$report"
 fold=1 same_as_run waiter.sqt
 tree | grep -q '|napper$'
@@ -261,7 +261,7 @@ grep -qE '^Threads were ready but waiting for a processor [0-9.]+ % of the time$
 check "the summary line" $? "$report"
 at_least "ready threads waited" "$(sed -n 's/.*waiting for a processor \([0-9]*\)\..*/\1/p' report.txt)" 30
 at_least "forced switches" "$(number 'forced to give up the processor')" 3
-card | grep -q 'spin  busy.sqt:'
+card | grep -q 'spin (busy.sqt:'
 check "the longest runs name the function" $? "$report"
 [ "$(card | awk '/^longest runs/ { f = 1; getline; next } f && NF { n++; if ($1 >= 5) long++ } END { print (n == 10 && long == 10) }')" = 1 ]
 check "the ten longest runs are the long ones" $? "$report"
@@ -301,9 +301,9 @@ check "a C call inside the library names the program's line and the library's" $
 section 'last calls into C' | grep -q 'extern ERR_clear_error, main  names.sqt:[0-9]* via openssl:'
 check "so does the list of the last calls" $? "$report"
 is "no place is unknown" "$(grep -c 'unknown place' report.txt)" 0
-section 'longest runs' | grep -q 'crunch  names.sqt:'
+section 'longest runs' | grep -q 'crunch (names.sqt:'
 check "a run is named after what had most of it" $? "$report"
-[ "$(section 'longest runs' | grep -c 'crunch  names.sqt:')" -ge 3 ]
+[ "$(section 'longest runs' | grep -c 'crunch (names.sqt:')" -ge 3 ]
 check "the long runs are crunch's" $? "$report"
 is "no name of the compiler's own" "$(grep -cE '__|\bm[0-9]+\.|\.of\.|sqt\.[A-Za-z]|array<|spawn\.arguments' report.txt)" 0
 for type in 'channel<int>' 'byte\[\]' 'Item\[\]' 'spawn arguments' 'Hasher'; do
@@ -350,10 +350,12 @@ is "numbers and times only grow" "$backwards" 0
 is "a running function has its time before it returns" "$busy" 1
 at_least "the number advances" "$last" 8
 is "the last picture says it is the end" "$(field pictures/now.json ended)" true
-is "its version" "$(field pictures/now.json version)" 1
+is "its version" "$(field pictures/now.json version)" 2
 is "a short window" "$([ "$(field pictures/now.json sleeps1s)" -lt 20 ] && echo yes)" yes
 is "a longer window" "$(field pictures/now.json sleeps10s)" 20
 is "the calls into C" "$(field pictures/now.json externs)" 20
+is "their totals" "$(field pictures/now.json total)" 20
+is "workers in the order of their numbers" "$(field pictures/now.json ordered)" true
 at_least "the workers" "$(field pictures/now.json workers)" 1
 at_least "memory" "$(field pictures/now.json allocations)" 1
 
@@ -378,6 +380,49 @@ is "and nothing has run" "$out" ""
 rm -rf pictures && mkdir pictures
 SAQUT_LAB_LIVE=$PWD/pictures/unasked.json lab recursion.sqt -o report.txt
 is "without --live nothing is written" "$(ls pictures)" ""
+rm -rf pictures one.txt
+
+# ---- a program that is stopped from outside
+stopped() { # signal number, expected exit status
+  rm -rf pictures report.txt && mkdir pictures
+  timeout 60 "$SAQUT" run stopped.sqt -- "$1" >/dev/null 2>&1
+  is "stopped by $1: run" $? "$2"
+  timeout 60 "$SAQUT" lab stopped.sqt --live pictures/now.json -o report.txt -- "$1" >.out 2>&1
+  is "stopped by $1: lab exits as run does" $? "$2"
+  grep -q '^call tree' report.txt
+  check "stopped by $1: the report is written" $? "$(cat .out)"
+  is "stopped by $1: the last picture" "$(field pictures/now.json ended)" true
+}
+stopped 15 143
+picture pictures/now.json >one.txt
+told() { awk -v k="$1" '$1 == k { $1 = ""; sub(/^ /, ""); print; exit }' one.txt; }
+is "a sender waits now" "$(told senderWaiting)" 1
+is "where it waits" "$(told senderPlace)" "stuck stopped.sqt:11"
+is "its window" "$(told senderMinute)" 1
+is "a receiver waits now" "$(told receiverWaiting)" 1
+is "where the receiver waits" "$(told receiverPlace)" "starved stopped.sqt:14"
+is "a picture lists 50 channels" "$(told channels)" 50
+is "the rest are added up" "$(told others)" 7
+is "every call into C is in the total" "$(told total)" 35
+is "but only the last 30 are listed" "$(told externs)" 30
+stopped 2 130
+
+timeout 60 "$SAQUT" lab own.sqt -o report.txt >.out 2>&1
+is "an own handler: exit" $? 0
+is "an own handler gets the signal" "$(cat .out | head -1)" "got 15"
+
+rm -f report.txt
+timeout 60 "$SAQUT" lab twice.sqt -o report.txt >.out 2>&1
+is "the second Ctrl-C: exit" $? 130
+grep -q '^call tree' report.txt
+check "the second Ctrl-C: the report is written" $? "$(cat .out)"
+
+timeout 60 env --ignore-signal=INT "$SAQUT" lab ignored.sqt -o report.txt >.out 2>&1
+is "an ignored signal stays ignored" "$(head -1 .out)" alive
+
+same_as_run busy.sqt
+grep -qE '^ +[0-9.]+  [a-zA-Z]+ \(busy.sqt:[0-9]+\)$' report.txt
+check "a definition line is said to be one" $? "$report"
 rm -rf pictures one.txt
 
 echo "lab: $((checks - failures))/$checks checks passed"

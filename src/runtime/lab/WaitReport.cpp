@@ -15,7 +15,7 @@ std::string placeText(Site site) {
         return site ? site : "(unknown place)";
     const char *through = std::strchr(tab + 1, '\t');
     std::string function = through ? std::string(tab + 1, through) : std::string(tab + 1);
-    std::string text = function + "  " + std::string(site, tab);
+    std::string text = tab == site ? function : function + "  " + std::string(site, tab);
     return through ? text + " via " + (through + 1) : text;
 }
 
@@ -28,6 +28,8 @@ std::string line(Site site) {
     if (!site)
         return "(unknown place)";
     const char *tab = std::strchr(site, '\t');
+    if (tab == site) // no line: what the place says
+        return placeText(site);
     return tab ? std::string(site, tab) : std::string(site);
 }
 

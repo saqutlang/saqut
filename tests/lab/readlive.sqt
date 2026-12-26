@@ -28,10 +28,41 @@ Result<void> show(path : string) {
     }
     let channels : Json[] = picture.get("channels")?.items()?;
     print("channels " + channels.length.toString());
+    for (const channel : Json in channels) {
+        let waiting : int = channel.getInt("sendersWaiting")?;
+        let receiving : int = channel.getInt("receiversWaiting")?;
+        if (waiting + receiving > 0) {
+            let side : string = "receiver";
+            if (waiting > 0) {
+                side = "sender";
+            }
+            let places : Json[] = channel.get(side + "Places")?.items()?;
+            let place : string = "none";
+            if (places.length > 0) {
+                place = places[0].getString("place")?;
+            }
+            print(side + "Waiting " + (waiting + receiving).toString());
+            print(side + "Place " + place);
+            let minute : Json = channel.get("windows")?.get("60s")?;
+            print(side + "Minute " + minute.getInt(side + "Waits")?.toString());
+        }
+    }
+    print("others " + picture.get("otherChannels")?.getInt("count")?.toString());
     let externs : Json[] = picture.get("externs")?.items()?;
     print("externs " + externs.length.toString());
     let workers : Json[] = picture.get("workers")?.items()?;
     print("workers " + workers.length.toString());
+    let last : int = -1;
+    let ordered : bool = true;
+    for (const worker : Json in workers) {
+        let number : int = worker.getInt("index")?;
+        ordered = ordered && number > last;
+        last = number;
+    }
+    print("ordered " + ordered.toString());
+    for (const total : Json in picture.get("externTotals")?.items()?) {
+        print("total " + total.getInt("calls")?.toString());
+    }
     print("allocations " + picture.get("memory")?.getLong("allocations")?.toString());
     return;
 }

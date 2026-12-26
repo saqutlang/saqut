@@ -1,0 +1,16 @@
+// `main` has returned and a thread goes on: the first Ctrl-C is kept, the second one ends.
+import { pid, sendSignal, SIGINT } from "process";
+import { sleep } from "thread";
+void stopper() {
+    for (let i : int = 0; i < 2; i += 1) {
+        sleep(100);
+        sendSignal(pid(), SIGINT) catch e {
+            print(e.message);
+        };
+    }
+    sleep(5000);
+}
+int main() {
+    spawn stopper();
+    return 0;
+}

@@ -31,6 +31,12 @@ void switchedOut(GreenThread *thread);
 void switchedIn(GreenThread *thread);
 // The process is about to end: the report is written, once.
 void programEnding();
+// SIGTERM and SIGINT that nothing else handles: a thread of the lab writes the report and the
+// last picture, then the process ends as it would have (runtime/lab/Signals.cpp).
+void guardEndingSignals();
+void endingSignal(int number);
+// From a signal handler of the runtime that ends the process: true when the lab's thread does.
+bool endFromThread(int code);
 // The scheduler (runtime/lab/Scheduling.cpp). A thread is queued; a worker's loop starts; the
 // worker runs a thread and gets it back; it takes one from another; it sleeps as one too many.
 void threadReadied(GreenThread *thread);
@@ -71,4 +77,6 @@ inline void programEnding() {}
 // Called by the generated code around a function or a runtime operation.
 extern "C" void saqut_lab_enter(int32_t number, const char *site);
 extern "C" void saqut_lab_leave(int32_t number);
+// The program is about to call into the library from `site`.
+extern "C" void saqut_lab_called(const char *site);
 #endif

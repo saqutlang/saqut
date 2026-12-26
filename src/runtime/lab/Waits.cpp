@@ -77,10 +77,25 @@ Object *Waits::newObject(bool channel, Site created, int64_t capacity) {
     object.number = objects_.size();
     object.created = created;
     object.capacity = capacity;
+    if (channel)
+        object.seconds = std::make_unique<ChannelSecond[]>(kChannelSeconds);
     return &object;
 }
 
-void Waits::addToSecond(WaitKind kind, uint64_t second, uint64_t duration, uint64_t ended) {
+void Waits::addToSecond(const Wait &wait, uint64_t second, uint64_t duration, uint64_t ended) {
+    WaitKind kind = wait.kind;
+    if (Object *object = wait.object; object && object->seconds) {
+        ChannelSecond &at = object->seconds[second % kChannelSeconds];
+        uint64_t held = at.second.load();
+        if (held != second && at.second.compare_exchange_strong(held, second))
+            for (int side = 0; side < 2; ++side) {
+                at.waits[side].store(0);
+                at.ticks[side].store(0);
+            }
+        int side = kind == WaitKind::ChannelReceive;
+        at.waits[side].fetch_add(ended);
+        at.ticks[side].fetch_add(duration);
+    }
     Second &slot = seconds_[second % kSeconds];
     uint64_t held = slot.second.load();
     if (held != second && slot.second.compare_exchange_strong(held, second)) {
@@ -102,13 +117,14 @@ void Waits::addToSecond(WaitKind kind, uint64_t second, uint64_t duration, uint6
     }
 }
 
-void Waits::count(WaitKind kind, uint64_t duration, uint64_t second, double perSecond) {
+void Waits::count(const Wait &wait, uint64_t second, double perSecond) {
+    uint64_t duration = wait.duration;
     // a wait is spread over the seconds it covers
     uint64_t left = duration;
     double step = perSecond > 0 ? perSecond : 1;
     for (uint64_t at = second, ended = 1, n = 0; left && n < kSeconds; --at, ended = 0, ++n) {
         uint64_t part = std::min<uint64_t>(left, static_cast<uint64_t>(step));
-        addToSecond(kind, at, part, ended);
+        addToSecond(wait, at, part, ended);
         left -= part;
         if (at == 0)
             break;
