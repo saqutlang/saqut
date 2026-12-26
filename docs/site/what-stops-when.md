@@ -85,7 +85,7 @@ main goes on
 panic: division by zero or INT_MIN / -1 at div.sqt:2:11 (thread spawned at div.sqt:6:5)
 ```
 
-Stack overflow. The **stack** is the limited memory that holds function calls; a function that keeps calling itself fills it. Today this message shows `<unknown>:0:0` instead of a line number.
+Stack overflow. The **stack** is the limited memory that holds function calls; a function that keeps calling itself fills it. This message has no line number.
 
 ```saqut title="stack.sqt" exit=0
 int endless(n : int) {
@@ -105,7 +105,7 @@ int main() {
 
 ```text panic
 main goes on
-panic: stack overflow at <unknown>:0:0 (thread spawned at stack.sqt:10:5)
+panic: stack overflow (thread spawned at stack.sqt:10:5)
 ```
 
 ## Panic in an onMessage callback

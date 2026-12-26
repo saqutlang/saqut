@@ -8,10 +8,10 @@
 
 | Özellik | Örnek | Durum | Site: güncellenecek yer |
 |---|---|---|---|
-| Yığın taşması uydurma yer yazmaz | `panic: stack overflow` (thread'de `(thread spawned at …)`); eskiden `at <unknown>:0:0` | birleşmeyi bekliyor | what-stops-when (stack overflow bölümü) |
-| Hata ayıklayıcı `Error.type`'ı adıyla gösterir | `type = ErrorType.NotFound` (eskiden `1`) | birleşmeyi bekliyor | anlatılmaz (sürüm notu) |
-| `saqut docs <ad>` çoğul adlı sayfayı üyeden önce gösterir | `saqut docs error` → `errors` sayfası, altında `Logger.error` | birleşmeyi bekliyor | anlatılmaz (sürüm notu) |
-| `Random` yöntemlerinin panic'i çağıran satırı gösterir | `r.randomInt(5, 1)` → `… at app.sqt:4:11` | birleşmeyi bekliyor | anlatılmaz (sürüm notu) |
+| Yığın taşması uydurma yer yazmaz | `panic: stack overflow` (thread'de `(thread spawned at …)`); eskiden `at <unknown>:0:0` | birleşti, denetlendi | what-stops-when (stack overflow bölümü) |
+| Hata ayıklayıcı `Error.type`'ı adıyla gösterir | `type = ErrorType.NotFound` (eskiden `1`) | birleşti, denetlendi | anlatılmaz (sürüm notu) |
+| `saqut docs <ad>` çoğul adlı sayfayı üyeden önce gösterir | `saqut docs error` → `errors` sayfası, altında `Logger.error` | birleşti, denetlendi | anlatılmaz (sürüm notu) |
+| `Random` yöntemlerinin panic'i çağıran satırı gösterir | `r.randomInt(5, 1)` → `… at app.sqt:4:11` | birleşti, denetlendi | anlatılmaz (sürüm notu) |
 
 ## 2.0.0-beta.3 (2026-12-26)
 
