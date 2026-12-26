@@ -1,5 +1,6 @@
 import { layoutFor, scrolledTo, Layout, Pane, Box } from "../../tools/tui/views/layout.sqt";
-import { Node, NodeKind, newNode, readDirectory, toggle, visibleRows, isQuiet, ENTRY_LIMIT }
+import { Node, NodeKind, newNode, readDirectory, toggle, visibleRows, isQuiet, ENTRY_LIMIT,
+         countSources, SourceCount }
     from "../../tools/tui/data/tree.sqt";
 import { newMessageBuffer, takeMessages, fileUri, symbolsOf, diagnosisOf, Symbol, MessageBuffer,
          Diagnosis } from "../../tools/tui/data/lsp_messages.sqt";
@@ -7,18 +8,26 @@ import { highlight, Highlighted, Token } from "../../tools/tui/data/highlight.sq
 import { loadDocument, Document, SIZE_LIMIT } from "../../tools/tui/data/document.sqt";
 import { lettersOf } from "../../tools/tui/screen/text.sqt";
 import { check, finish } from "check.sqt";
+import { newOutputLog, appendOutput, finishOutput, lineCount, lineAt, OutputLog, LINE_LIMIT,
+         LINE_BYTES } from "../../tools/tui/data/output_log.sqt";
+import { diagnosticOf, Diagnostic } from "../../tools/tui/data/diagnostic.sqt";
+import { newMetrics, record, sampleProcess, Metrics, Sample, HISTORY }
+    from "../../tools/tui/data/metrics.sqt";
+import { pid } from "process";
 import { parseJson, Json } from "json";
 import { mkdir, writeFile, createTempDirectory, removeAll, setPermissions } from "fs";
 
 void layouts() {
-    let wide : Layout = layoutFor(120, 36, Pane.Folder);
+    let wide : Layout = layoutFor(120, 36, Pane.Folder, true);
     check("three panes when wide", wide.folder != null && wide.symbols != null && wide.source != null);
     let source : Box = wide.source else { return; };
     check("panes fill the width", source.column + source.width == 120);
-    let medium : Layout = layoutFor(90, 24, Pane.Source);
+    let medium : Layout = layoutFor(90, 24, Pane.Source, true);
     check("two panes, the focused one shown", medium.folder != null && medium.source != null && medium.symbols == null);
-    let narrow : Layout = layoutFor(60, 18, Pane.Symbols);
+    let narrow : Layout = layoutFor(60, 18, Pane.Symbols, true);
     check("one pane when narrow", narrow.folder == null && narrow.symbols != null && narrow.source == null);
+    let one : Layout = layoutFor(120, 36, Pane.Source, false);
+    check("welcome and console take one area", one.symbols == null && one.source != null && one.folder != null);
     check("scroll follows the selection down", scrolledTo(0, 15, 10, 30) == 6);
     check("scroll follows the selection up", scrolledTo(12, 3, 10, 30) == 3);
     check("no scroll past the end", scrolledTo(99, -1, 10, 30) == 20);
@@ -38,7 +47,13 @@ Result<void> trees() {
     }
     let root : Node = newNode("top", top, NodeKind.Directory, 0);
     readDirectory(root);
-    check("directories come first", root.children[0].kind == NodeKind.Directory && root.children[3].name == "a.sqt");
+    writeFile(top + "/b.txt", [])?;
+    mkdir(top + "/.cache")?;
+    mkdir(top + "/build")?;
+    readDirectory(root);
+    check("folders, .sqt files, other files, then quiet ones", root.children[2].name == "sub" && root.children[3].name == "a.sqt" && root.children[4].name == "b.txt" && root.children[5].name == ".cache" && root.children[6].name == "build");
+    let counted : SourceCount = countSources(top);
+    check("counted .sqt files", counted.files == 1 && counted.more == false);
     check("nothing below is read before it is opened", root.children[1].children.isEmpty());
     let many : Node = root.children[1];
     toggle(many);
@@ -47,7 +62,7 @@ Result<void> trees() {
     toggle(sub);
     toggle(sub.children[0]);
     readDirectory(root);
-    check("open folders stay open after reading again", visibleRows(root).length == 1 + 4 + ENTRY_LIMIT + 1 + 1);
+    check("open folders stay open after reading again", visibleRows(root).length == 1 + 7 + ENTRY_LIMIT + 1 + 1);
     setPermissions(top + "/closed", 0)?;
     let closed : Node = root.children[0];
     toggle(closed);
@@ -94,7 +109,52 @@ void colors() {
     check("comment closes", !highlight(lettersOf("b */ a"), true).inComment);
 }
 
+void output() {
+    let log : OutputLog = newOutputLog();
+    appendOutput(log, "a\r\n\x1b[31mred\x1b[0m\x1b]0;title\x07!\n10%\r20%\npart" as byte[]);
+    check("colors and titles are taken out", lineAt(log, 0) == "a" && lineAt(log, 1) == "red!");
+    check("a carriage return rewrites the line", lineAt(log, 2) == "20%");
+    check("an unfinished line shows", lineCount(log) == 4 && lineAt(log, 3) == "part");
+    appendOutput(log, "\x1b[3" as byte[]);
+    appendOutput(log, "1mial\n" as byte[]);
+    check("a sequence cut in two", lineAt(log, 3) == "partial");
+    appendOutput(log, byte.create(100000, 65));
+    finishOutput(log);
+    check("a long line is cut", lineAt(log, 4).byteLength == LINE_BYTES);
+    for (let i : int = 0; i < LINE_LIMIT * 5; i += 1) {
+        appendOutput(log, "x\n" as byte[]);
+    }
+    check("old lines are dropped", log.lines.length < LINE_LIMIT * 2 && log.dropped > 0);
+}
+
+void diagnostics() {
+    let found : opt<Diagnostic> = diagnosticOf("/a:b/c.sqt:12:5: warning: unused");
+    let one : Diagnostic = found else { check("diagnostic", false); return; };
+    check("place of a diagnostic", one.path == "/a:b/c.sqt" && one.line == 11 && one.warning);
+    check("plain lines are not", diagnosticOf("total: error: none") == null && diagnosticOf("hint: x") == null);
+}
+
+void measurements() {
+    let metrics : Metrics = newMetrics();
+    let first : Sample = {memory = 10, peak = 12, threads = 1, ticks = 100};
+    let second : Sample = {memory = 20, peak = 22, threads = 2, ticks = 150};
+    record(metrics, first, 1000000000);
+    record(metrics, second, 2000000000);
+    check("half a second of processor in a second", metrics.processor[1] == 50);
+    for (let i : int = 0; i < HISTORY + 5; i += 1) {
+        record(metrics, second, 3000000000 + i as long);
+    }
+    check("history is bounded", metrics.memory.length == HISTORY);
+    let own : opt<Sample> = sampleProcess(pid());
+    let here : Sample = own else { check("sample", false); return; };
+    check("this process is measured", here.memory > 0 && here.threads >= 1);
+    check("a gone process is not", sampleProcess(999999999) == null);
+}
+
 int main() {
+    output();
+    diagnostics();
+    measurements();
     layouts();
     trees() catch e {
         check("tree: " + e.message, false);

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The tests of the terminal screen (tools/tui): the pure parts in saQut, then the screen itself in a
-# pseudo terminal. `SAQUT=<compiler> tests/tui.sh`
+# pseudo terminal. `SAQUT=<compiler> tests/tui.sh`; with `BUILT=1` the screen is first compiled with
+# `saqut build` and the screen tests use that program.
 here=$(dirname "$(readlink -f "$0")")
 export SAQUT=${SAQUT:-$(command -v saqut)}
 [ -x "$SAQUT" ] || { echo "no saqut: set SAQUT"; exit 2; }
@@ -10,5 +11,11 @@ failed=0
 for unit in "$here"/tui/unit_*.sqt; do
     timeout 60 "$SAQUT" run "$unit" -O0 || failed=1
 done
+if [ -n "$BUILT" ]; then
+    folder=$(mktemp -d) || exit 2
+    trap 'rm -rf "$folder"' EXIT
+    "$SAQUT" build "$here/../tools/tui/main.sqt" -o "$folder/screen" || exit 1
+    export SAQUT_TUI_BINARY="$folder/screen"
+fi
 PYTHONDONTWRITEBYTECODE=1 python3 "$here/tui/test_screen.py" || failed=1
 exit $failed
