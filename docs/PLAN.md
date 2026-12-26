@@ -29,7 +29,8 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 
 **beta.3 yayımlandı (2026-12-26):** `extern` ile C kütüphaneleri, `sqlite`, `openssl`, `zlib`, `Error` alanları, `build --cpu`. `v2.0.0-beta.3`, commit `ba849108`, eklenti 0.2.5; paket GitHub'da derlendi, temiz ortamda denendi.
 
-**2.0'a kalanlar:** kullanıcının onayıyla rc, ardından 2.0.0.
+**2.0'a kalanlar:** rc.1 hazırlanıyor (küçük düzeltmeler birleşti, tam `ctest` 38/38); kullanıcının onayıyla yayımlanır, ardından 2.0.0.
+**rc'ye girmeyen, 2.0'dan sonraya kalan:** yığın taşmasında taşan fonksiyonun adı ve satırı (seçenek: derlenen modüle yalnız veri olan `{fonksiyon başı, boyu, dosya, satır}` tablosu; JIT ve AOT ayrı ister); std struct'larının iç alanlarını tamamlama ve `saqut docs`'ta gizlemek (struct'ta `private` yok); `MapIterator` panic'lerinin std satırını göstermesi. `deserialize<Error>` dilin `Result<Error>` kuralı gereği hata sayılır, böyle kalıyor.
 
 **GitHub'daki mutasyon taraması (2026-12-26):** dört parça 6 saat sınırını aşıp kesiliyordu, sonuç hiç alınmamıştı. On parçaya bölündü. 45 numara iki kez koşuyordu (kalktı); `extern`'inkiler (1070–1130), 920–936, 1027–1030 ve `runtime_mutation.sh` hiç koşmuyordu (eklendi). İlk tam sonuç (`ba849108`): 754 mutasyondan 744'ü yakalandı; kaçan 10'u (986–992, 994–996) HTTP istemcisi ve akışıydı: tam `http.py` onları yalnız `build` ile sınıyor, mutasyon ise yalnız `run`'ın runtime'ında var. Tarama artık bu ikisini `run -O0` ile koşar, onu da yakalanıyor. Aynı koşudaki runtime mutasyonları da yakalandı.
 
