@@ -1,12 +1,12 @@
 // Every panic of a thread writes one line: reason, place and the `spawn` that started the thread
 // (DECISIONS.md K-128). Two `spawn` statements of one function, a nested spawn (the line names the
-// statement that started the thread itself) and a stack overflow (place unknown, birth known).
+// statement that started the thread itself) and a stack overflow (no place, birth known).
 // The program goes on and exits with 0.
 // OUTPUT: done
 // PANIC_LINE: panic: array index out of bounds at thread_panic_line.sqt:14:11 (thread spawned at thread_panic_line.sqt:44:5)
 // PANIC_LINE: panic: array index out of bounds at thread_panic_line.sqt:14:11 (thread spawned at thread_panic_line.sqt:46:5)
 // PANIC_LINE: panic: array index out of bounds at thread_panic_line.sqt:14:11 (thread spawned at thread_panic_line.sqt:23:5)
-// PANIC_LINE: panic: stack overflow at <unknown>:0:0 (thread spawned at thread_panic_line.sqt:49:5)
+// PANIC_LINE: panic: stack overflow (thread spawned at thread_panic_line.sqt:49:5)
 
 void fail(index : int, done : channel<bool>) {
     let data : int[] = [1];

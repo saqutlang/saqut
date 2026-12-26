@@ -120,7 +120,10 @@ void resetRecord(GreenThread *thread) {
     threadHandlePanic(PANIC_STACK_OVERFLOW, nullptr, 0, 0); // returns for `main` only
     // not `rt_panic`: a debugger has reported the fault and would stop there once more
     std::fflush(stdout);
-    std::fprintf(stderr, "panic: %s at <unknown>:0:0\n", panicMessage(PANIC_STACK_OVERFLOW));
+    // no place: nothing here knows which function overflowed, and none is made up
+    // mutation 1171: a made-up place is printed
+    std::fprintf(stderr, "panic: %s%s\n", panicMessage(PANIC_STACK_OVERFLOW),
+                 compilerMutation() == 1171 ? " at <unknown>:0:0" : "");
     endProcess(101);
 }
 
@@ -139,7 +142,7 @@ void overflowHandler(int, siginfo_t *info, void *context) {
             uc->uc_mcontext.gregs[REG_RIP] = reinterpret_cast<greg_t>(&overflowPanics);
             return;
         }
-        static const char message[] = "panic: stack overflow at <unknown>:0:0\n";
+        static const char message[] = "panic: stack overflow\n";
         ssize_t ignored = write(STDERR_FILENO, message, sizeof message - 1);
         (void)ignored;
         endProcess(101);

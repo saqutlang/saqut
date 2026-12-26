@@ -35,8 +35,12 @@ void reportThreadPanic(int32_t code, const char *file, int32_t line, int32_t col
                        const void *site) {
     std::fflush(stdout); // what the program printed before comes first
     char text[4096];
-    int length = std::snprintf(text, sizeof text, "panic: %s at %s:%d:%d", panicMessage(code),
-                               file ? file : "<unknown>", line, col);
+    // a stack overflow has no known place; mutation 1172: a made-up one is printed for a thread
+    bool placeless = !file && code == PANIC_STACK_OVERFLOW && compilerMutation() != 1172;
+    int length = placeless
+                     ? std::snprintf(text, sizeof text, "panic: %s", panicMessage(code))
+                     : std::snprintf(text, sizeof text, "panic: %s at %s:%d:%d", panicMessage(code),
+                                     file ? file : "<unknown>", line, col);
     length = std::min(length, (int)sizeof text - 2);
     if (site) {
         length += std::snprintf(text + length, sizeof text - 1 - length, " (thread spawned at %s)",
