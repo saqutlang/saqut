@@ -64,6 +64,12 @@ def leave(terminal, code=0):
     terminal.check_restored()
 
 
+def answer(terminal, keys="\r"):
+    """A bench asks how often the program may run; Enter takes the selected answer."""
+    terminal.wait_for("How many times may the program run?", "the question")
+    terminal.send(keys)
+
+
 def click_on(terminal, text):
     terminal.wait_for(text, text)
     terminal.click(*terminal.find(text))

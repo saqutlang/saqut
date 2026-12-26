@@ -2,7 +2,7 @@
 # compile or ends in a panic, stopping it.
 import os
 
-from support import run, menu, opened, leave, click_on, write
+from support import run, menu, opened, leave, click_on, write, answer
 
 SUITE = "bench tests"
 
@@ -36,6 +36,7 @@ def options(top, name, source, **environment):
 def test_the_result_and_its_lines(top):
     t, folder = options(top, "busy.sqt", BUSY, EDITOR="")
     t.send("\r")
+    answer(t)
     t.wait_for("exit 0 after", "benched")
     t.wait_for("median", "the times")
     t.wait_for("where the time goes", "the shares")
@@ -63,6 +64,7 @@ def test_profile_off_and_project_key(top):
     t.wait_for(lambda: t.find("$ saqut bench busy.sqt") and not t.find("--profile"), "off")
     t.send("\x1b[A")
     click_on(t, "▶ Start")
+    answer(t)
     t.wait_for("exit 0 after", "benched")
     t.wait_for("median", "the times")
     assert not t.find("where the time goes")
@@ -75,6 +77,7 @@ def test_profile_off_and_project_key(top):
     click_on(t, "busy.sqt")
     t.wait_for("int main()", "symbols")
     t.send("n")
+    answer(t)
     t.wait_for("saqut bench busy.sqt --profile", "n profiles")
     t.wait_for("where the time goes", "the result")
     t.send("q")
@@ -84,12 +87,14 @@ def test_profile_off_and_project_key(top):
 def test_compile_error_and_panic(top):
     t, folder = options(top, "bad.sqt", "int main( {\n")
     t.send("\r")
+    answer(t)
     t.wait_for("exit 1 after", "not compiled")
     t.wait_for("error:", "the diagnostics, in the output")
     write(folder, "bad.sqt", "int main() { let a : int[] = [1]; return a[4]; }\n")
     t.send("\x1b")
     t.wait_for("▶ Start", "options")
     t.send("\r")
+    answer(t)
     t.wait_for("exit 101 after", "panic")
     t.wait_for("nothing is measured", "what saQut says")
     t.wait_for("panic: array index out of bounds", "and the panic")
@@ -100,6 +105,7 @@ def test_compile_error_and_panic(top):
 def test_stop(top):
     t, folder = options(top, "endless.sqt", "int main() { while (true) { } return 0; }\n")
     t.send("\r")
+    answer(t)
     t.wait_for("running", "running")
     t.wait_for("the result comes at the end", "nothing yet")
     t.send("s")

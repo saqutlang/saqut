@@ -3,7 +3,7 @@ import os
 import signal
 import time
 
-from support import run, start, opened, leave, click_on, screen_process, write
+from support import run, start, opened, leave, click_on, screen_process, write, answer
 
 SUITE = "command tests"
 
@@ -177,6 +177,7 @@ def test_build_bench_and_extern(top):
     t.wait_for("build: exit 0", "build")
     assert os.access(os.path.join(top, "native"), os.X_OK)
     t.send("n")
+    answer(t)
     t.wait_for("bench: exit", "bench")
     click_on(t, "taken.sqt")
     t.wait_for("return 0;", "the other file")

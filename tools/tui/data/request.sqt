@@ -28,11 +28,13 @@ export struct Request {
     level : int;
     // Bench only.
     profile : bool;
+    // Bench only: how often the program runs, 0 while not yet asked.
+    runs : int;
 }
 
 export Request newRequest(command : Command, file : string) {
     return {command = command, file = file, output = "", cpu = DEFAULT_CPU, level = DEFAULT_LEVEL,
-            profile = command == Command.Bench};
+            profile = command == Command.Bench, runs = 0};
 }
 
 export string commandName(command : Command) {
@@ -78,6 +80,10 @@ export string[] argumentsOf(request : Request) {
     if (request.profile) {
         line.push("--profile");
     }
+    if (request.runs > 0) {
+        line.push("--runs");
+        line.push(request.runs.toString());
+    }
     return line;
 }
 
@@ -105,7 +111,8 @@ export string commandText(request : Request) {
         return "saqut build " + shellQuote(request.file) + " --trace, v1 v2 v3 at -O0 and -O3";
     }
     if (request.command == Command.CompareBench) {
-        return "saqut bench " + shellQuote(request.file) + ", -O0 then -O3";
+        return "saqut bench " + shellQuote(request.file) + " --runs " +
+               request.runs.toString() + ", -O0 then -O3";
     }
     let words : string[] = ["saqut"];
     for (const argument : string in argumentsOf(request)) {

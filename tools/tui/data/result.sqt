@@ -15,13 +15,28 @@ export bool hasRows(command : Command) {
     return hasFirstTab(command) && command != Command.Run;
 }
 
+bool tooFew(lines : string[]) {
+    for (const line : string in lines) {
+        if (line.contains("too few samples")) {
+            return true;
+        }
+    }
+    return false;
+}
+
 export BenchRow[] resultRows(job : Job) {
     let lines : string[] = [];
     for (let i : int = 0; i < lineCount(job.log); i += 1) {
         lines.push(lineAt(job.log, i));
     }
     if (job.command == Command.Bench || job.command == Command.CompareBench) {
-        return benchRows(lines);
+        let measured : BenchRow[] = benchRows(lines);
+        if (job.request.runs == 1 && tooFew(lines)) {
+            measured.push({kind = BenchKind.Plain,
+                           text = "  Profiling counts every call in a single run", percent = 0,
+                           place = ""});
+        }
+        return measured;
     }
     let rows : BenchRow[] = [];
     for (const fact : string in job.facts) {

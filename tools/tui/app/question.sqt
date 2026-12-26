@@ -1,0 +1,76 @@
+// Asking how often a bench may run the program, and starting it with the answer.
+import { InputEvent, Key, MouseAction } from "../input/event.sqt";
+import { Spot } from "../views/spot.sqt";
+import { RUN_CHOICES } from "../views/question.sqt";
+import { Request, Command } from "../data/request.sqt";
+import { Model } from "model.sqt";
+import { Event } from "event.sqt";
+import { Screen } from "screens.sqt";
+import { startRequest } from "commands.sqt";
+
+// What was answered for a file, kept while the screen is open.
+export struct Answer {
+    file : string;
+    choice : int;
+}
+
+// Selected the first time a file is asked about.
+const FIRST : int = 1;
+
+// The request waits in the model; the last answer for its file is selected.
+export void askRuns(model : Model, request : Request) {
+    model.question = request;
+    model.runsChoice = FIRST;
+    for (const answer : Answer in model.answers) {
+        if (answer.file == request.file) {
+            model.runsChoice = answer.choice;
+        }
+    }
+}
+
+void remember(model : Model, file : string, choice : int) {
+    for (let i : int = 0; i < model.answers.length; i += 1) {
+        if (model.answers[i].file == file) {
+            model.answers[i].choice = choice;
+            return;
+        }
+    }
+    model.answers.push({file = file, choice = choice});
+}
+
+void answer(model : Model, events : channel<Event>, choice : int) {
+    let request : Request = model.question else { return; };
+    model.question = null;
+    remember(model, request.file, choice);
+    request.runs = RUN_CHOICES[choice];
+    if (startRequest(model, events, request) && model.screen == Screen.Options) {
+        model.screen = Screen.Running;
+    }
+}
+
+// Keys and clicks while the question is shown.
+export void questionInput(model : Model, events : channel<Event>, input : InputEvent) {
+    let choices : int = RUN_CHOICES.length;
+    switch (input.key) {
+        case Key.Up: model.runsChoice = (model.runsChoice + choices - 1) % choices;
+        case Key.Down: model.runsChoice = (model.runsChoice + 1) % choices;
+        case Key.Enter: answer(model, events, model.runsChoice);
+        case Key.Escape: model.question = null;
+        case Key.Mouse: {
+            if (input.mouse != MouseAction.Press || input.button != 0) {
+                return;
+            }
+            for (const spot : Spot in model.spots) {
+                if (spot.action.startsWith("runs:") && input.row == spot.row &&
+                    input.column >= spot.first && input.column <= spot.last) {
+                    let choice : int = int.parse(spot.action.slice(5, spot.action.length)) catch e {
+                        return;
+                    };
+                    answer(model, events, choice);
+                    return;
+                }
+            }
+        }
+        default: return;
+    }
+}

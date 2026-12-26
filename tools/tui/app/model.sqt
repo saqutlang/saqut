@@ -15,6 +15,8 @@ import { Screen, Picker, DocsState, newDocsState } from "screens.sqt";
 import { Document } from "../data/document.sqt";
 import { Outline, emptyOutline, LanguageServer, newLanguageServer } from "../data/lsp.sqt";
 import { Job } from "../data/job_state.sqt";
+import { Request } from "../data/request.sqt";
+import { Answer } from "question.sqt";
 
 export struct Model {
     columns : int;
@@ -86,6 +88,10 @@ export struct Model {
     follow : bool;
     // The diagnostic line chosen in the output, -1 for none.
     chosen : int;
+    // A bench that waits for the number of runs, the selected answer and the earlier ones.
+    question : opt<Request>;
+    runsChoice : int;
+    answers : Answer[];
     quit : bool;
     suspend : bool;
     exitCode : int;
@@ -105,6 +111,6 @@ export Model newModel(columns : int, rows : int, versions : string[], compiler :
             docs = newDocsState(), lab = newLabState(), labRead = 0, back = Screen.Menu, keyboard = null, inputNumber = 0, edit = null, quietUntil = 0, hostLevel = hostLevel(), tabChosen = false, sourceTop = 0, marked = -1,
             outline = emptyOutline(), symbol = 0, symbolTop = 0, server = newLanguageServer(),
             watchNumber = 0, jobNumber = 0, taken = channel<bool>(16), console = false,
-            tab = Tab.Output, consoleTop = 0, follow = true, chosen = -1, quit = false,
+            tab = Tab.Output, consoleTop = 0, follow = true, chosen = -1, quit = false, question = null, runsChoice = 0, answers = [],
             suspend = false, exitCode = 0};
 }

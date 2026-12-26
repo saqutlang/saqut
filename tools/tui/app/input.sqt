@@ -9,6 +9,7 @@ import { projectInput } from "actions.sqt";
 import { runningInput } from "running_actions.sqt";
 import { menuInput, optionsInput } from "menu_actions.sqt";
 import { docsInput } from "docs_actions.sqt";
+import { questionInput } from "question.sqt";
 import { labInput } from "lab_actions.sqt";
 
 export void handleInput(model : Model, events : channel<Event>, input : InputEvent) {
@@ -29,6 +30,10 @@ export void handleInput(model : Model, events : channel<Event>, input : InputEve
         if (input.key == Key.Letter && input.letter == "q") {
             model.quit = true;
         }
+        return;
+    }
+    if (model.question != null) {
+        questionInput(model, events, input);
         return;
     }
     switch (model.screen) {

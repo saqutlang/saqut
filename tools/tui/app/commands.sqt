@@ -24,6 +24,7 @@ import { LabTab } from "../data/lab_state.sqt";
 import { BenchRow, BenchKind } from "../data/bench_report.sqt";
 import { resultRows, hasFirstTab, hasRows } from "../data/result.sqt";
 import { COMPARE_BUILD, COMPARE_BENCH } from "../data/compare.sqt";
+import { askRuns } from "question.sqt";
 import { prepareLab, clearLab, livePath, reportPath, labTick, finishLab } from "lab_job.sqt";
 
 const SECOND : long = 1000000000;
@@ -60,7 +61,7 @@ string[] commandLine(model : Model, job : Job) {
     } else if (job.command == Command.CompareBuild || job.command == Command.CompareBench) {
         let script : string = if (job.command == Command.CompareBuild) { yield COMPARE_BUILD; }
                               else { yield COMPARE_BENCH; };
-        line = ["sh", "-c", script, "sh", model.compiler, job.file];
+        line = ["sh", "-c", script, "sh", model.compiler, job.file, job.request.runs.toString()];
     } else {
         line = line.concat(argumentsOf(job.request));
         if (job.command == Command.Bench) {
@@ -150,6 +151,12 @@ export bool startRequest(model : Model, events : channel<Event>, request : Reque
             model.message = "not built: " + request.output + " is there already and is not a program";
             return false;
         }
+    }
+    // the program is never run several times unasked
+    if ((request.command == Command.Bench || request.command == Command.CompareBench) &&
+        request.runs == 0) {
+        askRuns(model, request);
+        return false;
     }
     let job : Job = newJob(request, file, model.jobNumber, monotonicNanos());
     job.phase = if (request.command == Command.Run) { yield Phase.Compiling; }
