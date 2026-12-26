@@ -24,7 +24,7 @@ The command comes first, then the file, then the flags. A flag is a word that st
 | Command | What it does |
 |---|---|
 | `saqut run app.sqt` | compiles and runs the program |
-| `saqut check app.sqt` | shows the errors, runs nothing |
+| `saqut check app.sqt` | shows the errors and warnings of the file and of the files it imports, runs nothing; the file needs no `main` |
 | `saqut build app.sqt -o app` | makes an executable file |
 | `saqut bench app.sqt` | runs the program several times and shows how long it takes |
 | `saqut ir app.sqt` | shows the code the compiler produced |

@@ -8,7 +8,7 @@
 
 | Özellik | Örnek | Durum | Site: güncellenecek yer |
 |---|---|---|---|
-| `check` her dosyayı denetler | `main` istemez (`run`, `build` ister); import edilen kendi dosyalarının uyarılarını da gösterir | birleşmeyi bekliyor | cli |
+| `check` her dosyayı denetler | `main` istemez (`run`, `build` ister); import edilen kendi dosyalarının uyarılarını da gösterir | birleşti, denetlendi | cli |
 | Yığın taşması uydurma yer yazmaz | `panic: stack overflow` (thread'de `(thread spawned at …)`); eskiden `at <unknown>:0:0` | birleşti, denetlendi | what-stops-when (stack overflow bölümü) |
 | Hata ayıklayıcı `Error.type`'ı adıyla gösterir | `type = ErrorType.NotFound` (eskiden `1`) | birleşti, denetlendi | anlatılmaz (sürüm notu) |
 | `saqut docs <ad>` çoğul adlı sayfayı üyeden önce gösterir | `saqut docs error` → `errors` sayfası, altında `Logger.error` | birleşti, denetlendi | anlatılmaz (sürüm notu) |
