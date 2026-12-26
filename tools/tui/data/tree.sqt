@@ -4,7 +4,8 @@ import { list, isDirectory } from "fs";
 
 // Entries of one directory that are shown; the rest is only counted.
 export const ENTRY_LIMIT : int = 1000;
-export const SCRATCH_PREFIX : string = ".saqut-tui-";
+// Files that are there only while a command runs: the screen's and `saqut build`'s.
+export const SCRATCH_PREFIXES : string[] = [".saqut-tui-", ".saqut-build-"];
 
 export enum NodeKind {
     Directory,
@@ -36,6 +37,16 @@ export string childPath(directory : string, name : string) {
 }
 
 // Hidden entries and the folders tools fill: shown quietly.
+// Never listed.
+bool isScratch(name : string) {
+    for (const prefix : string in SCRATCH_PREFIXES) {
+        if (name.startsWith(prefix)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 export bool isQuiet(name : string) {
     return name.startsWith(".") || name == "build" || name == "node_modules" ||
            name == "__pycache__";
@@ -62,7 +73,7 @@ void addEntries(node : Node, names : string[]) {
     let ranks : int[] = [];
     for (let i : int = 0; i < shown; i += 1) {
         // the temporary program the screen itself puts beside a source while it runs
-        if (names[i].startsWith(SCRATCH_PREFIX)) {
+        if (isScratch(names[i])) {
             continue;
         }
         let path : string = childPath(node.path, names[i]);

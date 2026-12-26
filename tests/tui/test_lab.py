@@ -222,9 +222,9 @@ def test_panic_and_compile_error(top):
     t, folder, scratch = measure(top, "bad.sqt",
                                  'int main() {\n    let a : int[] = [1];\n    return a[5];\n}\n')
     t.wait_for("exit 101 after", "a panic")
+    t.wait_for("panic: array index out of bounds", "the message, without asking")
+    t.send("1")
     t.wait_for("main thread", "what was measured stays")
-    t.send("6")
-    t.wait_for("panic: array index out of bounds", "the message")
     t.send("\x1b")
     t.wait_for("▶ Start", "options")
     write(folder, "bad.sqt", "int main( {\n")

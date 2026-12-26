@@ -10,7 +10,7 @@ import { Command, Request, commandName, argumentsOf, newRequest, DEFAULT_LEVEL }
 import { defaultOutput } from "../data/form.sqt";
 import { addLine, appendOutput, finishOutput, lineCount } from "../data/output_log.sqt";
 import { sampleProcess, record, Sample } from "../data/metrics.sqt";
-import { SCRATCH_PREFIX } from "../data/tree.sqt";
+import { SCRATCH_PREFIXES } from "../data/tree.sqt";
 import { Tab } from "../views/console.sqt";
 import { Pane } from "../views/layout.sqt";
 import { Model } from "model.sqt";
@@ -18,6 +18,7 @@ import { Event, EventKind } from "event.sqt";
 import { forwardOutput, waitForJob } from "sources.sqt";
 import { isRunning, targetFile } from "queries.sqt";
 import { Screen } from "screens.sqt";
+import { LabTab } from "../data/lab_state.sqt";
 import { prepareLab, clearLab, livePath, reportPath, labTick, finishLab } from "lab_job.sqt";
 
 const SECOND : long = 1000000000;
@@ -60,7 +61,8 @@ string[] commandLine(model : Model, job : Job) {
 Result<void> startPhase(model : Model, events : channel<Event>, job : Job) {
     let process : Process = startJob(commandLine(model, job), model.root.path,
                                     if (job.command == Command.Lab) { yield model.lab.folder; }
-                                    else { yield job.scratch; })?;
+                                    else { yield job.scratch; },
+                                    job.command == Command.Run && job.phase == Phase.Running)?;
     model.jobNumber += 1;
     job.number = model.jobNumber;
     job.pid = process.pid();
@@ -76,7 +78,7 @@ Result<void> startPhase(model : Model, events : channel<Event>, job : Job) {
 // Beside the source when the folder can be written, so that libraries beside it are found as with
 // `saqut run`.
 Result<string> scratchPath(model : Model, file : string) {
-    let name : string = SCRATCH_PREFIX + pid().toString() + "-" + model.jobNumber.toString();
+    let name : string = SCRATCH_PREFIXES[0] + pid().toString() + "-" + model.jobNumber.toString();
     let beside : string = join([dirname(file), name]);
     createFile(beside) catch e {
         let folder : string = createTempDirectory("saqut-tui-")?;
@@ -106,6 +108,7 @@ void begin(model : Model, events : channel<Event>, job : Job) {
     model.follow = true;
     model.chosen = -1;
     model.tab = if (job.command == Command.Run) { yield Tab.Monitor; } else { yield Tab.Output; };
+    model.tabChosen = false;
     startPhase(model, events, job) catch e {
         job.phase = Phase.Done;
         job.code = 127;
@@ -187,6 +190,21 @@ void removeScratch(job : Job) {
     }
 }
 
+// What went wrong, or all a program too short to measure has to show, is in its output. A tab the
+// user chose stays.
+void showFailure(model : Model, job : Job) {
+    if (model.tabChosen || job.stopped) {
+        return;
+    }
+    let unmeasured : bool = job.command == Command.Run && job.metrics.memory.isEmpty();
+    if (job.code != 0 || unmeasured) {
+        model.tab = Tab.Output;
+        if (job.command == Command.Lab) {
+            model.lab.tab = LabTab.Output;
+        }
+    }
+}
+
 // The process has ended and its output is read: the next phase, or the end.
 void finishPhase(model : Model, events : channel<Event>, job : Job) {
     finishOutput(job.log);
@@ -202,15 +220,12 @@ void finishPhase(model : Model, events : channel<Event>, job : Job) {
         };
         return;
     }
-    // a failed compilation: its messages are what there is to see
-    if (job.command == Command.Run && job.phase == Phase.Compiling) {
-        model.tab = Tab.Output;
-    }
     job.phase = Phase.Done;
     removeScratch(job);
     if (job.command == Command.Lab) {
         finishLab(model);
     }
+    showFailure(model, job);
 }
 
 // The job an event belongs to; null for a late event of an earlier one.

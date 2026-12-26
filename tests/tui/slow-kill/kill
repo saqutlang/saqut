@@ -1,0 +1,5 @@
+#!/bin/sh
+# `kill`, late: the screen's signal to a finished command then arrives after everything that
+# command's watcher could do (test_race.py).
+sleep 0.2
+exec /usr/bin/kill "$@"

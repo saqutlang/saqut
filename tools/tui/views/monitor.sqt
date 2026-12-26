@@ -4,6 +4,7 @@ import { BACKGROUND, TEXT, DIM, ACCENT, STYLE_BOLD } from "../screen/color.sqt";
 import { Metrics } from "../data/metrics.sqt";
 import { Job, Phase } from "../data/job_state.sqt";
 import { drawGraph } from "graph.sqt";
+import { OutputLog, lineCount, lineAt } from "../data/output_log.sqt";
 import { Box } from "layout.sqt";
 
 export string memoryText(kilobytes : long) {
@@ -50,7 +51,30 @@ void drawMeasure(frame : Frame, box : Box, name : string, now : string, note : s
     drawGraph(frame, chart, values, ceiling, color);
 }
 
-export void drawMonitor(frame : Frame, body : Box, job : Job) {
+// Rows of output under the charts, and the height a body needs to spare them.
+const TAIL : int = 4;
+const ROOM : int = 17;
+
+// The newest lines the program wrote, at the bottom of `body`; returns the rows left above them.
+Box drawTail(frame : Frame, body : Box, log : OutputLog) {
+    let total : int = lineCount(log);
+    if (body.height < ROOM || total == 0) {
+        return body;
+    }
+    let shown : int = if (total < TAIL) { yield total; } else { yield TAIL; };
+    let row : int = body.row + body.height - shown - 1;
+    let right : int = body.column + body.width;
+    drawText(frame, row, body.column + 1, right, "output (o shows all)", paint(DIM, BACKGROUND));
+    for (let i : int = 0; i < shown; i += 1) {
+        drawClipped(frame, row + 1 + i, body.column + 1, right, lineAt(log, total - shown + i),
+                    paint(TEXT, BACKGROUND));
+    }
+    return {row = body.row, column = body.column, height = body.height - shown - 2,
+            width = body.width};
+}
+
+export void drawMonitor(frame : Frame, whole : Box, job : Job) {
+    let body : Box = drawTail(frame, whole, job.log);
     let left : int = body.column + 1;
     let width : int = body.width - 2;
     let right : int = left + width;

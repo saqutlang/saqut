@@ -63,6 +63,8 @@ export struct Model {
     quietUntil : long;
     // The x86-64 level of this computer, 0 when not known.
     hostLevel : int;
+    // The user picked the tab of the command shown: it is not changed for them.
+    tabChosen : bool;
     document : opt<Document>;
     sourceTop : int;
     // The line a symbol or an error pointed at, -1 for none.
@@ -100,7 +102,7 @@ export Model newModel(columns : int, rows : int, versions : string[], compiler :
             escapeTimer = 0, focus = Pane.Folder, root = root, entries = visibleRows(root), entry = 0,
             folderTop = 0, sources = findSources(directory), screen = Screen.Menu, menuChoice = 0, lastFile = "",
             form = newForm(Task.Run, ""), picker = {open = false, chosen = 0, top = 0},
-            docs = newDocsState(), lab = newLabState(), labRead = 0, fromLab = false, keyboard = null, inputNumber = 0, edit = null, quietUntil = 0, hostLevel = hostLevel(), sourceTop = 0, marked = -1,
+            docs = newDocsState(), lab = newLabState(), labRead = 0, fromLab = false, keyboard = null, inputNumber = 0, edit = null, quietUntil = 0, hostLevel = hostLevel(), tabChosen = false, sourceTop = 0, marked = -1,
             outline = emptyOutline(), symbol = 0, symbolTop = 0, server = newLanguageServer(),
             watchNumber = 0, jobNumber = 0, taken = channel<bool>(16), console = false,
             tab = Tab.Output, consoleTop = 0, follow = true, chosen = -1, quit = false,

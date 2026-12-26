@@ -4,10 +4,23 @@ import { startProcess, exec, Process, ProcessOptions, ExecResult } from "process
 
 // Beside the command a watcher holds the pipe from the screen. When the screen goes away, however
 // it does, the watcher removes the scratch program or folder ($1) and kills the whole session.
-const GUARD : string = "scratch=$1; shift; exec 3<&0; ( trap '' HUP; cat <&3 >/dev/null; [ -n \"$scratch\" ] && rm -rf -- \"$scratch\"; kill -KILL 0 ) >/dev/null 2>&1 & exec \"$@\" </dev/null 3<&-";
+const WATCH : string = "scratch=$1; shift; exec 3<&0; ( trap '' HUP; cat <&3 >/dev/null; [ -n \"$scratch\" ] && rm -rf -- \"$scratch\"; kill -KILL 0 ) >/dev/null 2>&1 & ";
 
-export Result<Process> startJob(command : string[], directory : string, scratch : string) {
-    let shell : string[] = ["sh", "-c", GUARD, "sh", scratch];
+// The shell stays until the command ends and stops the watcher before it ends itself: the screen's
+// end of the pipe closes once the shell is waited for, and a watcher still there would remove what
+// the command has just written (the compiled program, the report). The trap keeps the shell there
+// while the command is being stopped; the command itself gets the signal as usual.
+const AND_WAIT : string = "watcher=$!; trap : TERM INT; \"$@\" </dev/null 3<&-; code=$?; kill -KILL $watcher; wait $watcher 2>/dev/null; exit $code";
+
+// The command takes the shell's place: its process number is the one the screen measures.
+const AND_BECOME : string = "exec \"$@\" </dev/null 3<&-";
+
+// `measured`: the process started must be the command itself. Such a command leaves nothing in
+// `scratch` that is read after it ends.
+export Result<Process> startJob(command : string[], directory : string, scratch : string,
+                                measured : bool) {
+    let guard : string = WATCH + (if (measured) { yield AND_BECOME; } else { yield AND_WAIT; });
+    let shell : string[] = ["sh", "-c", guard, "sh", scratch];
     let arguments : string[] = shell.concat(command);
     let options : ProcessOptions = {directory = directory};
     return startProcess("setsid", arguments, options);

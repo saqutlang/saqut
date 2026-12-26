@@ -249,6 +249,7 @@ void searchInput(model : Model, input : InputEvent) {
 // ----- the rest -----
 
 void showTab(model : Model, number : int) {
+    model.tabChosen = true;
     model.lab.tab = LabTab.from((number + TAB_COUNT) % TAB_COUNT) ?? LabTab.Calls;
 }
 

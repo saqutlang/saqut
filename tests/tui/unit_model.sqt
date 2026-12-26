@@ -49,6 +49,8 @@ Result<void> trees() {
     readDirectory(root);
     writeFile(top + "/b.txt", [])?;
     mkdir(top + "/.cache")?;
+    writeFile(top + "/.saqut-tui-1-2", [])?;
+    writeFile(top + "/.saqut-build-abc", [])?;
     mkdir(top + "/build")?;
     readDirectory(root);
     check("folders, .sqt files, other files, then quiet ones", root.children[2].name == "sub" && root.children[3].name == "a.sqt" && root.children[4].name == "b.txt" && root.children[5].name == ".cache" && root.children[6].name == "build");

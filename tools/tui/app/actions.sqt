@@ -253,6 +253,7 @@ void showConsole(model : Model, tab : Tab) {
     };
     model.console = true;
     model.focus = Pane.Source;
+    model.tabChosen = true;
     model.tab = if (job.command == Command.Run) { yield tab; } else { yield Tab.Output; };
     followOutput(model);
 }
