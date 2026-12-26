@@ -1,0 +1,15 @@
+// A call into C has its own entry.
+extern "libc.so.6" {
+    int abs(value : int);
+}
+int absolute(value : int) {
+    return abs(value);
+}
+int main() {
+    let sum : int = 0;
+    for (let i : int = 0; i < 1000; i += 1) {
+        sum += absolute(0 - i);
+    }
+    print(sum);
+    return 0;
+}

@@ -4,12 +4,19 @@
 #include "support/CompilerMutation.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 namespace saqut::rt::lab {
 
 namespace {
 
 constexpr size_t kMostListed = 20;
+
+// Entries below this share of all measured time are folded; SAQUT_LAB_FOLD (tests) changes it.
+double foldPercent() {
+    const char *text = std::getenv("SAQUT_LAB_FOLD");
+    return text ? std::atof(text) : 1;
+}
 
 struct Sums {
     uint64_t total = 0, waited = 0;
@@ -79,7 +86,7 @@ struct Writer {
             }
         }
         if (folded)
-            std::fprintf(out, "%11.3f %37s%*s(%zu below 1%%)\n", ms(foldedTicks), "",
+            std::fprintf(out, "%11.3f %37s%*s(%zu below the fold)\n", ms(foldedTicks), "",
                          (depth + 1) * 2, "", folded);
     }
 };
@@ -159,7 +166,8 @@ void writeReport(std::FILE *out, Program &program, double milliseconds,
                  double ticksPerMillisecond) {
     const Node &root = *program.tree.root();
     Sums all = sumsOf(root);
-    Writer writer{out, program, ticksPerMillisecond, all.total / 100};
+    Writer writer{out, program, ticksPerMillisecond,
+                  static_cast<uint64_t>(all.total * foldPercent() / 100)};
     std::fprintf(out, "saQut lab report\nrun time %.3f ms, %zu thread%s\n", milliseconds,
                  program.threads, program.threads == 1 ? "" : "s");
     std::fprintf(out, "\ncall tree (total and waited include callees; self is the function's own "

@@ -440,6 +440,9 @@ add_test(NAME ffi COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/ffi.sh" $<TARG
 add_test(NAME std-c COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/std_c.sh"
          $<TARGET_FILE:saqut>)
 set_tests_properties(std-c PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+# `saqut lab` (K-179): counting, the call tree, waiting and the report
+add_test(NAME lab COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/lab.sh" $<TARGET_FILE:saqut>)
+set_tests_properties(lab PROPERTIES TIMEOUT 600)
 # `saqut docs`: tests/docs.sh runs the command and saqut-docs-tests (its parts over made-up pages)
 add_test(NAME docs COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/docs.sh" $<TARGET_FILE:saqut>)
 # every tests/sqt program built ahead of time behaves as under `run`

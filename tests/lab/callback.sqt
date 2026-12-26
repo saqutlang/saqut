@@ -1,0 +1,19 @@
+// `onMessage`: the callback thread has its own tree.
+import { sleep } from "thread";
+void handle(value : int) {
+    print(value);
+}
+void produce(out : channel<int>) {
+    out.send(1);
+    out.send(2);
+}
+int main() {
+    let ch : channel<int> = channel<int>(2);
+    spawn produce(ch);
+    ch.onMessage(void(v : int) {
+        handle(v);
+    });
+    sleep(30);
+    ch.close();
+    return 0;
+}

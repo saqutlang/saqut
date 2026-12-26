@@ -1,0 +1,32 @@
+// Direct, mutual and deep recursion: one entry for each function, and every call counted.
+int fib(n : int) {
+    if (n < 2) {
+        return n;
+    }
+    return fib(n - 1) + fib(n - 2);
+}
+bool isEven(n : int) {
+    if (n == 0) {
+        return true;
+    }
+    return isOdd(n - 1);
+}
+bool isOdd(n : int) {
+    if (n == 0) {
+        return false;
+    }
+    return isEven(n - 1);
+}
+int depth(n : int) {
+    if (n == 0) {
+        return 0;
+    }
+    let below : int[] = [depth(n - 1)];
+    return below[0] + 1;
+}
+int main() {
+    print(fib(15));
+    print(isEven(3000000));
+    print(depth(20000));
+    return 0;
+}

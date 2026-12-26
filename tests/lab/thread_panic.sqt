@@ -1,0 +1,16 @@
+// A thread dies of a panic: its open entries are closed, the program goes on.
+import { sleep } from "thread";
+int boom(index : int) {
+    let items : int[] = [1];
+    return items[index];
+}
+void bad() {
+    sleep(20);
+    print(boom(5));
+}
+int main() {
+    spawn bad();
+    sleep(60);
+    print("still here");
+    return 0;
+}
