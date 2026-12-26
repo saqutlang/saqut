@@ -10,14 +10,21 @@ namespace saqut::rt::lab {
 
 Recorder::Recorder(size_t functions, size_t limit, std::string origin)
     : tree(limit), counts(functions + 1), current(tree.root()), last(ticks()),
-      origin(std::move(origin)) {
+      origin(std::move(origin)), runTicks(functions) {
     callers.reserve(64);
+    ranIn.reserve(functions);
 }
 
 void Recorder::settle() {
     uint64_t now = ticks();
     // mutation 1133: time the thread was not running counts as running
     (waiting && compilerMutation() != 1133 ? current->waited : current->self) += now - last;
+    // mutation 1168: a run is named after where it ended only
+    if (!waiting && inside < runTicks.size() && now > last && compilerMutation() != 1168) {
+        if (!runTicks[inside])
+            ranIn.push_back(inside);
+        runTicks[inside] += now - last;
+    }
     last = now;
     if (isFunction(current->number)) {
         current->calls += counts[current->number] - base;
@@ -25,8 +32,27 @@ void Recorder::settle() {
     }
 }
 
+uint32_t Recorder::mostRun() {
+    uint32_t most = kRootNumber;
+    for (uint32_t number : ranIn)
+        if (most == kRootNumber || runTicks[number] > runTicks[most])
+            most = number;
+    return most;
+}
+
+void Recorder::newRun() {
+    for (uint32_t number : ranIn)
+        runTicks[number] = 0;
+    ranIn.clear();
+}
+
 void Recorder::become(Node *node) {
     current = node;
+    // a runtime operation belongs to the function that called it
+    if (isFunction(node->number))
+        inside = node->number;
+    else if (node->number == kRootNumber || node->number >= kThreadNumbers)
+        inside = kRootNumber;
     // mutation 1139: calls counted while another entry was current stay pending
     if (compilerMutation() != 1139)
         base = isFunction(node->number) ? counts[node->number] : 0;
@@ -57,7 +83,8 @@ void Recorder::leave() {
         if (operationWaited)
             recordWait(*this, waitStart, operationWaited, false, false);
         if (operation >= often.firstExtern)
-            often.externCalled({operationStart, last - operationStart, operation, site});
+            often.externCalled(
+                {operationStart, last - operationStart, operation, placeHere(*this)});
         operation = kRootNumber;
         site = nullptr;
         object = nullptr;
@@ -79,6 +106,7 @@ void Recorder::switchedOut() {
 void Recorder::switchedIn() {
     settle();
     waiting = false;
+    newRun();
     uint64_t duration = last - switchedAt;
     // mutation 1147: every wake-up of one operation is a wait of its own
     if (operation != kRootNumber && compilerMutation() != 1147)

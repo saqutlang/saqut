@@ -102,7 +102,7 @@ at_least "waiting on a channel is waiting" "$(column 4 main)" 60
 at_least "sleeps of sixteen threads" "$(column 4 work)" 320
 awk -v s="$(column 3 slow)" 'BEGIN { exit !(s < 30) }'
 check "sleeping is not running" $? "$report"
-is "never reached lists your functions only" "$(section 'never reached' | awk '{ print $1 }')" none
+is "never reached lists your functions only" "$(section 'never reached' | awk '{ print $1 }')" ""
 consistent threads.sqt
 
 same_as_run callback.sqt
@@ -293,6 +293,27 @@ is "references counted in a function" "$(references | awk '/  build  / { print $
 is "references of values put into an array" "$(references | awk '/  keep  / { print $1; exit }')" 100
 is "references by type" "$(references | awk '$3 == "Node" { print $1 }')" 1099
 is "allocations of a function" "$(section 'allocations' | awk '/  build  / { print $1, $2 }')" "1000 32000"
+
+# ---- what things are called
+same_as_run names.sqt
+[ "$(grep -c 'called most by main  names.sqt:[0-9]* via openssl:[0-9]' report.txt)" = 7 ]
+check "a C call inside the library names the program's line and the library's" $? "$report"
+section 'last calls into C' | grep -q 'extern ERR_clear_error, main  names.sqt:[0-9]* via openssl:'
+check "so does the list of the last calls" $? "$report"
+is "no place is unknown" "$(grep -c 'unknown place' report.txt)" 0
+section 'longest runs' | grep -q 'crunch  names.sqt:'
+check "a run is named after what had most of it" $? "$report"
+[ "$(section 'longest runs' | grep -c 'crunch  names.sqt:')" -ge 3 ]
+check "the long runs are crunch's" $? "$report"
+is "no name of the compiler's own" "$(grep -cE '__|\bm[0-9]+\.|\.of\.|sqt\.[A-Za-z]|array<|spawn\.arguments' report.txt)" 0
+for type in 'channel<int>' 'byte\[\]' 'Item\[\]' 'spawn arguments' 'Hasher'; do
+  section 'reference counts' | grep -q "  $type\$"
+  check "type $type" $? "$report"
+done
+grep -q '^a new object starts with one reference, so decrements outnumber increments)$' report.txt
+check "the counts explain themselves" $? "$report"
+same_as_run recursion.sqt
+is "no section about what the program does not use" "$(grep -cE '^(channels |mutexes |calls into C|last calls|waiting \()' report.txt)" 0
 
 echo "lab: $((checks - failures))/$checks checks passed"
 [ "$failures" = 0 ]

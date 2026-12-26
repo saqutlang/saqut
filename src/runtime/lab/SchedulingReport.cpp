@@ -2,7 +2,6 @@
 #include "runtime/lab/Session.h"
 
 #include <algorithm>
-#include <cstring>
 
 namespace saqut::rt::lab {
 
@@ -32,10 +31,8 @@ void writeRuns(std::FILE *out, std::vector<Run> &runs, double rate) {
                      [](const Run &a, const Run &b) { return a.duration > b.duration; });
     std::fprintf(out, "longest runs without giving up the processor\n          ms  function\n");
     for (size_t i = 0; i < runs.size() && i < kLongestRuns; ++i) {
-        const char *place = runs[i].place;
-        const char *tab = place ? std::strchr(place, '\t') : nullptr;
-        std::string where = tab ? std::string(tab + 1) + "  " + std::string(place, tab)
-                                : std::string("(outside the program's functions)");
+        std::string where = runs[i].place ? placeText(runs[i].place)
+                                          : std::string("(outside the program's functions)");
         std::fprintf(out, "%12.3f  %s\n", runs[i].duration / rate, where.c_str());
     }
 }

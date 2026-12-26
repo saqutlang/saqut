@@ -64,6 +64,8 @@ struct Writer {
         const Entry &entry = program.entries[number];
         if (entry.kind == 'r')
             return "runtime";
+        if (entry.kind == 'x')
+            return "C";
         return entry.file + ":" + std::to_string(entry.line);
     }
 
@@ -144,36 +146,34 @@ void mostCalled(const Writer &writer, const std::vector<Flat> &flat) {
 
 void neverReached(const Writer &writer) {
     const Program &program = writer.program;
-    std::fprintf(writer.out, "\nnever reached (your functions)\n");
     size_t count = 0;
     for (uint32_t i = 0; i < program.functions; ++i) {
         // mutation 1137: functions of the standard library are listed as well
         bool own = program.entries[i].kind == 'u' || compilerMutation() == 1137;
         if (!own || program.totals[i])
             continue;
+        if (!count)
+            std::fprintf(writer.out, "\nnever reached (your functions)\n");
         std::fprintf(writer.out, "  %s  %s\n", writer.nameOf(i).c_str(), writer.placeOf(i).c_str());
         ++count;
     }
-    if (!count)
-        std::fprintf(writer.out, "  none\n");
 }
 
 void inlined(const Writer &writer, const std::vector<Flat> &flat) {
     const Program &program = writer.program;
-    std::fprintf(writer.out,
-                 "\ninlined into its callers (counted; their time is in the caller's)\n");
     size_t count = 0;
     for (uint32_t i = 0; i < program.functions; ++i) {
         uint64_t all = program.totals[i], seen = flat[i].calls;
         if (!all || seen >= all)
             continue;
+        if (!count)
+            std::fprintf(writer.out,
+                         "\ninlined into its callers (counted; their time is in the caller's)\n");
         std::fprintf(writer.out, "  %s  %s: %llu of %llu calls\n", writer.nameOf(i).c_str(),
                      writer.placeOf(i).c_str(), (unsigned long long)(all - seen),
                      (unsigned long long)all);
         ++count;
     }
-    if (!count)
-        std::fprintf(writer.out, "  none\n");
 }
 
 } // namespace

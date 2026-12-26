@@ -11,13 +11,6 @@ namespace {
 
 constexpr size_t kMostListed = 20;
 
-std::string place(Site site) {
-    if (!site)
-        return "(unknown place)";
-    const char *tab = std::strchr(site, '\t');
-    return tab ? std::string(tab + 1) + "  " + std::string(site, tab) : std::string(site);
-}
-
 void writeExterns(std::FILE *out, const Program &program, uint64_t startTicks, double rate) {
     const Frequencies &often = program.often;
     if (often.externs.empty())
@@ -36,7 +29,7 @@ void writeExterns(std::FILE *out, const Program &program, uint64_t startTicks, d
         const SiteTimes &most = *std::max_element(
             times->all.sites.begin(), times->all.sites.end(),
             [](const SiteTimes &a, const SiteTimes &b) { return a.times < b.times; });
-        std::fprintf(out, "        called most by %s (%llu times)\n", place(most.site).c_str(),
+        std::fprintf(out, "        called most by %s (%llu times)\n", placeText(most.site).c_str(),
                      (unsigned long long)most.times);
     }
     std::vector<ExternCall> last = often.last;
@@ -46,7 +39,7 @@ void writeExterns(std::FILE *out, const Program &program, uint64_t startTicks, d
     for (const ExternCall &call : last)
         std::fprintf(out, "%12.3f %11.3f  %s, %s\n", (call.start - startTicks) / rate,
                      call.duration / rate, program.entries[call.number].name.c_str(),
-                     place(call.site).c_str());
+                     placeText(call.site).c_str());
 }
 
 struct Counted {
@@ -77,12 +70,13 @@ void writeReferences(std::FILE *out, const Program &program) {
         for (Counted *into : {&functions[key.function], &types[key.type], &all})
             (key.retain ? into->up : into->down) += times;
     }
-    std::fprintf(out,
-                 "\nreference counts changed by the program's code after optimization (what the "
-                 "runtime does itself is not counted)\n%llu increments, %llu decrements\n",
-                 (unsigned long long)all.up, (unsigned long long)all.down);
     if (functions.empty())
         return;
+    std::fprintf(out,
+                 "\nreference counts changed by the program's code after optimization (what the "
+                 "runtime does itself is not counted;\na new object starts with one reference, so "
+                 "decrements outnumber increments)\n%llu increments, %llu decrements\n",
+                 (unsigned long long)all.up, (unsigned long long)all.down);
     writeCounted(out, "function", functions);
     writeCounted(out, "type", types);
 }
@@ -99,6 +93,8 @@ void writeAllocations(std::FILE *out, const Program &program) {
         }
     std::stable_sort(order.begin(), order.end(),
                      [&](size_t a, size_t b) { return each[a].bytes > each[b].bytes; });
+    if (order.empty())
+        return;
     std::fprintf(out, "\nallocations: %llu, %llu bytes asked for\n", (unsigned long long)all.times,
                  (unsigned long long)all.bytes);
     if (order.empty())

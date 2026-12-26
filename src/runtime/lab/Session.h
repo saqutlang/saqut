@@ -7,6 +7,7 @@
 
 #include <deque>
 #include <mutex>
+#include <set>
 #include <string>
 #include <unistd.h>
 #include <unordered_set>
@@ -31,6 +32,7 @@ struct Session {
     uint64_t startTicks = ticks();
     double startMilliseconds = 0;
     bool written = false;
+    std::set<std::string> combined;    // sites joined from a definition and a library line
     uint32_t firstExtern = UINT32_MAX; // the numbers from here on are C functions
 };
 

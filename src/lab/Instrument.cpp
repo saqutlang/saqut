@@ -206,17 +206,29 @@ void timeFunctions(llvm::Module &module, Timers &timers) {
     }
 }
 
-// The innermost line of the program's own code that leads to `call`: what the user wrote, also
-// when the call is inside an inlined function of the standard library.
-std::string siteOf(const llvm::CallInst &call, const Plan &plan) {
-    std::string site;
+// "openssl:101": how the report names a line of the standard library.
+std::string libraryLine(const llvm::DILocation &at) {
+    return std::filesystem::path(at.getFilename().str()).stem().string() + ":" +
+           std::to_string(at.getLine());
+}
+
+// "file:line\tfunction" of the innermost line of the program's own code that leads to `call`: what
+// the user wrote, also when the call is inside an inlined function of the standard library. Both
+// are empty when the program has no such line. With `through`, "\tlibrary:line" is added when the
+// call itself is in the standard library.
+std::string siteOf(const llvm::CallInst &call, const Plan &plan, bool through) {
+    std::string site, via;
     for (const llvm::DILocation *at = call.getDebugLoc().get(); at; at = at->getInlinedAt()) {
         std::filesystem::path file = at->getFilename().str();
         if (file.is_relative() && !at->getDirectory().empty())
             file = std::filesystem::path(at->getDirectory().str()) / file;
         std::string full = std::filesystem::absolute(file).lexically_normal().string();
-        if (std::find(plan.ownFiles.begin(), plan.ownFiles.end(), full) == plan.ownFiles.end() ||
-            !at->getLine())
+        bool own =
+            std::find(plan.ownFiles.begin(), plan.ownFiles.end(), full) != plan.ownFiles.end();
+        // mutation 1167: a C call inside the library does not say which way it went
+        if (!own && through && via.empty() && at->getLine() && compilerMutation() != 1167)
+            via = "\t" + libraryLine(*at);
+        if (!own || !at->getLine())
             continue;
         llvm::DISubprogram *function = at->getScope()->getSubprogram();
         std::string name = function ? function->getName().str() : std::string();
@@ -227,7 +239,9 @@ std::string siteOf(const llvm::CallInst &call, const Plan &plan) {
         if (compilerMutation() != 1150)
             break;
     }
-    return site;
+    if (via.empty())
+        return site;
+    return (site.empty() ? std::string("\t") : site) + via;
 }
 
 // The bytes of a string constant of the program.
@@ -283,9 +297,10 @@ void timeOperations(llvm::Module &module, Timers &timers, const Plan &plan) {
                     if (!call->isMustTailCall() && !call->doesNotReturn())
                         calls.push_back({call, at->second});
         for (auto [call, number] : calls) {
-            if (call->getCalledFunction()->getName().starts_with("rt_foreign_call"))
+            bool foreign = call->getCalledFunction()->getName().starts_with("rt_foreign_call");
+            if (foreign)
                 number = externNumber(*call, plan).value_or(number);
-            timers.enter(call, number, siteOf(*call, plan));
+            timers.enter(call, number, siteOf(*call, plan, foreign));
             call->setTailCallKind(llvm::CallInst::TCK_None);
             timers.leave(call->getNextNode(), number);
         }
@@ -293,6 +308,15 @@ void timeOperations(llvm::Module &module, Timers &timers, const Plan &plan) {
 }
 
 // "function  file:line": the innermost function of the program or the library that `at` is in.
+// As in the rest of the report: the file of the program, the module of the standard library.
+std::string fileName(const std::string &path, const Plan &plan) {
+    std::filesystem::path file = path;
+    for (const std::string &own : plan.ownFiles)
+        if (std::filesystem::path(own).filename() == file.filename())
+            return file.filename().string();
+    return file.stem().string();
+}
+
 std::string rcOwner(const llvm::Instruction &at, const Plan &plan) {
     if (const llvm::DILocation *place = at.getDebugLoc().get())
         if (const llvm::DISubprogram *function = place->getScope()->getSubprogram()) {
@@ -301,8 +325,7 @@ std::string rcOwner(const llvm::Instruction &at, const Plan &plan) {
                 return "(freeing dead values)";
             if (name.find(".lambda.") != std::string::npos)
                 name = "lambda";
-            return name + "  " +
-                   std::filesystem::path(function->getFilename().str()).filename().string() + ":" +
+            return name + "  " + fileName(function->getFilename().str(), plan) + ":" +
                    std::to_string(function->getLine());
         }
     int number = numberOf(at.getFunction());
@@ -331,9 +354,7 @@ void countReferences(llvm::Module &module, const Plan &plan) {
             // mutation 1158: a retain is told as a release
             if (compilerMutation() == 1158)
                 sign = '-';
-            std::string type = text.drop_front().str(); // without the module of the generated names
-            for (size_t at; (at = type.find("sqt.")) != std::string::npos;)
-                type.erase(at, 4);
+            std::string type = text.drop_front().str();
             std::string key = rcOwner(instruction, plan) + "\t" + type + "\t" + sign;
             auto [entry, added] = keys.try_emplace(key, keys.size());
             if (added)

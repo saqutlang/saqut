@@ -35,6 +35,8 @@ WaitKind waitKindOf(const std::string &operation);
 // Where something happened: "file:line\tfunction", a constant string of the program; null: not
 // known. Two places are the same when their pointers are.
 using Site = const char *;
+// "produce  x.sqt:12", with " via openssl:101" when the site has a third part.
+std::string placeText(Site site);
 
 struct SiteTimes {
     Site site;

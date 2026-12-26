@@ -8,19 +8,20 @@
 
 namespace saqut::rt::lab {
 
+// "x.sqt:12\tproduce" -> "produce  x.sqt:12"
+std::string placeText(Site site) {
+    const char *tab = site ? std::strchr(site, '\t') : nullptr;
+    if (!tab)
+        return site ? site : "(unknown place)";
+    const char *through = std::strchr(tab + 1, '\t');
+    std::string function = through ? std::string(tab + 1, through) : std::string(tab + 1);
+    std::string text = function + "  " + std::string(site, tab);
+    return through ? text + " via " + (through + 1) : text;
+}
+
 namespace {
 
 constexpr size_t kMostObjectsListed = 20;
-
-// "x.sqt:12\tproduce" -> "produce  x.sqt:12"
-std::string place(Site site) {
-    if (!site)
-        return "(unknown place)";
-    const char *tab = std::strchr(site, '\t');
-    if (!tab)
-        return site;
-    return std::string(tab + 1) + "  " + std::string(site, tab);
-}
 
 // Only "x.sqt:12"
 std::string line(Site site) {
@@ -45,24 +46,24 @@ void writeMostAt(std::FILE *out, const char *who, const WaitTimes &waits, double
         *std::max_element(waits.sites.begin(), waits.sites.end(),
                           [](const SiteTimes &a, const SiteTimes &b) { return a.ticks < b.ticks; });
     std::fprintf(out, "        %s most in %s (%llu times, %.3f ms)\n", who,
-                 place(most.site).c_str(), (unsigned long long)most.times, most.ticks / rate);
+                 placeText(most.site).c_str(), (unsigned long long)most.times, most.ticks / rate);
 }
 
 } // namespace
 
 void Waits::writeKinds(std::FILE *out, double rate) const {
-    std::fprintf(out, "\nwaiting (a wait: one operation that gave up the processor, however often "
-                      "it was woken)\n       waits    total ms  kind\n");
     bool any = false;
-    for (size_t i = 0; i < kWaitKinds; ++i)
-        if (all_.kinds[i].times) {
-            std::fprintf(out, "%12llu %11.3f  %s\n", (unsigned long long)all_.kinds[i].times,
-                         all_.kinds[i].ticks / rate, waitKindName(static_cast<WaitKind>(i)));
-            any = true;
-        }
-    if (!any)
-        std::fprintf(out, "  nothing waited\n");
-    if (busiestTicks_)
+    for (size_t i = 0; i < kWaitKinds; ++i) {
+        if (!all_.kinds[i].times)
+            continue;
+        if (!any)
+            std::fprintf(out, "\nwaiting (a wait: one operation that gave up the processor, "
+                              "however often it was woken)\n       waits    total ms  kind\n");
+        any = true;
+        std::fprintf(out, "%12llu %11.3f  %s\n", (unsigned long long)all_.kinds[i].times,
+                     all_.kinds[i].ticks / rate, waitKindName(static_cast<WaitKind>(i)));
+    }
+    if (any && busiestTicks_)
         std::fprintf(out, "busiest second: second %llu, %.3f ms of waiting, %llu waits ended\n",
                      (unsigned long long)busiestSecond_, busiestTicks_ / rate,
                      (unsigned long long)busiestWaits_);
@@ -139,7 +140,7 @@ void Waits::writeMutexes(std::FILE *out, double rate) const {
         writeMostAt(out, "threads wait", it.waited.senders, rate);
         if (it.waited.longestHolder)
             std::fprintf(out, "        held longest by %s\n",
-                         place(it.waited.longestHolder).c_str());
+                         placeText(it.waited.longestHolder).c_str());
     }
     if (mutexes.size() > kMostObjectsListed)
         std::fprintf(out, "  (%zu more mutexes)\n", mutexes.size() - kMostObjectsListed);
@@ -164,7 +165,7 @@ void Waits::writeLongest(std::FILE *out, uint64_t startTicks, double rate) const
         if (wait.object)
             what += " on " + objectName(*wait.object);
         std::fprintf(out, "%12.3f %11.3f  %s, %s, %s%s\n", wait.duration / rate,
-                     (wait.start - startTicks) / rate, what.c_str(), place(wait.site).c_str(),
+                     (wait.start - startTicks) / rate, what.c_str(), placeText(wait.site).c_str(),
                      listed->thread.c_str(), wait.unfinished ? " (still waiting at the end)" : "");
     }
 }

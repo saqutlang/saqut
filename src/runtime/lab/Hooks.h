@@ -44,7 +44,7 @@ void standInStarted(int atOnce);
 // A block of the heap of the running thread.
 void allocated(size_t bytes);
 // Between the hooks of the lab: a thread is switched out.
-void keepPlace(GreenThread *thread, const struct Recorder &recorder);
+void keepPlace(GreenThread *thread, struct Recorder &recorder);
 void countPreemption(GreenThread *thread);
 // The life of channels and mutexes.
 void channelCreated(Channel &channel);

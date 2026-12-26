@@ -5,9 +5,50 @@
 
 namespace saqut::hir::lowering {
 
+namespace {
+
+// A type as the program writes it, not as the compiler names it.
+std::string sourceName(const Type *t) {
+    // mutation 1169: the compiler's names reach the report
+    if (compilerMutation() == 1169)
+        return t->str();
+    switch (t->kind) {
+    case TypeKind::Int:
+        if (t->bits == 8)
+            return "byte";
+        if (t->bits == 32)
+            return t->isSigned ? "int" : "uint";
+        return t->isSigned ? "long" : "ulong";
+    case TypeKind::Float:
+        return "double";
+    case TypeKind::Dec:
+        return "decimal";
+    case TypeKind::Array:
+        return sourceName(t->elem) + "[]";
+    case TypeKind::Opt:
+        return "opt<" + sourceName(t->elem) + ">";
+    case TypeKind::Obj:
+    case TypeKind::Struct:
+        if (!t->def->dbgName.empty())
+            return t->def->dbgName;
+        // the objects the compiler makes for itself
+        return t->def->name.rfind("sqt.spawn.arguments.", 0) == 0 ? "spawn arguments"
+                                                                  : "(compiler's own)";
+    case TypeKind::AnyObj:
+        return "(object of an interface)";
+    case TypeKind::Fn:
+    case TypeKind::Bound:
+        return "function";
+    default:
+        return t->str();
+    }
+}
+
+} // namespace
+
 void Counters::note(L::Value *counting, char sign, const Type *t) {
     if (mark_)
-        static_cast<L::Instruction *>(counting)->note = std::string(1, sign) + t->str();
+        static_cast<L::Instruction *>(counting)->note = std::string(1, sign) + sourceName(t);
 }
 
 void Counters::retain(const Type *t, L::Value *x) {

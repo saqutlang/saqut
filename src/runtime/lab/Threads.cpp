@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <map>
 #include <mutex>
 #include <unistd.h>
 
@@ -63,10 +64,22 @@ uint32_t functionOf(const Recorder &recorder, bool own) {
 }
 
 Site placeOf(Session &session, const Recorder &recorder) {
-    if (recorder.site)
-        return recorder.site;
+    Site site = recorder.site;
+    if (site && site[0] != '\t')
+        return site;
     uint32_t number = functionOf(recorder, true);
-    return number == kRootNumber ? nullptr : session.definitions[number].c_str();
+    Site defined = number == kRootNumber ? nullptr : session.definitions[number].c_str();
+    if (!site)
+        return defined;
+    // only the way through the library is known: the function of the program comes in front
+    thread_local std::map<std::pair<Site, Site>, Site> known;
+    Site &joined = known[{defined, site}];
+    if (!joined) {
+        std::lock_guard<std::mutex> lock(session.lock);
+        std::string text = std::string(defined ? defined : "(unknown place)\t") + (site + 1);
+        joined = session.combined.insert(text).first->c_str();
+    }
+    return joined;
 }
 
 namespace {
@@ -181,14 +194,19 @@ void writeOut(Session &session) {
 
 } // namespace
 
+Site placeHere(const Recorder &recorder) { return placeOf(*gSession, recorder); }
+
 void recordWait(Recorder &recorder, uint64_t start, uint64_t duration, bool preempted,
                 bool unfinished) {
     addWait(*gSession, recorder, start, duration, preempted, unfinished);
 }
 
 // What the run that ends now was in.
-void keepPlace(GreenThread *thread, const Recorder &recorder) {
-    uint32_t number = functionOf(recorder, false);
+void keepPlace(GreenThread *thread, Recorder &recorder) {
+    recorder.settle();
+    uint32_t number = recorder.mostRun();
+    if (number == kRootNumber)
+        number = functionOf(recorder, false);
     slot<Site>(thread, saqut::lab::kPlaceSlot) =
         number == kRootNumber ? nullptr : gSession->definitions[number].c_str();
 }

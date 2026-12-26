@@ -24,6 +24,10 @@ struct Recorder {
     bool isFunction(uint32_t number) const { return number + size_t(1) < counts.size(); }
     // Charges the time and the counted calls since the last change to the current entry.
     void settle();
+    // Over the run since the last `newRun`: the function that had most of its time (none:
+    // kRootNumber).
+    uint32_t mostRun();
+    void newRun();
 
     Tree tree;
     std::vector<uint64_t> counts; // one for each function, written by the generated code
@@ -48,7 +52,13 @@ struct Recorder {
 
   private:
     void become(Node *node);
+    uint32_t inside = kRootNumber;  // the function the current entry belongs to
+    std::vector<uint64_t> runTicks; // of the current run, one for each function
+    std::vector<uint32_t> ranIn;    // the functions with a tick in it
 };
+
+// Where the running operation of `recorder` was called from.
+Site placeHere(const Recorder &recorder);
 
 // Adds one finished or unfinished wait of `recorder` to what the program knows.
 void recordWait(Recorder &recorder, uint64_t start, uint64_t duration, bool preempted,
