@@ -101,9 +101,9 @@ std::optional<Hover> Analysis::hoverAt(const frontend::SourceFile &file, size_t 
     QueryTypes types(checked_);
     std::vector<Occurrence> index = buildIndex(checked_);
     const Occurrence *found = occurrenceAt(index, file.id(), offset);
-    if (found == nullptr)
-        return std::nullopt;
     SignatureWriter writer(checked_);
+    if (found == nullptr)
+        return externBlockHover(checked_, writer, file, offset);
     Hover hover{found->name, hoverSignature(checked_, writer, *found), {}};
     if (hover.signature.empty())
         return std::nullopt;

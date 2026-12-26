@@ -4,6 +4,12 @@
 > **Kural:** bir özellik `v2`'ye birleşirken satırı da aynı push'ta eklenir. "Site" sütunu `bekliyor` olan
 > satır varken sürüm çıkmaz. Kararlar `DECISIONS.md`'de, yapılacaklar `PLAN.md`'de durur.
 
+## 2.0.0 (hazırlanıyor)
+
+| Özellik | Örnek | Durum | Site: güncellenecek yer |
+|---|---|---|---|
+| Editörde tip adının üstüne gelince üyeleri listelenir | enum'un bütün değerleri, class'ın alan ve metot imzaları (gövdesiz), struct alanları, interface ve `extern` bloğu imzaları | birleşmeyi bekliyor | editor-setup |
+
 ## 2.0.0-rc.1 (2026-12-26)
 
 | Özellik | Örnek | Durum | Site: güncellenecek yer |
