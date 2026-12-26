@@ -13,6 +13,7 @@ void printUsage() {
         "  build <file.sqt> -o <output>   compile to an executable\n"
         "  check <file.sqt>               report errors and warnings, run nothing\n"
         "  ir <file.sqt>                  show the generated code (LLVM IR)\n"
+        "  lab <file.sqt>                 run once, every function call measured\n"
         "  bench <file.sqt>               run the program several times and report the times\n"
         "  exec \"<text>\"                  run statements; prints the last value\n"
         "  docs [topic|name]              read the documentation\n"
