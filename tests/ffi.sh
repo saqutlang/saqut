@@ -1,11 +1,11 @@
 #!/bin/bash
 # `extern` blocks against a C library of our own (tests/ffi/probe.c): every program under `run`
 # and as a built executable, then where a library is looked for.
-# usage: tests/ffi.sh <path-to-saqut> <folder with full/ and partial/ libsaqutprobe.so>
+# usage: tests/ffi.sh <path-to-saqut> [folder with full/ and partial/ libsaqutprobe.so; ffi/ next to saqut]
 # SAQUT_FFI_RUN_ONLY=1: the built executables are not run. For ThreadSanitizer, which does not see
 # into ahead-of-time code and reports races that are not there.
 SAQUT=$(realpath "${1:-build/saqut}")
-LIBRARIES=$(realpath "${2:-build/ffi}")
+LIBRARIES=$(realpath "${2:-$(dirname "$SAQUT")/ffi}")
 TESTS=$(cd "$(dirname "$0")" && pwd)
 # the small quarantine: borrowed_table and handle_table measure what the runtime keeps
 export ASAN_OPTIONS=verify_asan_link_order=0:quarantine_size_mb=1
@@ -42,7 +42,7 @@ capture() {
   if [ -n "${SAQUT_FFI_RUN_ONLY:-}" ] && [ "$1" != "$SAQUT" ] && [[ "$1" != */compiler-copy/saqut ]]; then
     return
   fi
-  "$@" >"$WORK/.out" 2>"$WORK/.err" </dev/null
+  timeout 300 "$@" >"$WORK/.out" 2>"$WORK/.err" </dev/null # a program that never ends is a failure (124)
   code=$?
   out=$(cat "$WORK/.out")
   err=$(cat "$WORK/.err")
@@ -51,7 +51,7 @@ capture() {
 mkdir "$WORK/programs"
 cp "$TESTS"/ffi/*.sqt "$LIBRARIES/full/libsaqutprobe.so" "$WORK/programs"
 cd "$WORK/programs" || exit 1
-PROGRAMS="values out arrays strings deep threads errors_of_thread handles ownership optional frees main_thread main_thread_callbacks callback_panic_closing borrowed optional_arrays out_handles handle_table borrowed_table result_panic second_struct layouts structs unions struct_text optional_frees double_close reuse reuse_many long_calls end_in_c end_exit_in_c two_blocks missing missing_function"
+PROGRAMS="values out arrays strings deep threads errors_of_thread handles ownership optional frees main_thread main_thread_callbacks callback_panic_closing borrowed optional_arrays out_handles handle_table borrowed_far borrowed_table result_panic second_struct layouts structs unions struct_text optional_frees double_close reuse reuse_many long_calls end_in_c end_exit_in_c two_blocks missing missing_function"
 # a program that this script does not name would never run; `two_blocks` imports `two_blocks_other`
 for program in *.sqt; do
   program=${program%.sqt}
