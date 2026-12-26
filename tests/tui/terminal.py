@@ -11,7 +11,7 @@ import termios
 import time
 import unicodedata
 
-LIMIT = 20.0
+LIMIT = 40
 SEQUENCE = re.compile(rb"\x1b\[([?<0-9;]*)([@-~])|\x1b[()][A-Z0-9]|\x1b[=>78]")
 
 

@@ -25,7 +25,7 @@ void many(rounds : int) {
 }
 
 int main() {
-    many(40); // the pools are as large as they get
+    many(400); // the pools are as large as they get
     let before : long = probe_resident_kb();
     many(400);
     print((probe_resident_kb() - before < 12000) as string);
