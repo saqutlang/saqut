@@ -31,7 +31,7 @@ void printUsage() {
         "  --perf        function names for Linux perf (run):\n"
         "                  perf record saqut run app.sqt --perf\n"
         "  --trace       where the compile time went (build)\n"
-        "  --profile     also report where the time goes (bench)\n"
+        "  --profile     also report where the time goes (bench); runs a short program many times\n"
         "  --debug       debug information and runtime checks\n"
         "  --            what follows goes to the program (run, bench, exec)\n"
         "  --help        this text\n"

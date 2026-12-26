@@ -13,8 +13,9 @@ namespace saqut::profile {
 
 namespace {
 
-constexpr size_t kFewestSamples = 20; // below this a share means nothing
+constexpr size_t kFewestSamples = 30; // below this a share means nothing
 constexpr size_t kMostFunctions = 10;
+constexpr size_t kShortRunSamples = 20; // per run; with fewer, the first millisecond shows
 
 struct Row {
     Kind kind;
@@ -94,11 +95,19 @@ void printFunctions(const Totals &totals, const char *path) {
                     shortPath(function.file, path).c_str(), function.line);
 }
 
+int printTooFew(size_t count) {
+    std::printf("  too few samples (%zu) to say where the time goes: the program uses very "
+                "little CPU time\n  `saqut lab <file.sqt>` times every function, however short "
+                "the program\n",
+                count);
+    return 0;
+}
+
 } // namespace
 
 int printReport(const char *path, const std::string &program,
                 const std::vector<std::string> &userFiles, const SampleSet &samples,
-                size_t enough) {
+                int runs, size_t enough) {
     size_t count = samples.records.size();
     if (samples.threadFailures)
         std::printf("  %llu threads could not be sampled\n",
@@ -106,13 +115,13 @@ int printReport(const char *path, const std::string &program,
     if (samples.dropped)
         std::printf("  the sample buffer was full: %llu samples are missing\n",
                     static_cast<unsigned long long>(samples.dropped));
+    // mutation 1193: how much was collected is not said
+    if (compilerMutation() != 1193)
+        std::printf("  %zu samples from %d %s\n", count, runs, runs == 1 ? "run" : "runs");
     // mutation 522: a share is made up from however few samples there are
-    if (count < kFewestSamples && compilerMutation() != 522) {
-        std::printf("  too few samples (%zu) to say where the time goes: the program uses very "
-                    "little CPU time\n",
-                    count);
-        return 0;
-    }
+    bool enoughToSay = compilerMutation() == 522;
+    if (count < kFewestSamples && !enoughToSay)
+        return printTooFew(count);
     if (count == 0)
         return 0;
     std::string error;
@@ -122,9 +131,21 @@ int printReport(const char *path, const std::string &program,
         return 1;
     }
     Totals totals = attribute(samples, *image);
+    uint64_t whole = totals.all + totals.start;
+    int startPercent = whole ? static_cast<int>((totals.start * 100 + whole / 2) / whole) : 0;
+    if (startPercent)
+        std::printf("  program start and exit %3d%% of all samples, not counted below\n",
+                    startPercent);
+    if ((totals.samples < kFewestSamples && !enoughToSay) || !totals.all)
+        return printTooFew(totals.samples);
+    std::printf("\n");
     // mutation 523: no note
     if (count < enough && compilerMutation() != 523)
         std::printf("  only %zu samples: the percentages are rough\n\n", count);
+    // the timer of a run first fires after a millisecond of processor time
+    if (count < static_cast<size_t>(runs) * kShortRunSamples)
+        std::printf("  the first millisecond of each run is not sampled: what runs first counts "
+                    "too little\n\n");
     printKinds(totals);
     printFunctions(totals, path);
     return 0;

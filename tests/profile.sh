@@ -261,6 +261,11 @@ printf 'int main() { return 0; }\n' > short.sqt
 profile short.sqt
 [[ "$out" == *"too few samples"* && "$out" != *"%"* ]]
 check "short program: says that there are too few samples" $? "$out"
+check "short program: says how often it ran" "$([[ "$out" == *"samples from "*" runs"* ]]; echo $?)" "$out"
+check "short program: no share, no note about shares" "$([[ "$out" != *"first millisecond"* ]]; echo $?)" "$out"
+# ten runs are not all a program of about a millisecond gets
+[[ "$out" =~ from\ ([0-9]+)\ runs ]] && [ "${BASH_REMATCH[1]}" -gt 10 ]
+check "short program: run more than ten times" $? "$out"
 printf 'import { sleep } from "thread";\nint main() { sleep(100); return 0; }\n' > sleeping.sqt
 profile sleeping.sqt
 [[ "$out" == *"too few samples"* && "$out" != *"%"* ]]
@@ -275,14 +280,35 @@ int main() {
     return 0;
 }
 SQT
-profile rough.sqt
-[[ "$out" == *"samples: the percentages are rough"* ]]
+# 7 ms of work after a wait of 300 ms: ten runs take over two seconds and are all there is
+sed -e '1i import { sleep } from "thread";' -e 's/int main() {/int main() {\n    sleep(300);/' rough.sqt >waits.sqt
+profile waits.sqt
+[[ "$out" == *"samples: the percentages are rough"* && "$out" == *"from 10 runs"* ]]
 check "a few milliseconds: the report says that it is rough" $? "$out"
 # about 40 ms a run: enough only when the program is run several times
 sed 's/2000000/12000000/' rough.sqt > repeated.sqt
 profile repeated.sqt
-[[ "$out" == *"where the time goes"* && "$out" != *samples* ]]
+[[ "$out" == *"where the time goes"* && "$out" != *rough* ]]
 check "a short program is run until there are enough samples" $? "$out"
+
+# ---- what the OS thread of main does after the program is not the program's work
+cat > exit.sqt <<'SQT'
+int main() {
+    let all : string[] = [];
+    for (let i : int = 0; i < 40000; i += 1) {
+        all.push(i.toString());
+    }
+    print(all.length);
+    return 0;
+}
+SQT
+profile exit.sqt
+[[ "$out" == *"program start and exit "*"% of all samples, not counted below"* ]]
+check "program start and exit: a line of their own" $? "$out"
+[[ "$out" == *"the first millisecond of each run is not sampled"* ]]
+check "short runs: says which part is not sampled" $? "$out"
+[ "$(sum)" = 100 ]
+check "program start and exit: the shares of the rest add up to 100" $? "$out"
 
 # ---- the list of functions stops at ten
 {

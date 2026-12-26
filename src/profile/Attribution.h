@@ -21,7 +21,9 @@ struct FunctionKey {
 };
 
 struct Totals {
-    uint64_t all = 0; // timer periods
+    uint64_t all = 0;     // timer periods of the program's work
+    uint64_t start = 0;   // timer periods of its start and exit, not in `all`
+    size_t samples = 0;   // the samples in `all`
     std::array<uint64_t, kKinds> kinds{};
     std::map<FunctionKey, uint64_t> functions;
 };
