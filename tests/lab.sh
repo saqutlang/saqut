@@ -85,6 +85,12 @@ is "generic copies are one function" "$(section 'most called' | grep -c ' first<
 is "never reached" "$(section 'never reached' | awk '{ print $1 }')" neverCalled
 consistent early.sqt
 
+same_as_run culprit.sqt
+is "a function with a loop has its own entry" "$(entries slowPart)" 1
+awk -v a="$(column 3 slowPart)" -v b="$(column 3 produce)" 'BEGIN { exit !(a > 10 * b) }'
+check "the time is charged to the function that spends it" $? "$report"
+is "a tiny helper is still inlined" "$(entries tiny)" 0
+
 same_as_run threads.sqt
 is "no call of a thread is lost" "$(counted step)" 320000
 is "threads" "$(sed -n 's/^run time .*, \([0-9]*\) threads$/\1/p' report.txt)" 18

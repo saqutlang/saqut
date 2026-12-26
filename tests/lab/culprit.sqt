@@ -1,0 +1,19 @@
+// The function that burns the time has a loop and one caller: it keeps its own entry. A tiny
+// helper is still inlined.
+int tiny(x : int) {
+    return x * 3 + 1;
+}
+int slowPart(rounds : int) {
+    let total : int = 0;
+    for (let i : int = 0; i < rounds; i += 1) {
+        total = (total + tiny(i)) % 1000003;
+    }
+    return total;
+}
+int produce() {
+    return slowPart(30000000) + 1;
+}
+int main() {
+    print(produce() > 0);
+    return 0;
+}

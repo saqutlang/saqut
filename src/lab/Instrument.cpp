@@ -7,7 +7,9 @@
 
 #include <llvm/ADT/SCCIterator.h>
 #include <llvm/Analysis/CallGraph.h>
+#include <llvm/Analysis/LoopInfo.h>
 #include <llvm/IR/DebugInfoMetadata.h>
+#include <llvm/IR/Dominators.h>
 #include <llvm/IR/IRBuilder.h>
 #include <llvm/IR/InlineAsm.h>
 #include <llvm/IR/InstIterator.h>
@@ -22,6 +24,8 @@ namespace saqut::lab {
 namespace {
 
 constexpr const char *kNumber = "saqut-lab-id";
+// A loopless user function up to this many instructions (before optimization) may still be inlined.
+constexpr size_t kLargestInlined = 80;
 
 int numberOf(const llvm::Function *function) {
     if (!function || !function->hasFnAttribute(kNumber))
@@ -69,6 +73,33 @@ bool startsFromGeneratedCode(const llvm::Function &function) {
             if (call->getCalledFunction() == &function && numberOf(call->getFunction()) < 0)
                 return true;
     return false;
+}
+
+// A user function worth an entry of its own even with one caller: it has a loop or is not tiny.
+// What takes a function stays as it is: its callback is inlined only with it (K-83).
+bool keptAsFunction(llvm::Function &function, const Function &info) {
+    if (!info.user || info.name == "lambda")
+        return false;
+    for (const llvm::Argument &argument : function.args()) {
+        auto *pair = llvm::dyn_cast<llvm::StructType>(argument.getType());
+        if (pair && pair->getNumElements() == 2 && pair->getElementType(0)->isPointerTy() &&
+            pair->getElementType(1)->isPointerTy())
+            return false;
+    }
+    llvm::DominatorTree dominators(function);
+    llvm::LoopInfo loops(dominators);
+    if (!loops.empty())
+        return true;
+    size_t size = 0;
+    for (const llvm::Instruction &instruction : llvm::instructions(function))
+        size += !llvm::isa<llvm::AllocaInst>(instruction);
+    return size > kLargestInlined;
+}
+
+void keepCall(llvm::Function &function) {
+    function.removeFnAttr(llvm::Attribute::AlwaysInline);
+    function.removeFnAttr(llvm::Attribute::InlineHint);
+    function.addFnAttr(llvm::Attribute::NoInline);
 }
 
 // The functions of one recursion cycle share a group.
@@ -182,15 +213,16 @@ void addCounters(llvm::Module &module, const Plan &plan) {
             continue;
         function->addFnAttr(kNumber, std::to_string(number));
         forgetMemoryPromises(*function);
+        // mutation 1141: a function with a loop may vanish into its caller
+        if (keptAsFunction(*function, plan.functions[number]) && compilerMutation() != 1141)
+            keepCall(*function);
         addCounter(*function, number);
     }
     for (llvm::Function &function : module)
         // mutation 1131: a thread's own function may be inlined into generated code
         if (numberOf(&function) >= 0 && startsFromGeneratedCode(function) &&
             compilerMutation() != 1131) {
-            function.removeFnAttr(llvm::Attribute::AlwaysInline);
-            function.removeFnAttr(llvm::Attribute::InlineHint);
-            function.addFnAttr(llvm::Attribute::NoInline);
+            keepCall(function);
         }
 }
 
