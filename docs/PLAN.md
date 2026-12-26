@@ -31,7 +31,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 
 **2.0'a kalanlar:** kullanıcının onayıyla rc, ardından 2.0.0.
 
-**GitHub'daki mutasyon taraması (2026-12-26):** dört parça 6 saat sınırını aşıp kesiliyordu, sonuç hiç alınmamıştı. On parçaya bölündü. 45 numara iki kez koşuyordu (kalktı); `extern`'inkiler (1070–1130), 920–936, 1027–1030 ve `runtime_mutation.sh` hiç koşmuyordu (eklendi). İlk tam sonuç beta.3'ün gönderiminde görülür; kaçan olursa burada yazılır.
+**GitHub'daki mutasyon taraması (2026-12-26):** dört parça 6 saat sınırını aşıp kesiliyordu, sonuç hiç alınmamıştı. On parçaya bölündü. 45 numara iki kez koşuyordu (kalktı); `extern`'inkiler (1070–1130), 920–936, 1027–1030 ve `runtime_mutation.sh` hiç koşmuyordu (eklendi). İlk tam sonuç (`ba849108`): 754 mutasyondan 744'ü yakalandı; kaçan 10'u (986–992, 994–996) HTTP istemcisi ve akışıydı: tam `http.py` onları yalnız `build` ile sınıyor, mutasyon ise yalnız `run`'ın runtime'ında var. Tarama artık bu ikisini `run -O0` ile koşar, onu da yakalanıyor. Aynı koşudaki runtime mutasyonları da yakalandı.
 
 **2.0'dan önce yapılıyor (`docs/research/etki-analizi.md`'den):** işlemci hedefi (K-167, `islemci` dalı), `Error` alanları (K-169, `hata-bilgisi` dalı).
 **`Error`'dan kalan (küçük, 2026-12-25):** hata ayıklayıcı `stack`'i iç tipiyle gösteriyor (`ErrorTrail {…}`, `type = 0`), metin göstermeli; `deserialize<Error>` en üst düzeyde okunan `Error`'u hata sayıyor; `docs/site/errors.md`'ye elle eklenen bölüm siteye de geçmeli. `?` hatanın kopyasını verir: özgün nesnenin iletisi sonradan değişirse yukarı giden görmez (mimar: kabul).
