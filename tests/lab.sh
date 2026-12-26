@@ -353,6 +353,7 @@ is "the last picture says it is the end" "$(field pictures/now.json ended)" true
 is "its version" "$(field pictures/now.json version)" 2
 is "a short window" "$([ "$(field pictures/now.json sleeps1s)" -lt 20 ] && echo yes)" yes
 is "a longer window" "$(field pictures/now.json sleeps10s)" 20
+at_least "the waits at a channel in a minute" "$(field pictures/now.json received)" 19
 is "the calls into C" "$(field pictures/now.json externs)" 20
 is "their totals" "$(field pictures/now.json total)" 20
 is "workers in the order of their numbers" "$(field pictures/now.json ordered)" true

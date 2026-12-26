@@ -29,6 +29,8 @@ Result<void> show(path : string) {
     let channels : Json[] = picture.get("channels")?.items()?;
     print("channels " + channels.length.toString());
     for (const channel : Json in channels) {
+        let minuteOf : Json = channel.get("windows")?.get("60s")?;
+        print("received " + minuteOf.getInt("receiverWaits")?.toString());
         let waiting : int = channel.getInt("sendersWaiting")?;
         let receiving : int = channel.getInt("receiversWaiting")?;
         if (waiting + receiving > 0) {
