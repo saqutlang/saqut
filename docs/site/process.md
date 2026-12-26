@@ -628,13 +628,13 @@ In the reference: [`signals`](/process/#signals-function).
 A **signal** is a message from the operating system, such as the one sent by `Ctrl+C` (number 2). After `signals([2])`, `Ctrl+C` no longer ends the program: the number 2 arrives on the channel, until the channel is closed.
 
 ```saqut title="signal.sqt"
-import { signals, exec, pid, ExecResult } from "process";
+import { signals, exec, pid } from "process";
 
 Result<void> work() {
     let interrupts : channel<int> = signals([2])?;
 
     // Here the program sends the signal to itself; Ctrl+C sends the same one.
-    let sent : ExecResult = exec("kill", ["-s", "INT", pid() as string])?;
+    exec("kill", ["-s", "INT", pid() as string])?;
 
     print(interrupts.receive() ?? -1);
     interrupts.close();

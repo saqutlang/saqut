@@ -324,10 +324,10 @@ two
 ## Wrong patterns
 
 ```saqut title="bad.sqt"
-import { compileRegex, Regex } from "regex";
+import { compileRegex } from "regex";
 
 void show(pattern : string) {
-    let regex : Regex = compileRegex(pattern) catch e {
+    compileRegex(pattern) catch e {
         print(e.message);
         return;
     };

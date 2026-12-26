@@ -1,0 +1,18 @@
+// What the hint of an ignored `Result` suggests compiles as written: a statement needs no `yield`,
+// for a `Result` with or without a value, also with an empty block.
+// OUTPUT: no value
+// OUTPUT: a value
+// OUTPUT: end
+Result<void> none() { return Error("no value"); }
+Result<int> some() { return Error("a value"); }
+Result<int> good() { return 1; }
+
+int main() {
+    none() catch e { print(e.message); };
+    some() catch e { print(e.message); };
+    none() catch e { };
+    some() catch e { };
+    good() catch e { print(e.message); };
+    print("end");
+    return 0;
+}

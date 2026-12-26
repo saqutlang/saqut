@@ -123,9 +123,8 @@ int main() {
         yield 0;
     };
     print(good);
-    let bad : int = prices(["4", "-6"]) catch e {
+    prices(["4", "-6"]) catch e {
         print(e.message);
-        yield 0;
     };
     return 0;
 }

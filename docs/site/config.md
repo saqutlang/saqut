@@ -831,23 +831,22 @@ true
 A mistake in a file says where it is, and asking for the wrong kind of value is an error too:
 
 ```saqut title="cfgerrors.sqt"
-import { parseIni, Ini } from "ini";
+import { parseIni } from "ini";
 import { parseEnvFile } from "dotenv";
 import { parseToml, Toml } from "toml";
-import { EnvEntry } from "sys";
 
 Result<void> ini() {
-    let file : Ini = parseIni("[server]\nport 80\n")?;
+    parseIni("[server]\nport 80\n")?;
     return;
 }
 
 Result<void> dotenv() {
-    let entries : EnvEntry[] = parseEnvFile("A=1\n2B=2\n")?;
+    parseEnvFile("A=1\n2B=2\n")?;
     return;
 }
 
 Result<void> toml() {
-    let file : Toml = parseToml("port = 80\nport = 81\n")?;
+    parseToml("port = 80\nport = 81\n")?;
     return;
 }
 

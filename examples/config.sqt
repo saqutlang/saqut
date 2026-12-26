@@ -28,7 +28,7 @@ Result<void> run() {
     print(config.toString()?);
 
     // a mistake says where it is
-    let wrong : Toml = parseToml("port = 80\nport = 81\n")?;
+    parseToml("port = 80\nport = 81\n")?;
     return;
 }
 

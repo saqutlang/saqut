@@ -30,9 +30,8 @@ Result<void> run(path : string) {
         print(city.name + ": " + city.people.toString() + " people, twin " + (city.twin ?? "none"));
     }
     writeFile(path, serialize("not a list of cities"))?;
-    let wrong : City[] = load(path) catch e {
+    load(path) catch e {
         print(e.message);
-        yield [];
     };
     removeFile(path)?;
     return;

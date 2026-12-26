@@ -533,7 +533,7 @@ Commands:
 `parse` names the word that is wrong, and suggests a close one.
 
 ```saqut title="clierrors.sqt"
-import { newCli, Cli, CliResult } from "cli";
+import { newCli, Cli } from "cli";
 
 int main() {
     let cli : Cli = newCli("pack", "Packs files.");
@@ -544,7 +544,7 @@ int main() {
     let lines : string[] = ["--verbos src", "--output", "--verbose=yes src", "-z src", "",
                             "a b"];
     for (const line : string in lines) {
-        let given : CliResult = cli.parse(line.words()) catch e {
+        cli.parse(line.words()) catch e {
             print(e.message);
             continue;
         };
@@ -589,13 +589,13 @@ panic: the name is not defined on this Cli at undeclared.sqt:10:11
 A mistake in the declaration itself is reported by `parse` as an error:
 
 ```saqut title="declaration.sqt" exit=1
-import { newCli, Cli, CliResult } from "cli";
+import { newCli, Cli } from "cli";
 
 int main() {
     let cli : Cli = newCli("pack", "Packs files.");
     cli.optionalArgument("target", "where to");
     cli.argument("source", "what to pack");
-    let given : CliResult = cli.parse(["a"]) catch e {
+    cli.parse(["a"]) catch e {
         print(e.message);
         return 1;
     };
