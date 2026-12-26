@@ -27,9 +27,9 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 
 **beta.2 yayımlandı (2026-12-25):** `v2.0.0-beta.2`, commit `30b4b437`, eklenti 0.2.4. Ölen thread'in sızıntısı, sondaki virgül, `run`/`build` uyarıları ve `saqut docs` düzeltmeleri ondan sonra birleşti.
 
-**beta.3 hazırlanıyor (2026-12-26):** `extern` ile C kütüphaneleri, `sqlite`, `openssl`, `zlib`, `Error` alanları, `build --cpu`. Birleşti; GitHub'da sürüm, ASan ve TSan işleri temiz. Sürüm numarası ve belgeler hazır; paket GitHub'da derlenir, yayım kullanıcının onayını bekler. Site `rc` dalında, sürümle birlikte yayına girer.
+**beta.3 yayımlandı (2026-12-26):** `extern` ile C kütüphaneleri, `sqlite`, `openssl`, `zlib`, `Error` alanları, `build --cpu`. `v2.0.0-beta.3`, commit `ba849108`, eklenti 0.2.5; paket GitHub'da derlendi, temiz ortamda denendi.
 
-**2.0'a kalanlar:** (1) beta.3'ün yayımı; (2) kullanıcının onayıyla rc, ardından 2.0.0.
+**2.0'a kalanlar:** kullanıcının onayıyla rc, ardından 2.0.0.
 
 **GitHub'daki mutasyon taraması (2026-12-26):** dört parça 6 saat sınırını aşıp kesiliyordu, sonuç hiç alınmamıştı. On parçaya bölündü. 45 numara iki kez koşuyordu (kalktı); `extern`'inkiler (1070–1130), 920–936, 1027–1030 ve `runtime_mutation.sh` hiç koşmuyordu (eklendi). İlk tam sonuç beta.3'ün gönderiminde görülür; kaçan olursa burada yazılır.
 
