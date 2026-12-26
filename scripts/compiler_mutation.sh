@@ -623,10 +623,10 @@ run_isolated() { # address space limit in KiB or "", timeout in seconds, command
   wait "$reader"
   return $rc
 }
-run_suite() { # mutation, binary, suite
+run_suite() { # mutation, binary, suite, part of the suite
   local memory=
   case $1 in 24) memory=2000000 ;; 216) memory=3000000 ;; esac
-  run_isolated "$memory" 900 env SAQUT_COMPILER_MUTATE="$1" "$2" ${3:+"$3"}
+  run_isolated "$memory" 900 env SAQUT_COMPILER_MUTATE="$1" "$2" ${3:+"$3"} ${4:+"$4"}
 }
 for n in $MUTATIONS; do
   if [ "$n" != 0 ]; then
@@ -687,11 +687,15 @@ for n in $MUTATIONS; do
     1119) binary="$(dirname "$0")/../tests/lsp/test_signature_help.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
     54[89]|55[0-4]) binary="$(dirname "$0")/../tests/lsp/test_signature_help.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
   esac
+  # The whole of http.py tries the client and the streaming server only as built programs, whose
+  # runtime has no mutations; these parts go through `run`.
+  part=
+  case $n in 98[6-9]|99[01]) part=client ;; 992|99[4-6]) part=stream ;; esac
   # a missing binary would look like a crash, and a crash counts as caught
   missing=
   for needed in "$saqut" "$binary"; do [ -x "$needed" ] || missing=$needed; done
   if [ -n "$missing" ]; then echo "ERROR: mutation $n was not run: no $missing"; status=1; continue; fi
-  run_suite "$n" "$binary" "$suite"
+  run_suite "$n" "$binary" "$suite" "$part"
   fails=$(grep -a -c "$marker" "$out")
   summary=$(grep -a -m1 "$label" "$out" | cut -c1-60)
   if [ -z "$summary" ]; then summary="CRASHED (process died or timed out)"; [ "$fails" = 0 ] && fails=1; fi

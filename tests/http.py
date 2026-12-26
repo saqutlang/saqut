@@ -781,10 +781,12 @@ def main():
                         jobs.append(pool.submit(guarded, name, by_name[name], run, site))
                     elif name == "client":
                         jobs.append(pool.submit(guarded, name, http_client.run_clients,
-                                                [saqut, "run", str(client), "--"], work, check))
+                                                [saqut, "run", "-O0", str(client), "--"],
+                                                work, check))
                     elif name == "stream":
                         jobs.append(pool.submit(guarded, name, http_stream.run_stream,
-                                                [saqut, "run", str(stream), "--"], check))
+                                                [saqut, "run", "-O0", str(stream), "--"],
+                                                check))
                     elif name == "files":
                         jobs.append(pool.submit(guarded, name, http_files.run_files,
                                                 [saqut, "run", str(files), "--"], work, check))
