@@ -1,0 +1,63 @@
+import { newDecoder, decode, giveUp, isWaiting, Decoder } from "../../tools/tui/input/decoder.sqt";
+import { InputEvent, Key, MouseAction } from "../../tools/tui/input/event.sqt";
+import { check, finish } from "check.sqt";
+
+InputEvent[] feed(decoder : Decoder, text : string) {
+    return decode(decoder, text as byte[]);
+}
+
+void keys() {
+    let d : Decoder = newDecoder();
+    let events : InputEvent[] = feed(d, "a\x1b[A\x1bOB\r\x03q");
+    check("six events from one read", events.length == 6);
+    check("letter and arrows", events[0].letter == "a" && events[1].key == Key.Up && events[2].key == Key.Down);
+    check("enter, ctrl+c", events[3].key == Key.Enter && events[4].key == Key.Interrupt);
+    check("page keys", feed(d, "\x1b[5~\x1b[6~")[1].key == Key.PageDown);
+}
+
+void split() {
+    let d : Decoder = newDecoder();
+    check("half a sequence gives nothing", feed(d, "\x1b").isEmpty() && isWaiting(d));
+    check("still nothing", feed(d, "[").isEmpty());
+    let events : InputEvent[] = feed(d, "A");
+    check("the rest completes it", events.length == 1 && events[0].key == Key.Up && !isWaiting(d));
+    feed(d, "\x1b");
+    check("a lone ESC is Escape after the pause", giveUp(d)[0].key == Key.Escape && !isWaiting(d));
+    feed(d, "\x1b[1;");
+    check("an unfinished sequence is dropped", giveUp(d).isEmpty());
+    let first : byte[] = [195 as byte];
+    let second : byte[] = [167 as byte];
+    check("half a letter", decode(d, first).isEmpty());
+    check("whole letter", decode(d, second)[0].letter == "ç");
+}
+
+void unknown() {
+    let d : Decoder = newDecoder();
+    check("unknown sequences are swallowed", feed(d, "\x1b[200~\x1b[?1;2c\x1bx\x1b[24~").isEmpty() && !isWaiting(d));
+    let events : InputEvent[] = feed(d, "\x1b[12\x01z");
+    check("broken sequence does not eat what follows", events.length == 1 && events[0].letter == "z");
+    let bad : byte[] = [255 as byte, 128 as byte, 122];
+    check("broken bytes are skipped", decode(d, bad).length == 1);
+}
+
+void mouse() {
+    let d : Decoder = newDecoder();
+    let events : InputEvent[] = feed(d, "\x1b[<0;10;3M\x1b[<0;10;3m\x1b[<32;11;3M");
+    check("press at column 9, row 2", events[0].mouse == MouseAction.Press && events[0].column == 9 && events[0].row == 2);
+    check("release and drag", events[1].mouse == MouseAction.Release && events[2].mouse == MouseAction.Drag);
+    let wheel : string = "";
+    for (let i = 0; i < 500; i += 1) {
+        wheel += "\x1b[<65;1;1M";
+    }
+    let many : InputEvent[] = feed(d, wheel);
+    check("a fast wheel loses nothing", many.length == 500 && many[499].mouse == MouseAction.WheelDown);
+    check("cut in the middle", feed(d, "\x1b[<64;1").isEmpty() && feed(d, "2;5M")[0].column == 11);
+}
+
+int main() {
+    keys();
+    split();
+    unknown();
+    mouse();
+    return finish("input");
+}

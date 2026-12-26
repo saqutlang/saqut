@@ -1,0 +1,96 @@
+// Bytes and strings from outside (file names, sources, program output) become letters that are safe
+// to draw: control characters and broken UTF-8 never reach the terminal.
+import { letterWidth } from "width.sqt";
+
+// Shown in place of a byte that is not UTF-8 or a control character.
+export const REPLACEMENT : string = "�";
+
+export struct Letter {
+    text : string;
+    width : int;
+}
+
+int sequenceLength(lead : int) {
+    if (lead < 128) {
+        return 1;
+    }
+    if (lead >= 194 && lead < 224) {
+        return 2;
+    }
+    if (lead >= 224 && lead < 240) {
+        return 3;
+    }
+    if (lead >= 240 && lead < 245) {
+        return 4;
+    }
+    return 0;
+}
+
+// The code point of the sequence at `at`, or -1 when it is not valid UTF-8.
+int decodeAt(data : byte[], at : int, size : int) {
+    if (size == 0 || at + size > data.length) {
+        return -1;
+    }
+    let lead : int = data[at] as int;
+    if (size == 1) {
+        return lead;
+    }
+    let point : int = lead & (127 >> size);
+    for (let i = 1; i < size; i += 1) {
+        let next : int = data[at + i] as int;
+        if ((next & 192) != 128) {
+            return -1;
+        }
+        point = point * 64 + (next & 63);
+    }
+    if ((size == 3 && (point < 2048 || (point >= 55296 && point < 57344))) ||
+        (size == 4 && (point < 65536 || point > 1114111))) {
+        return -1;
+    }
+    return point;
+}
+
+// One letter per code point; a tab becomes spaces up to the next multiple of four.
+export Letter[] lettersOf(data : byte[]) {
+    let letters : Letter[] = [];
+    let column : int = 0;
+    let at : int = 0;
+    while (at < data.length) {
+        let size : int = sequenceLength(data[at] as int);
+        let point : int = decodeAt(data, at, size);
+        if (point < 0) {
+            letters.push({text = REPLACEMENT, width = 1});
+            column += 1;
+            at += 1;
+            continue;
+        }
+        if (point == 9) {
+            let spaces : int = 4 - column % 4;
+            for (let i = 0; i < spaces; i += 1) {
+                letters.push({text = " ", width = 1});
+            }
+            column += spaces;
+        } else if (point < 32 || (point >= 127 && point < 160)) {
+            letters.push({text = REPLACEMENT, width = 1});
+            column += 1;
+        } else {
+            let width : int = letterWidth(point);
+            letters.push({text = data.slice(at, at + size) as string, width = width});
+            column += width;
+        }
+        at += size;
+    }
+    return letters;
+}
+
+export Letter[] lettersOf(text : string) {
+    return lettersOf(text as byte[]);
+}
+
+export int widthOf(text : string) {
+    let total : int = 0;
+    for (const letter : Letter in lettersOf(text)) {
+        total += letter.width;
+    }
+    return total;
+}

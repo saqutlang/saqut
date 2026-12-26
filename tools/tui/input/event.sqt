@@ -1,0 +1,46 @@
+// What the decoder gives: a key or a mouse action.
+
+export enum Key {
+    Letter,
+    Up,
+    Down,
+    Left,
+    Right,
+    Enter,
+    Escape,
+    Tab,
+    BackTab,
+    Backspace,
+    Delete,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    Interrupt,
+    Suspend,
+    Mouse
+}
+
+export enum MouseAction {
+    None,
+    Press,
+    Release,
+    Drag,
+    WheelUp,
+    WheelDown
+}
+
+// `letter` is set for Key.Letter. `button` (0 left, 1 middle, 2 right), `column` and `row` (from 0)
+// are set for Key.Mouse.
+export struct InputEvent {
+    key : Key;
+    letter : string;
+    mouse : MouseAction;
+    button : int;
+    column : int;
+    row : int;
+}
+
+export InputEvent keyEvent(key : Key) {
+    return {key = key, letter = "", mouse = MouseAction.None, button = 0, column = 0, row = 0};
+}

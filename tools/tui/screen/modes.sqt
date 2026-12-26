@@ -1,0 +1,6 @@
+// The terminal modes the screen switches on, and how they are switched off again.
+
+// Alternate screen, hidden cursor, no line wrap, SGR mouse with clicks and drags.
+export const ENTER_SCREEN : string = "\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[?1000h\x1b[?1002h\x1b[?1006h";
+
+export const LEAVE_SCREEN : string = "\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?7h\x1b[0m\x1b[?25h\x1b[?1049l";

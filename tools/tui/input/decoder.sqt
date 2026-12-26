@@ -1,0 +1,213 @@
+// Turns the bytes of a raw terminal into events. One read may bring half a sequence or many
+// events; what is unfinished waits in the decoder. Unknown sequences are swallowed.
+import { InputEvent, Key, MouseAction, keyEvent } from "event.sqt";
+
+export struct Decoder {
+    pending : byte[];
+}
+
+export Decoder newDecoder() {
+    let nothing : byte[] = [];
+    return {pending = nothing};
+}
+
+// How many bytes one step used; 0: the bytes so far are the start of something longer.
+struct Step {
+    used : int;
+    event : opt<InputEvent>;
+}
+
+Step step(used : int, event : opt<InputEvent>) {
+    return {used = used, event = event};
+}
+
+Step mouseStep(data : byte[], at : int, stop : int) {
+    let numbers : int[] = [0];
+    for (let i : int = at + 3; i < stop; i += 1) {
+        let c : int = data[i] as int;
+        if (c == 59) {
+            numbers.push(0);
+        } else if (c >= 48 && c <= 57 && numbers[numbers.length - 1] < 100000) {
+            numbers[numbers.length - 1] = numbers[numbers.length - 1] * 10 + c - 48;
+        }
+    }
+    let used : int = stop - at + 1;
+    if (numbers.length != 3) {
+        return step(used, null);
+    }
+    let code : int = numbers[0];
+    let event : InputEvent = keyEvent(Key.Mouse);
+    event.column = numbers[1] - 1;
+    event.row = numbers[2] - 1;
+    event.button = code & 3;
+    if ((code & 64) != 0) {
+        if ((code & 3) > 1) {
+            return step(used, null); // horizontal wheel
+        }
+        event.mouse = if ((code & 1) == 0) { yield MouseAction.WheelUp; }
+                      else { yield MouseAction.WheelDown; };
+    } else if ((data[stop] as int) == 109) {
+        event.mouse = MouseAction.Release;
+    } else if ((code & 32) != 0) {
+        event.mouse = MouseAction.Drag;
+    } else {
+        event.mouse = MouseAction.Press;
+    }
+    return step(used, event);
+}
+
+opt<Key> finalKey(last : int, parameter : int) {
+    switch (last) {
+        case 65: return Key.Up;
+        case 66: return Key.Down;
+        case 67: return Key.Right;
+        case 68: return Key.Left;
+        case 70: return Key.End;
+        case 72: return Key.Home;
+        case 90: return Key.BackTab;
+        case 126:
+            switch (parameter) {
+                case 1, 7: return Key.Home;
+                case 3: return Key.Delete;
+                case 4, 8: return Key.End;
+                case 5: return Key.PageUp;
+                case 6: return Key.PageDown;
+                default: return null;
+            }
+        default: return null;
+    }
+    return null;
+}
+
+// `ESC [ parameters final` and `ESC O final`.
+Step sequenceStep(data : byte[], at : int) {
+    let i : int = at + 2;
+    if ((data[at + 1] as int) == 79) {
+        if (i >= data.length) {
+            return step(0, null);
+        }
+        let key : opt<Key> = finalKey(data[i] as int, 0);
+        return step(3, if (key != null) { yield keyEvent(key ?? Key.Escape); });
+    }
+    let parameter : int = 0;
+    let first : bool = true;
+    while (i < data.length) {
+        let c : int = data[i] as int;
+        if (c >= 64 && c <= 126) {
+            if ((data[at + 2] as int) == 60 && (c == 77 || c == 109)) {
+                return mouseStep(data, at, i);
+            }
+            let key : opt<Key> = finalKey(c, parameter);
+            return step(i - at + 1, if (key != null) { yield keyEvent(key ?? Key.Escape); });
+        }
+        if (c < 32 || c > 126) {
+            return step(i - at, null); // broken: drop it, the byte is read on its own
+        }
+        if (c == 59) {
+            first = false;
+        } else if (first && c >= 48 && c <= 57 && parameter < 1000) {
+            parameter = parameter * 10 + c - 48;
+        }
+        i += 1;
+    }
+    if (i - at > 64) {
+        return step(i - at, null);
+    }
+    return step(0, null);
+}
+
+Step escapeStep(data : byte[], at : int) {
+    if (at + 1 >= data.length) {
+        return step(0, null);
+    }
+    let next : int = data[at + 1] as int;
+    if (next == 91 || next == 79) {
+        if (at + 2 >= data.length) {
+            return step(0, null);
+        }
+        return sequenceStep(data, at);
+    }
+    if (next == 27) {
+        return step(1, keyEvent(Key.Escape));
+    }
+    return step(2, null); // Alt+key: not used
+}
+
+Step letterStep(data : byte[], at : int) {
+    let lead : int = data[at] as int;
+    let size : int = 1;
+    if (lead >= 240) {
+        size = 4;
+    } else if (lead >= 224) {
+        size = 3;
+    } else if (lead >= 192) {
+        size = 2;
+    } else if (lead >= 128) {
+        return step(1, null);
+    }
+    for (let i = 1; i < size; i += 1) {
+        if (at + i >= data.length) {
+            return step(0, null);
+        }
+        if (((data[at + i] as int) & 192) != 128) {
+            return step(i, null);
+        }
+    }
+    let event : InputEvent = keyEvent(Key.Letter);
+    event.letter = data.slice(at, at + size) as string;
+    return step(size, event);
+}
+
+Step nextStep(data : byte[], at : int) {
+    let c : int = data[at] as int;
+    if (c == 27) {
+        return escapeStep(data, at);
+    }
+    switch (c) {
+        case 3: return step(1, keyEvent(Key.Interrupt));
+        case 9: return step(1, keyEvent(Key.Tab));
+        case 10, 13: return step(1, keyEvent(Key.Enter));
+        case 8, 127: return step(1, keyEvent(Key.Backspace));
+        case 26: return step(1, keyEvent(Key.Suspend));
+        default: {
+            if (c < 32) {
+                return step(1, null);
+            }
+        }
+    }
+    return letterStep(data, at);
+}
+
+export InputEvent[] decode(decoder : Decoder, bytes : byte[]) {
+    let data : byte[] = decoder.pending.concat(bytes);
+    let events : InputEvent[] = [];
+    let at : int = 0;
+    while (at < data.length) {
+        let next : Step = nextStep(data, at);
+        if (next.used == 0) {
+            break;
+        }
+        if (next.event != null) {
+            events.push(next.event ?? keyEvent(Key.Escape));
+        }
+        at += next.used;
+    }
+    decoder.pending = data.slice(at, data.length);
+    return events;
+}
+
+export bool isWaiting(decoder : Decoder) {
+    return !decoder.pending.isEmpty();
+}
+
+// Called when nothing more arrived for a moment: a lone ESC was the Escape key, anything else
+// unfinished is dropped.
+export InputEvent[] giveUp(decoder : Decoder) {
+    let events : InputEvent[] = [];
+    if (decoder.pending.length == 1 && (decoder.pending[0] as int) == 27) {
+        events.push(keyEvent(Key.Escape));
+    }
+    let nothing : byte[] = [];
+    decoder.pending = nothing;
+    return events;
+}

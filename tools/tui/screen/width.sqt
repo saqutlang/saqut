@@ -1,0 +1,53 @@
+// How many cells a letter takes: 0 (combining), 1 or 2 (wide). An approximation of Unicode East
+// Asian Width that covers what source code and file names usually hold.
+
+struct Span {
+    first : int;
+    last : int;
+}
+
+const zeroWidth : Span[] = [
+    {first = 768, last = 879}, {first = 1155, last = 1161}, {first = 1425, last = 1479},
+    {first = 1552, last = 1562}, {first = 1611, last = 1631}, {first = 6832, last = 6911},
+    {first = 7616, last = 7679}, {first = 8203, last = 8207}, {first = 8232, last = 8238},
+    {first = 8288, last = 8303}, {first = 8400, last = 8447}, {first = 65024, last = 65039},
+    {first = 65056, last = 65071}, {first = 65279, last = 65279}, {first = 127995, last = 127999},
+    {first = 917760, last = 917999}
+];
+
+const doubleWidth : Span[] = [
+    {first = 4352, last = 4447}, {first = 8986, last = 8987}, {first = 9193, last = 9196},
+    {first = 9725, last = 9726}, {first = 9748, last = 9749}, {first = 11035, last = 11036},
+    {first = 11088, last = 11088}, {first = 11093, last = 11093}, {first = 11904, last = 12350},
+    {first = 12353, last = 13311}, {first = 13312, last = 19903}, {first = 19968, last = 42191},
+    {first = 44032, last = 55203}, {first = 63744, last = 64255}, {first = 65040, last = 65049},
+    {first = 65072, last = 65135}, {first = 65281, last = 65376}, {first = 65504, last = 65510},
+    {first = 126976, last = 127023}, {first = 127744, last = 128591},
+    {first = 128640, last = 128767}, {first = 129280, last = 129535},
+    {first = 131072, last = 262141}
+];
+
+bool inSpans(point : int, spans : Span[]) {
+    for (const span : Span in spans) {
+        if (point < span.first) {
+            return false;
+        }
+        if (point <= span.last) {
+            return true;
+        }
+    }
+    return false;
+}
+
+export int letterWidth(point : int) {
+    if (point < 768) {
+        return 1;
+    }
+    if (inSpans(point, zeroWidth)) {
+        return 0;
+    }
+    if (inSpans(point, doubleWidth)) {
+        return 2;
+    }
+    return 1;
+}

@@ -1,0 +1,120 @@
+// The cell grid every view draws into. No terminal is needed: tests and the HTML tool read it.
+import { Letter, lettersOf } from "text.sqt";
+import { TEXT, BACKGROUND } from "color.sqt";
+
+// Cells are kept row after row. A wide letter owns two cells: the second one holds "".
+export struct Frame {
+    columns : int;
+    rows : int;
+    letters : string[];
+    foreground : int[];
+    background : int[];
+    style : int[];
+}
+
+export struct Paint {
+    foreground : int;
+    background : int;
+    style : int;
+}
+
+export Paint paint(foreground : int, background : int) {
+    return {foreground = foreground, background = background, style = 0};
+}
+
+export Paint paint(foreground : int, background : int, style : int) {
+    return {foreground = foreground, background = background, style = style};
+}
+
+export Frame newFrame(columns : int, rows : int) {
+    let letters : string[] = [];
+    let foreground : int[] = [];
+    let background : int[] = [];
+    let style : int[] = [];
+    for (let i = 0; i < columns * rows; i += 1) {
+        letters.push(" ");
+        foreground.push(TEXT);
+        background.push(BACKGROUND);
+        style.push(0);
+    }
+    return {columns = columns, rows = rows, letters = letters, foreground = foreground,
+            background = background, style = style};
+}
+
+void setCell(frame : Frame, at : int, letter : string, how : Paint) {
+    frame.letters[at] = letter;
+    frame.foreground[at] = how.foreground;
+    frame.background[at] = how.background;
+    frame.style[at] = how.style;
+}
+
+// Overwriting one half of a wide letter must not leave the other half behind.
+void breakWide(frame : Frame, row : int, column : int) {
+    let at : int = row * frame.columns + column;
+    if (frame.letters[at] == "" && column > 0) {
+        frame.letters[at - 1] = " ";
+    }
+    if (column + 1 < frame.columns && frame.letters[at + 1] == "") {
+        frame.letters[at + 1] = " ";
+    }
+}
+
+// Draws from (row, column) and stops before column `limit`; returns the column after the text.
+// Everything outside the frame is dropped.
+export int drawLetters(frame : Frame, row : int, column : int, limit : int, letters : Letter[],
+                       how : Paint) {
+    let stop : int = limit;
+    if (stop > frame.columns) {
+        stop = frame.columns;
+    }
+    let x : int = column;
+    let previous : int = -1;
+    for (const letter : Letter in letters) {
+        if (letter.width == 0) {
+            if (previous >= 0) {
+                frame.letters[previous] = frame.letters[previous] + letter.text;
+            }
+            continue;
+        }
+        if (x + letter.width > stop) {
+            break;
+        }
+        if (row >= 0 && row < frame.rows && x >= 0) {
+            let at : int = row * frame.columns + x;
+            breakWide(frame, row, x);
+            setCell(frame, at, letter.text, how);
+            previous = at;
+            if (letter.width == 2) {
+                breakWide(frame, row, x + 1);
+                setCell(frame, at + 1, "", how);
+            }
+        }
+        x += letter.width;
+    }
+    return x;
+}
+
+export int drawText(frame : Frame, row : int, column : int, limit : int, text : string,
+                    how : Paint) {
+    return drawLetters(frame, row, column, limit, lettersOf(text), how);
+}
+
+export void fill(frame : Frame, row : int, column : int, height : int, width : int, how : Paint) {
+    for (let y : int = row; y < row + height; y += 1) {
+        for (let x : int = column; x < column + width; x += 1) {
+            if (y >= 0 && y < frame.rows && x >= 0 && x < frame.columns) {
+                breakWide(frame, y, x);
+                setCell(frame, y * frame.columns + x, " ", how);
+            }
+        }
+    }
+}
+
+// The text of one row, for tests.
+export string rowText(frame : Frame, row : int) {
+    let text : string = "";
+    for (let x : int = 0; x < frame.columns; x += 1) {
+        text += frame.letters[row * frame.columns + x];
+    }
+    return text;
+}
