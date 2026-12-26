@@ -112,7 +112,7 @@ export BenchRow[] benchRows(lines : string[]) {
             section = "";
             continue;
         }
-        if (words == "where the time goes" || words.startsWith("functions,")) {
+        if (words == "where the time goes" || words == "functions" || words.startsWith("functions,")) {
             section = words;
             rows.push({kind = BenchKind.Heading, text = words, percent = 0, place = ""});
             continue;

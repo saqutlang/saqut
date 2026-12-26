@@ -41,7 +41,7 @@ exec 3<&0
 if [ -n "$SAQUT_TUI_BINARY" ]; then
     "$SAQUT_TUI_BINARY" "$@" <&3 2>"$errors" &
 else
-    "$SAQUT" run "$here/main.sqt" -O0 -- "$@" <&3 2>"$errors" &
+    "$SAQUT" run "$here/screen.sqt" -O0 -- "$@" <&3 2>"$errors" &
 fi
 child=$!
 # a trapped signal ends `wait` early: wait again while the screen is still there

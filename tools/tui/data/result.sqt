@@ -31,7 +31,7 @@ export BenchRow[] resultRows(job : Job) {
     }
     if (job.command == Command.Bench || job.command == Command.CompareBench) {
         let measured : BenchRow[] = benchRows(lines);
-        if (job.request.runs == 1 && tooFew(lines)) {
+        if (job.lab && job.request.runs == 1 && tooFew(lines)) {
             measured.push({kind = BenchKind.Plain,
                            text = "  Profiling counts every call in a single run", percent = 0,
                            place = ""});

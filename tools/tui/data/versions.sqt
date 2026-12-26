@@ -2,13 +2,22 @@
 // tell which LLVM it was built with, so none is shown.
 import { exec, findProgram, ExecResult } from "process";
 import { env } from "sys";
+import { readLink } from "fs";
+import { basename } from "path";
 import { osName, osArch } from "os";
 
-// The compiler to run: `SAQUT` (set by the launcher) or the one in PATH.
+// The compiler to run: `SAQUT` (set by the launcher); else the program that runs the screen, when
+// that is saQut itself (not a screen compiled with `saqut build`); else the one in PATH.
 export string compilerPath() {
     let chosen : string = env("SAQUT") ?? "";
     if (chosen != "") {
         return chosen;
+    }
+    let own : string = readLink("/proc/self/exe") catch e {
+        yield "";
+    };
+    if (basename(own) == "saqut") {
+        return own;
     }
     return findProgram("saqut") ?? "saqut";
 }

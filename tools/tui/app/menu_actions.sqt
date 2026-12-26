@@ -2,7 +2,7 @@
 import { InputEvent, Key, MouseAction } from "../input/event.sqt";
 import { Spot } from "../views/spot.sqt";
 import { isInside, scrolledTo, Box } from "../views/layout.sqt";
-import { menuBox, logoBox, MENU_ENTRIES } from "../views/menu.sqt";
+import { menuBox, logoBox, MENU_ENTRIES, PROFILING } from "../views/menu.sqt";
 import { optionsBox, pickerHeight } from "../views/options.sqt";
 import { NO_SWEEP } from "../views/logo.sqt";
 import { Task, Form, FormRow, RowKind, rowsOf, newForm, chooseFile, requestOf }
@@ -65,6 +65,10 @@ void openOptions(model : Model, task : Task) {
 }
 
 void enter(model : Model, events : channel<Event>, choice : int) {
+    if (choice == PROFILING && !model.features.lab) {
+        model.message = "Profiling needs a newer saqut";
+        return;
+    }
     model.menuChoice = choice;
     switch (choice) {
         case 0: {

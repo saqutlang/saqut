@@ -11,8 +11,9 @@ string labelOf(runs : int) {
 }
 
 // `command`: what will be run with the chosen answer. `levels`: how many builds run that often.
+// `fixed`: "" to choose, else the number of runs there is no choice about.
 export void drawQuestion(frame : Frame, chosen : int, command : string, levels : int,
-                         spots : Spot[]) {
+                         fixed : string, spots : Spot[]) {
     let width : int = if (frame.columns < 76) { yield frame.columns - 2; } else { yield 74; };
     let height : int = 11;
     let left : int = (frame.columns - width) / 2;
@@ -21,9 +22,18 @@ export void drawQuestion(frame : Frame, chosen : int, command : string, levels :
     fill(frame, top, left, height, width, paint(TEXT, SURFACE));
     let column : int = left + 2;
     let right : int = left + width - 1;
-    drawClipped(frame, top + 1, column, right, "How many times may the program run?",
+    drawClipped(frame, top + 1, column, right,
+                if (fixed == "") { yield "How many times may the program run?"; }
+                else { yield "This runs your program several times."; },
                 paint(TEXT, SURFACE, STYLE_BOLD));
-    for (let i : int = 0; i < RUN_CHOICES.length; i += 1) {
+    if (fixed != "") {
+        fill(frame, top + 3, left, 1, width, paint(TEXT, SELECTION, STYLE_SELECTED));
+        drawText(frame, top + 3, left, right, "▌", paint(ACCENT, SELECTION));
+        drawClipped(frame, top + 3, column, right, fixed + " · Enter runs it",
+                    paint(TEXT, SELECTION, STYLE_SELECTED));
+        spots.push({row = top + 3, first = left, last = right, action = "runs:0"});
+    }
+    for (let i : int = 0; fixed == "" && i < RUN_CHOICES.length; i += 1) {
         let row : int = top + 3 + i;
         let ground : int = SURFACE;
         let style : int = 0;
@@ -40,7 +50,7 @@ export void drawQuestion(frame : Frame, chosen : int, command : string, levels :
     drawClipped(frame, top + 7, column, right,
                 "whatever it does (files, network) happens that many times",
                 paint(DIM, SURFACE));
-    if (levels > 1) {
+    if (levels > 1 && fixed == "") {
         drawClipped(frame, top + 8, column, right,
                     "-O0 and -O3 each run it that often: twice that in all", paint(DIM, SURFACE));
     }

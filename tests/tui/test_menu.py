@@ -3,7 +3,7 @@
 import os
 import time
 
-from support import run, menu, leave, click_on, write, LAUNCHER, SAQUT
+from support import run, menu, leave, click_on, write, LAUNCHER, SAQUT, HAS_LAB
 from terminal import LIMIT, Terminal
 
 SUITE = "menu tests"
@@ -84,9 +84,12 @@ def test_build_options_write_the_command(top):
     t.wait_for("$ saqut bench 'my app.sqt'", "remembered")
     escape(t, HOME)
     t.send("\x1b[B\r")
-    t.wait_for("$ saqut lab 'my app.sqt'", "profiling")
-    t.send("\r")
-    t.wait_for("exit 0 after", "measured")
+    if HAS_LAB:
+        t.wait_for("$ saqut lab 'my app.sqt'", "profiling")
+        t.send("\r")
+        t.wait_for("exit 0 after", "measured")
+    else:
+        t.wait_for("Profiling needs a newer saqut", "no laboratory")
     t.send("q")
     leave(t)
 

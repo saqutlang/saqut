@@ -11,6 +11,10 @@ from terminal import LIMIT, Terminal
 HERE = os.path.dirname(os.path.abspath(__file__))
 LAUNCHER = os.path.join(HERE, "..", "..", "tools", "tui", "saqut-tui")
 SAQUT = os.environ["SAQUT"]
+# what this compiler can do: the screen is tested with what it has and with what it lacks
+_HELP = subprocess.run([SAQUT, "--help"], capture_output=True, text=True, timeout=60).stdout
+HAS_LAB = any(line.startswith("  lab ") for line in _HELP.splitlines())
+HAS_RUNS = any(line.startswith("  --runs ") for line in _HELP.splitlines())
 SHOP = """enum Payment { Cash, Card }
 
 class Cart {
@@ -66,7 +70,7 @@ def leave(terminal, code=0):
 
 def answer(terminal, keys="\r"):
     """A bench asks how often the program may run; Enter takes the selected answer."""
-    terminal.wait_for("How many times may the program run?", "the question")
+    terminal.wait_for("esc do not run", "the question")
     terminal.send(keys)
 
 
@@ -77,7 +81,7 @@ def click_on(terminal, text):
 
 def screen_process(terminal):
     """The number of the screen's own process, below the launcher."""
-    program = os.environ.get("SAQUT_TUI_BINARY") or "main.sqt"
+    program = os.environ.get("SAQUT_TUI_BINARY") or "screen.sqt"
     for name in os.listdir("/proc"):
         if not name.isdigit() or int(name) == terminal.pid:
             continue

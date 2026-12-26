@@ -37,6 +37,8 @@ export struct Job {
     metrics : Metrics;
     // What the screen knows of a finished command beside its output.
     facts : string[];
+    // Whether results may point to the laboratory.
+    lab : bool;
 }
 
 // `file` is the full path of `request.file`.
@@ -44,5 +46,5 @@ export Job newJob(request : Request, file : string, number : int, now : long) {
     return {command = request.command, request = request, phase = Phase.Done, file = file, scratch = "", pid = 0,
             number = number, openStreams = 0, exited = false, code = 0, stopped = false,
             started = now, ended = 0, stoppedAt = 0, compiled = 0, log = newOutputLog(),
-            metrics = newMetrics(), facts = []};
+            metrics = newMetrics(), facts = [], lab = false};
 }

@@ -1,0 +1,31 @@
+// What the compiler behind the screen can do, read once from its `--help`: the screen also works
+// with a compiler that has no laboratory and no `bench --runs`.
+import { exec, ExecResult } from "process";
+
+export struct Features {
+    // `saqut lab`
+    lab : bool;
+    // `saqut bench --runs <n>`
+    runs : bool;
+}
+
+export Features featuresOf(help : string) {
+    let lab : bool = false;
+    let runs : bool = false;
+    for (const line : string in help.split("\n")) {
+        if (line.startsWith("  lab ")) {
+            lab = true;
+        }
+        if (line.startsWith("  --runs ")) {
+            runs = true;
+        }
+    }
+    return {lab = lab, runs = runs};
+}
+
+export Features readFeatures(compiler : string) {
+    let result : ExecResult = exec(compiler, ["--help"]) catch e {
+        return featuresOf("");
+    };
+    return featuresOf(result.output as string);
+}

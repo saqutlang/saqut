@@ -27,7 +27,7 @@ import { drawMenu, menuBox } from "../views/menu.sqt";
 import { drawOptions, optionsBox } from "../views/options.sqt";
 import { drawDocs, docsBox } from "../views/docs.sqt";
 import { drawLab } from "../views/lab_view.sqt";
-import { commandText, Request } from "../data/request.sqt";
+import { commandText, fixedRuns, Request } from "../data/request.sqt";
 import { drawQuestion, RUN_CHOICES } from "../views/question.sqt";
 import { rowsOf, RowKind } from "../data/form.sqt";
 
@@ -186,7 +186,7 @@ void drawScreen(frame : Frame, model : Model) {
     switch (model.screen) {
         case Screen.Menu:
             drawMenu(frame, menuBox(frame.columns, frame.rows), model.menuChoice, model.sweep,
-                     model.spots);
+                     model.features.lab, model.spots);
         case Screen.Project: {
             drawToolbar(frame, 2, isRunning(model), statusOf(model), model.spots);
             drawPanes(frame, model);
@@ -215,12 +215,18 @@ Hint[] askedHints() {
 // The question lies over the screen, and only it can be clicked.
 void drawAsked(frame : Frame, model : Model) {
     let request : Request = model.question else { return; };
-    request.runs = RUN_CHOICES[model.runsChoice];
+    let fixed : string = "";
+    if (model.features.runs) {
+        request.runs = RUN_CHOICES[model.runsChoice];
+    } else {
+        request.runs = 0;
+        fixed = fixedRuns(request);
+    }
     let spots : Spot[] = [];
     model.spots = spots;
     let levels : int = if (request.command == Command.CompareBench) { yield 2; }
                        else { yield 1; };
-    drawQuestion(frame, model.runsChoice, commandText(request), levels, model.spots);
+    drawQuestion(frame, model.runsChoice, commandText(request), levels, fixed, model.spots);
 }
 
 export Frame render(model : Model) {

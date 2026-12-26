@@ -120,12 +120,14 @@ void drawOutput(frame : Frame, box : Box, job : Job, top : int, selected : int) 
     }
 }
 
-string noteOf(command : Command) {
+string noteOf(command : Command, lab : bool) {
     if (command == Command.Build) {
         return "t: compare processor levels and -O0 / -O3 (six builds)";
     }
     if (command == Command.Bench) {
-        return "t: compare -O0 / -O3 · exact time of every function: Profiling in the menu";
+        return if (lab) {
+                   yield "t: compare -O0 / -O3 · exact time of every function: Profiling in the menu";
+               } else { yield "t: compare -O0 / -O3"; };
     }
     return "";
 }
@@ -159,7 +161,7 @@ export void drawConsole(frame : Frame, box : Box, job : Job, tab : Tab, top : in
         let result : Box = {row = box.row + 3, column = box.column, height = box.height - 3,
                             width = box.width};
         drawBench(frame, result, resultRows(job), top, selected, job.phase == Phase.Done,
-                  noteOf(job.command), spots);
+                  noteOf(job.command, job.lab), spots);
     } else if (tab == Tab.Monitor) {
         let body : Box = {row = box.row + 3, column = box.column, height = box.height - 3,
                           width = box.width};

@@ -1,0 +1,33 @@
+// The terminal screen of saQut (docs/PLAN.md, terminal screen).
+//     saqut tools/tui/main.sqt [-- directory | file.sqt]
+// This starts `saqut-tui`, which runs `screen.sqt` with the same saQut and gives the terminal back
+// however the screen ends. Only this small program is compiled before the screen starts; the screen
+// is compiled without optimization and starts several times sooner.
+import { exec, exit, ExecResult } from "process";
+import { isTTY } from "terminal";
+import { write } from "stdout";
+import { handOver } from "app/guard.sqt";
+import { compilerPath } from "data/versions.sqt";
+
+// What `saqut` alone does when there is no terminal: the help, exit code 2.
+Result<void> printHelp(compiler : string) {
+    let help : ExecResult = exec(compiler, ["help"])?;
+    write(help.output as string)?;
+    return;
+}
+
+int main() {
+    let compiler : string = compilerPath();
+    if (!isTTY()) {
+        printHelp(compiler) catch e {
+            print(e.message);
+        };
+        return 2;
+    }
+    let code : int = handOver(compiler) catch e {
+        print(e.message);
+        yield 2;
+    };
+    exit(code);
+    return code;
+}

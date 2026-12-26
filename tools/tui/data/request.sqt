@@ -28,7 +28,8 @@ export struct Request {
     level : int;
     // Bench only.
     profile : bool;
-    // Bench only: how often the program runs, 0 while not yet asked.
+    // Bench only: how often the program runs. 0: not yet asked; -1: agreed to, with a compiler
+    // that cannot be told a number.
     runs : int;
 }
 
@@ -54,6 +55,16 @@ export string commandName(command : Command) {
 // A name that begins with `-` would be read as a flag.
 export string asArgument(path : string) {
     return if (path.startsWith("-")) { yield "./" + path; } else { yield path; };
+}
+
+// What the question says when the compiler cannot be told a number: ten timed runs, and with
+// `--profile` one to ten sampled ones (BenchProfile.cpp).
+export string fixedRuns(request : Request) {
+    if (request.command == Command.CompareBench) {
+        return "the program runs 20 times";
+    }
+    return if (request.profile) { yield "the program runs 11 to 20 times"; }
+           else { yield "the program runs 10 times"; };
 }
 
 // What follows `saqut`. Flags that only repeat a default are left out.
@@ -111,8 +122,9 @@ export string commandText(request : Request) {
         return "saqut build " + shellQuote(request.file) + " --trace, v1 v2 v3 at -O0 and -O3";
     }
     if (request.command == Command.CompareBench) {
-        return "saqut bench " + shellQuote(request.file) + " --runs " +
-               request.runs.toString() + ", -O0 then -O3";
+        let runs : string = if (request.runs > 0) { yield " --runs " + request.runs.toString(); }
+                            else { yield ""; };
+        return "saqut bench " + shellQuote(request.file) + runs + ", -O0 then -O3";
     }
     let words : string[] = ["saqut"];
     for (const argument : string in argumentsOf(request)) {

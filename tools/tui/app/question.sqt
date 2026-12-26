@@ -41,8 +41,12 @@ void remember(model : Model, file : string, choice : int) {
 void answer(model : Model, events : channel<Event>, choice : int) {
     let request : Request = model.question else { return; };
     model.question = null;
-    remember(model, request.file, choice);
-    request.runs = RUN_CHOICES[choice];
+    if (model.features.runs) {
+        remember(model, request.file, choice);
+        request.runs = RUN_CHOICES[choice];
+    } else {
+        request.runs = -1;
+    }
     if (startRequest(model, events, request) && model.screen == Screen.Options) {
         model.screen = Screen.Running;
     }

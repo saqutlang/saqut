@@ -22,6 +22,7 @@ const entries : Entry[] = [
 ];
 
 export const MENU_ENTRIES : int = 6;
+export const PROFILING : int = 4;
 
 // The widest a line of the menu gets.
 const WIDTH : int = 62;
@@ -44,7 +45,9 @@ export Box logoBox(body : Box) {
             height = logoHeight(isLarge), width = width};
 }
 
-export void drawMenu(frame : Frame, body : Box, chosen : int, sweep : int, spots : Spot[]) {
+// `lab`: whether the compiler has the laboratory; without it its entry is dim.
+export void drawMenu(frame : Frame, body : Box, chosen : int, sweep : int, lab : bool,
+                     spots : Spot[]) {
     let logo : Box = logoBox(body);
     drawLogo(frame, logo.row, logo.column, isLargeLogo(body.width, body.height), sweep);
     let width : int = if (body.width - 2 < WIDTH) { yield body.width - 2; } else { yield WIDTH; };
@@ -59,9 +62,11 @@ export void drawMenu(frame : Frame, body : Box, chosen : int, sweep : int, spots
             fill(frame, row + i, column, 1, width, paint(TEXT, ground, style));
             drawText(frame, row + i, column, column + width, "▌", paint(ACCENT, ground));
         }
+        let off : bool = i == PROFILING && !lab;
         drawText(frame, row + i, column + 2, column + width, entries[i].name,
-                 paint(if (i == chosen) { yield ACCENT; } else { yield TEXT; }, ground,
-                       style | STYLE_BOLD));
+                 paint(if (off) { yield DIM; } else if (i == chosen) { yield ACCENT; }
+                       else { yield TEXT; }, ground, if (off) { yield style; }
+                                                      else { yield style | STYLE_BOLD; }));
         drawClipped(frame, row + i, column + 13, column + width, entries[i].description,
                     paint(if (i == chosen) { yield TEXT; } else { yield DIM; }, ground, style));
         spots.push({row = row + i, first = column, last = column + width - 1,

@@ -7,6 +7,7 @@ export SAQUT=${SAQUT:-$(command -v saqut)}
 [ -x "$SAQUT" ] || { echo "no saqut: set SAQUT"; exit 2; }
 failed=0
 "$SAQUT" check "$here/../tools/tui/main.sqt" || failed=1
+"$SAQUT" check "$here/../tools/tui/screen.sqt" || failed=1
 "$SAQUT" check "$here/../tools/tui/snapshot.sqt" || failed=1
 for unit in "$here"/tui/unit_*.sqt; do
     timeout 60 "$SAQUT" run "$unit" -O0 || failed=1
@@ -14,7 +15,7 @@ done
 if [ -n "$BUILT" ]; then
     folder=$(mktemp -d) || exit 2
     trap 'rm -rf "$folder"' EXIT
-    "$SAQUT" build "$here/../tools/tui/main.sqt" -o "$folder/screen" || exit 1
+    "$SAQUT" build "$here/../tools/tui/screen.sqt" -o "$folder/screen" || exit 1
     export SAQUT_TUI_BINARY="$folder/screen"
 fi
 for suite in screen commands menu lab race bench result question; do

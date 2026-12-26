@@ -1,7 +1,7 @@
 # Before a bench runs the program the screen asks how often; nothing runs without an answer.
 import os
 
-from support import run, menu, leave, click_on, write, answer
+from support import run, menu, leave, click_on, write, answer, HAS_LAB, HAS_RUNS
 
 SUITE = "question tests"
 
@@ -90,5 +90,49 @@ def test_once_with_too_few_samples(top):
     leave(t)
 
 
+def check_without_runs_it_says_how_often(top):
+    """A compiler that cannot be told a number: the screen says the number and asks for Enter."""
+    t, folder = bench_page(top)
+    t.wait_for("the program runs 10 times", "how often")
+    assert not t.find("--runs") and not t.find("once")
+    t.send("\x1b")
+    t.wait_for(lambda: not t.find("runs your program"), "closed")
+    assert lines(folder) == 0, "nothing ran"
+    t.send("\r")
+    answer(t)
+    t.wait_for("exit 0 after", "benched", 120)
+    assert lines(folder) == 10, lines(folder)
+    assert not t.find("--runs")
+    t.send("t")
+    t.wait_for("the program runs 20 times", "comparing runs it twice as often")
+    t.send("\r")
+    t.wait_for("10 runs at -O3", "both levels", 120)
+    t.wait_for(lambda: lines(folder) == 30, f"30 lines, {lines(folder)}")
+    t.send("q")
+    leave(t)
+
+
+def check_with_the_profile_it_says_the_range(top):
+    folder = os.path.join(top, "only")
+    os.makedirs(folder)
+    write(folder, "counted.sqt", COUNTED)
+    t = menu(folder)
+    t.send("\r")
+    t.wait_for("tab panel", "project")
+    click_on(t, "counted.sqt")
+    t.wait_for("int main()", "source")
+    t.send("n")
+    t.wait_for("the program runs 11 to 20 times", "with the sampled runs")
+    t.send("\r")
+    t.wait_for("exit 0 after", "benched", 120)
+    assert 11 <= lines(folder) <= 20, lines(folder)
+    t.send("q")
+    leave(t)
+
+
 if __name__ == "__main__":
-    run(globals())
+    if HAS_RUNS:
+        run(globals())
+    else:
+        run({"SUITE": SUITE, "test_without_runs": check_without_runs_it_says_how_often,
+             "test_without_runs_profiled": check_with_the_profile_it_says_the_range})

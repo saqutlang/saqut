@@ -2,7 +2,7 @@
 # that a watcher that still lives has all the time to remove what the screen is about to use.
 import os
 
-from support import run, opened, menu, leave, click_on, write, HERE
+from support import run, opened, menu, leave, click_on, write, HERE, HAS_LAB
 
 SUITE = "race tests"
 
@@ -34,6 +34,11 @@ def test_the_report_is_there_to_read(top):
     for _ in range(4):
         t.send("\x1b[B")
     t.send("\r")
+    if not HAS_LAB:
+        t.wait_for("Profiling needs a newer saqut", "there is no report to lose")
+        t.send("q")
+        leave(t)
+        return
     t.wait_for("$ saqut lab short.sqt", "the options")
     t.send("\r")
     t.wait_for("exit 0 after", "measured")

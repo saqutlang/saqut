@@ -23,7 +23,7 @@ import { fileSize } from "fs";
 import { LabTab } from "../data/lab_state.sqt";
 import { BenchRow, BenchKind } from "../data/bench_report.sqt";
 import { resultRows, hasFirstTab, hasRows } from "../data/result.sqt";
-import { COMPARE_BUILD, COMPARE_BENCH } from "../data/compare.sqt";
+import { COMPARE_BUILD, COMPARE_BENCH, COMPARE_BENCH_RUNS } from "../data/compare.sqt";
 import { askRuns } from "question.sqt";
 import { prepareLab, clearLab, livePath, reportPath, labTick, finishLab } from "lab_job.sqt";
 
@@ -60,6 +60,7 @@ string[] commandLine(model : Model, job : Job) {
         line = line.concat(labFiles(model));
     } else if (job.command == Command.CompareBuild || job.command == Command.CompareBench) {
         let script : string = if (job.command == Command.CompareBuild) { yield COMPARE_BUILD; }
+                              else if (job.request.runs > 0) { yield COMPARE_BENCH_RUNS; }
                               else { yield COMPARE_BENCH; };
         line = ["sh", "-c", script, "sh", model.compiler, job.file, job.request.runs.toString()];
     } else {
@@ -159,6 +160,7 @@ export bool startRequest(model : Model, events : channel<Event>, request : Reque
         return false;
     }
     let job : Job = newJob(request, file, model.jobNumber, monotonicNanos());
+    job.lab = model.features.lab;
     job.phase = if (request.command == Command.Run) { yield Phase.Compiling; }
                 else { yield Phase.Running; };
     if (request.command == Command.Run) {

@@ -2,7 +2,7 @@
 # compile or ends in a panic, stopping it.
 import os
 
-from support import run, menu, opened, leave, click_on, write, answer
+from support import run, menu, opened, leave, click_on, write, answer, HAS_LAB
 
 SUITE = "bench tests"
 
@@ -19,6 +19,10 @@ int main() {
     return 0;
 }
 """
+
+
+# the line under a result: to the laboratory when there is one
+NOTE = "Profiling in the menu" if HAS_LAB else "t: compare -O0 / -O3"
 
 
 def options(top, name, source, **environment):
@@ -40,18 +44,18 @@ def test_the_result_and_its_lines(top):
     t.wait_for("exit 0 after", "benched")
     t.wait_for("median", "the times")
     t.wait_for("where the time goes", "the shares")
-    t.wait_for("Profiling in the menu", "the way to the measured run")
+    t.wait_for(NOTE, "the way to the measured run")
     t.wait_for("% ━", "a bar")
     t.send("o")
     t.wait_for("your code           1", "the raw text")
     t.wait_for(lambda: not t.find("% ━"), "the output is plain text")
     t.send("m")
-    t.wait_for("Profiling in the menu", "the result again")
+    t.wait_for(NOTE, "the result again")
     t.send("\x1b[B\r")
     t.wait_for("tab panel", "the line of the function")
     t.wait_for("int crunch", "its source")
     t.send("\x1b")
-    t.wait_for("Profiling in the menu", "back to the result")
+    t.wait_for(NOTE, "back to the result")
     click_on(t, "crunch ")
     t.wait_for("tab panel", "a click opens it too")
     t.send("q")

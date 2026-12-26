@@ -1,7 +1,7 @@
 # The laboratory in a pseudo terminal: measuring a program, its tabs, the editor, the report.
 import os
 
-from support import run, menu, leave, click_on, write, HERE
+from support import run, menu, leave, click_on, write, HERE, answer, HAS_LAB
 
 SUITE = "laboratory tests"
 
@@ -252,5 +252,35 @@ def test_small_window(top):
     leave(t)
 
 
+def check_menu_without_laboratory(top):
+    """The entry is there and says why it does nothing; nothing points to it."""
+    folder = os.path.join(top, "only")
+    os.makedirs(folder)
+    write(folder, "busy.sqt", PROGRAM)
+    t = menu(folder)
+    t.wait_for("Profiling", "the entry")
+    click_on(t, "Profiling")
+    t.wait_for("Profiling needs a newer saqut", "the sentence")
+    t.wait_for("saqut --help lists", "still the menu")
+    for _ in range(4):
+        t.send("\x1b[B")
+    t.send("\r")
+    t.wait_for("Profiling needs a newer saqut", "by the keys too")
+    assert not t.find("saqut lab")
+    t.send("\x1b[A\r")
+    t.wait_for("$ saqut bench", "the bench page")
+    t.send("\r")
+    answer(t)
+    t.wait_for("exit 0 after", "benched", 120)
+    t.wait_for("median", "the result")
+    assert not t.find("Profiling"), "nothing points to the laboratory"
+    t.send("q")
+    leave(t)
+
+
 if __name__ == "__main__":
-    run(globals())
+    if HAS_LAB:
+        run(globals())
+    else:
+        run({"SUITE": "laboratory tests (no lab)",
+             "test_menu_without_laboratory": check_menu_without_laboratory})

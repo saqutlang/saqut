@@ -2,7 +2,7 @@
 # what was optimized.
 import os
 
-from support import run, menu, leave, click_on, write, answer
+from support import run, menu, leave, click_on, write, answer, HAS_RUNS
 
 SUITE = "result tests"
 
@@ -50,10 +50,11 @@ def test_runs_and_two_levels(top):
     answer(t)
     t.wait_for("exit 0 after", "benched", 120)
     t.wait_for("median", "a result is read from its top")
-    t.wait_for("run ", "each run")
+    if HAS_RUNS:
+        t.wait_for("run ", "each run")
     assert not t.find("SAQUT_BENCH_RUNS"), "the command is the plain one"
     t.send("t")
-    t.wait_for("twice that in all", "compare asks too")
+    t.wait_for("twice that in all" if HAS_RUNS else "the program runs 20 times", "compare asks too")
     answer(t)
     t.wait_for("10 runs at -O0", "the first level", 120)
     t.wait_for("10 runs at -O3", "the second", 120)
