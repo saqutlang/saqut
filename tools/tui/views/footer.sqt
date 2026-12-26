@@ -1,6 +1,6 @@
 // The bottom line: keys that can also be clicked.
 import { Frame, fill, drawText, paint } from "../screen/frame.sqt";
-import { TEXT, DIM, SURFACE, PINK, STYLE_BOLD } from "../screen/color.sqt";
+import { SURFACE, TEXT, DIM, ACCENT, STYLE_BOLD } from "../screen/color.sqt";
 import { widthOf } from "../screen/text.sqt";
 import { Spot } from "spot.sqt";
 
@@ -25,7 +25,7 @@ export void drawFooter(frame : Frame, hints : Hint[], message : string, spots : 
             break;
         }
         column = drawText(frame, row, column, frame.columns, hint.keys,
-                          paint(PINK, SURFACE, STYLE_BOLD));
+                          paint(ACCENT, SURFACE, STYLE_BOLD));
         column = drawText(frame, row, column + 1, frame.columns, hint.label, paint(DIM, SURFACE));
         spots.push({row = row, first = first, last = column - 1, action = hint.action});
         column += 2;

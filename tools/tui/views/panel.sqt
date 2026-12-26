@@ -1,6 +1,6 @@
 // The title line of a pane and the area below it.
 import { Frame, fill, drawText, drawClipped, paint } from "../screen/frame.sqt";
-import { DIM, SURFACE, TEXT, PINK, STYLE_BOLD } from "../screen/color.sqt";
+import { SURFACE, TEXT, DIM, ACCENT, STYLE_BOLD } from "../screen/color.sqt";
 import { Box } from "layout.sqt";
 
 // The pane in focus has a marker and a bright title, so color is not the only sign. The ground is
@@ -9,7 +9,7 @@ export void drawTitle(frame : Frame, box : Box, title : string, focused : bool) 
     fill(frame, box.row, box.column, 1, box.width, paint(DIM, SURFACE));
     let right : int = box.column + box.width;
     if (focused) {
-        drawText(frame, box.row, box.column, right, "▌", paint(PINK, SURFACE));
+        drawText(frame, box.row, box.column, right, "▌", paint(ACCENT, SURFACE));
         drawClipped(frame, box.row, box.column + 2, right, title,
                     paint(TEXT, SURFACE, STYLE_BOLD));
     } else {

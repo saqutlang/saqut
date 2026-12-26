@@ -1,7 +1,7 @@
 import { layoutFor, scrolledTo, Layout, Pane, Box } from "../../tools/tui/views/layout.sqt";
-import { Node, NodeKind, newNode, readDirectory, toggle, visibleRows, isQuiet, ENTRY_LIMIT,
-         countSources, SourceCount }
+import { Node, NodeKind, newNode, readDirectory, toggle, visibleRows, isQuiet, ENTRY_LIMIT }
     from "../../tools/tui/data/tree.sqt";
+import { findSources, Sources } from "../../tools/tui/data/find_sources.sqt";
 import { newMessageBuffer, takeMessages, fileUri, symbolsOf, diagnosisOf, Symbol, MessageBuffer,
          Diagnosis } from "../../tools/tui/data/lsp_messages.sqt";
 import { highlight, Highlighted, Token } from "../../tools/tui/data/highlight.sqt";
@@ -52,8 +52,8 @@ Result<void> trees() {
     mkdir(top + "/build")?;
     readDirectory(root);
     check("folders, .sqt files, other files, then quiet ones", root.children[2].name == "sub" && root.children[3].name == "a.sqt" && root.children[4].name == "b.txt" && root.children[5].name == ".cache" && root.children[6].name == "build");
-    let counted : SourceCount = countSources(top);
-    check("counted .sqt files", counted.files == 1 && counted.more == false);
+    let counted : Sources = findSources(top);
+    check("counted .sqt files", counted.files.length == 1 && counted.more == false);
     check("nothing below is read before it is opened", root.children[1].children.isEmpty());
     let many : Node = root.children[1];
     toggle(many);

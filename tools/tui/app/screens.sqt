@@ -1,0 +1,40 @@
+// The screens of the program and the state that belongs to the menu, the options and the docs.
+import { Topic } from "../data/docs.sqt";
+
+export enum Screen {
+    Menu,
+    Project,
+    Options,
+    // A command started from the options: its measurements and output.
+    Running,
+    Docs
+}
+
+export struct Picker {
+    open : bool;
+    chosen : int;
+    top : int;
+}
+
+export struct DocsState {
+    topics : Topic[];
+    chosen : int;
+    listTop : int;
+    // The page shown, empty before the first one.
+    page : string[];
+    pageTop : int;
+    // The words `saqut docs` was given for the page.
+    word : string;
+    query : string;
+    // Letters go to the search box.
+    searching : bool;
+    // The page, not the list, has the keys.
+    reading : bool;
+}
+
+export DocsState newDocsState() {
+    let topics : Topic[] = [];
+    let page : string[] = [];
+    return {topics = topics, chosen = 0, listTop = 0, page = page, pageTop = 0, word = "",
+            query = "", searching = false, reading = false};
+}

@@ -44,9 +44,18 @@ def start(top, columns=120, rows=36, **environment):
     return terminal
 
 
-def opened(top, *arguments, **environment):
+def menu(top, *arguments, **environment):
+    """The screen as it opens: the menu."""
     terminal = start(top, *arguments, **environment)
-    terminal.wait_for("q quit", "the screen")
+    terminal.wait_for("saqut --help lists every command", "the menu")
+    return terminal
+
+
+def opened(top, *arguments, **environment):
+    """The project screen, through the menu."""
+    terminal = menu(top, *arguments, **environment)
+    terminal.send("\r")
+    terminal.wait_for("tab panel", "the project")
     return terminal
 
 

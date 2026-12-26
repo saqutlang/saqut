@@ -15,9 +15,15 @@ import { drawWelcome, Welcome } from "../views/welcome.sqt";
 import { drawConsole, jobStatus } from "../views/console.sqt";
 import { Spot } from "../views/spot.sqt";
 import { Document } from "../data/document.sqt";
-import { Job, commandName } from "../data/job_state.sqt";
+import { Job } from "../data/job_state.sqt";
+import { commandName } from "../data/request.sqt";
 import { Model } from "model.sqt";
-import { layoutOf, isRunning, targetFile } from "queries.sqt";
+import { layoutOf, isRunning, targetFile, consoleBox } from "queries.sqt";
+import { Screen } from "screens.sqt";
+import { drawMenu, menuBox } from "../views/menu.sqt";
+import { drawOptions, optionsBox } from "../views/options.sqt";
+import { drawDocs, docsBox } from "../views/docs.sqt";
+import { rowsOf, RowKind } from "../data/form.sqt";
 
 export const SPINNER : string[] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
@@ -31,9 +37,9 @@ Box slid(box : Box, offset : int) {
 }
 
 void drawWelcomeArea(frame : Frame, model : Model, box : Box) {
-    let count : string = model.sources.files.toString() +
+    let count : string = model.sources.files.length.toString() +
                          (if (model.sources.more) { yield "+"; } else { yield ""; });
-    let files : string = count + (if (model.sources.files == 1) { yield " .sqt file"; }
+    let files : string = count + (if (model.sources.files.length == 1) { yield " .sqt file"; }
                                   else { yield " .sqt files"; }) + " in this folder";
     let target : string = targetFile(model);
     if (target != "") {
@@ -41,7 +47,7 @@ void drawWelcomeArea(frame : Frame, model : Model, box : Box) {
     }
     let welcome : Welcome = {versions = model.versions.join(" · "), files = files,
                              target = target};
-    drawWelcome(frame, box, welcome, model.sweep, model.spots);
+    drawWelcome(frame, box, welcome);
 }
 
 void drawMain(frame : Frame, model : Model, layout : Layout) {
@@ -86,6 +92,71 @@ string statusOf(model : Model) {
     return commandName(job.command) + ": " + jobStatus(job, monotonicNanos());
 }
 
+Hint hint(keys : string, label : string, action : string) {
+    return {keys = keys, label = label, action = action};
+}
+
+// The keys of the screen shown, on the bottom line.
+Hint[] hintsOf(model : Model) {
+    switch (model.screen) {
+        case Screen.Menu:
+            return [hint("↑↓", "move", ""), hint("⏎", "open", ""), hint("q", "quit", "quit")];
+        case Screen.Project:
+            return [hint("↑↓", "move", "down"), hint("⏎", "open", "open"),
+                    hint("tab", "panel", "panel"), hint("o", "output", "console"),
+                    hint("esc", "menu", "menu"), hint("q", "quit", "quit")];
+        case Screen.Options:
+            if (model.picker.open) {
+                return [hint("↑↓", "move", ""), hint("⏎", "choose", ""), hint("esc", "back", "back"),
+                        hint("q", "quit", "quit")];
+            }
+            // on the output name `q` is a letter of it
+            if (rowsOf(model.form.task)[model.form.cursor].kind == RowKind.Output) {
+                return [hint("type", "the name", ""), hint("⏎", "done", ""),
+                        hint("esc", "menu", "back"), hint("ctrl+c", "quit", "quit")];
+            }
+            return [hint("↑↓", "move", ""), hint("←→", "change", ""), hint("⏎", "choose", ""),
+                    hint("esc", "menu", "back"), hint("q", "quit", "quit")];
+        case Screen.Running: {
+            let first : Hint = if (isRunning(model)) { yield hint("s", "STOP", "stop"); }
+                               else { yield hint("esc", "back to the options", "back"); };
+            return [first, hint("o", "output", "output"), hint("m", "monitor", "monitor"),
+                    hint("q", "quit", "quit")];
+        }
+        case Screen.Docs:
+            if (model.docs.searching) {
+                return [hint("⏎", "search", ""), hint("esc", "cancel", "back")];
+            }
+            return [hint("↑↓", "move", ""), hint("⏎", "read", ""), hint("/", "search", "search"),
+                    hint("esc", "back", "back"), hint("q", "quit", "quit")];
+    }
+    return [hint("q", "quit", "quit")];
+}
+
+void drawScreen(frame : Frame, model : Model) {
+    switch (model.screen) {
+        case Screen.Menu:
+            drawMenu(frame, menuBox(frame.columns, frame.rows), model.menuChoice, model.sweep,
+                     model.spots);
+        case Screen.Project: {
+            drawToolbar(frame, 2, isRunning(model), statusOf(model), model.spots);
+            drawPanes(frame, model);
+        }
+        case Screen.Options:
+            drawOptions(frame, optionsBox(frame.columns, frame.rows), model.form, model.picker,
+                        model.sources, model.spots);
+        case Screen.Running:
+            if (model.job != null) {
+                let job : Job = model.job else { return; };
+                drawConsole(frame, consoleBox(model), job, model.tab, model.consoleTop,
+                            model.chosen, true, monotonicNanos(),
+                            SPINNER[model.spinner % SPINNER.length], model.spots);
+            }
+        case Screen.Docs:
+            drawDocs(frame, docsBox(frame.columns, frame.rows), model.docs, model.spots);
+    }
+}
+
 export Frame render(model : Model) {
     let frame : Frame = newFrame(model.columns, model.rows);
     let spots : Spot[] = [];
@@ -95,15 +166,7 @@ export Frame render(model : Model) {
         return frame;
     }
     drawHeader(frame, model.versions, model.grown);
-    drawToolbar(frame, 2, isRunning(model), statusOf(model), model.spots);
-    drawPanes(frame, model);
-    let hints : Hint[] = [
-        {keys = "↑↓", label = "move", action = "down"},
-        {keys = "⏎", label = "open", action = "open"},
-        {keys = "tab", label = "panel", action = "panel"},
-        {keys = "o", label = "output", action = "console"},
-        {keys = "q", label = "quit", action = "quit"}
-    ];
-    drawFooter(frame, hints, model.message, model.spots);
+    drawScreen(frame, model);
+    drawFooter(frame, hintsOf(model), model.message, model.spots);
     return frame;
 }

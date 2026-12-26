@@ -4,16 +4,27 @@ import { env } from "sys";
 
 export const DEFAULT_COLOR : int = -1;
 
-export const BACKGROUND : int = 2168879; // #21182f
-export const SURFACE : int = 2956352; // #2d1c40
-export const HIGHLIGHT : int = 4532838; // #452a66
-export const TEXT : int = 15985659; // #f3ecfb
-export const DIM : int = 10456514; // #9f8dc2
-export const PINK : int = 16723320; // #ff2d78
-export const ORANGE : int = 16752412; // #ff9f1c
-export const GREEN : int = 1227910; // #12b886
-export const BLUE : int = 7048959; // #6b8eff, the site blue #4263ff lightened for a dark ground
-export const PURPLE : int = 11107071; // #a97aff, the site purple #7b2ff7 lightened likewise
+// Every color of the screen has its name here. Close to the dark theme of VS Code: gray grounds,
+// light gray text, one blue accent; red only for errors, yellow only for warnings.
+export const BACKGROUND : int = 1973790; // #1e1e1e
+export const SURFACE : int = 2434342; // #252526, bars and titles
+export const SELECTION : int = 3618621; // #37373d, the selected row
+export const BORDER : int = 3947580; // #3c3c3c
+export const TEXT : int = 13421772; // #cccccc
+export const DIM : int = 8750469; // #858585
+export const ACCENT : int = 3642623; // #3794ff
+export const ACCENT_LIGHT : int = 10280190; // #9cdcfe, the second tone of the logo
+export const ERROR : int = 16025457; // #f48771
+export const WARNING : int = 13412096; // #cca700
+
+// Source code, as VS Code Dark+ colors it.
+export const SYNTAX_PLAIN : int = 13948116; // #d4d4d4
+export const SYNTAX_KEYWORD : int = 5676246; // #569cd6
+export const SYNTAX_TYPE : int = 5163440; // #4ec9b0
+export const SYNTAX_CALL : int = 14474410; // #dcdcaa
+export const SYNTAX_TEXT : int = 13537656; // #ce9178
+export const SYNTAX_NUMBER : int = 11914920; // #b5cea8
+export const SYNTAX_COMMENT : int = 6986069; // #6a9955
 
 export enum ColorMode {
     None,
@@ -47,20 +58,6 @@ export int mix(from_ : int, to : int, step : int, steps : int) {
         result = result | ((a + (b - a) * step / steps) << shift);
     }
     return result;
-}
-
-// Pink, orange, green, blue, purple; `position` runs from 0 to `length - 1`.
-export int gradient(position : int, length : int) {
-    let stops : int[] = [PINK, ORANGE, GREEN, BLUE, PURPLE];
-    if (length <= 1) {
-        return stops[0];
-    }
-    let scaled : int = position * (stops.length - 1) * 100 / (length - 1);
-    let index : int = scaled / 100;
-    if (index >= stops.length - 1) {
-        return stops[stops.length - 1];
-    }
-    return mix(stops[index], stops[index + 1], scaled % 100, 100);
 }
 
 int cubeStep(value : int) {

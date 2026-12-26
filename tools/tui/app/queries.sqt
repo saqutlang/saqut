@@ -3,7 +3,8 @@ import { isFile } from "fs";
 import { childPath } from "../data/tree.sqt";
 import { Document } from "../data/document.sqt";
 import { Job, Phase } from "../data/job_state.sqt";
-import { layoutFor, Layout } from "../views/layout.sqt";
+import { layoutFor, Layout, Box } from "../views/layout.sqt";
+import { Screen } from "screens.sqt";
 import { Model } from "model.sqt";
 
 // Symbols and source side by side, or one area for the welcome or the console.
@@ -29,4 +30,15 @@ export string targetFile(model : Model) {
         return if (isFile(main)) { yield main; } else { yield ""; };
     };
     return if (document.path.endsWith(".sqt")) { yield document.path; } else { yield ""; };
+}
+
+// Where the console is drawn: the main area of the project, or the whole screen for a command
+// started from the menu.
+export Box consoleBox(model : Model) {
+    let whole : Box = {row = 2, column = 0, height = model.rows - 3, width = model.columns};
+    if (model.screen == Screen.Running) {
+        return whole;
+    }
+    let area : opt<Box> = layoutOf(model).source;
+    return area ?? whole;
 }

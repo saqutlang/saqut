@@ -1,7 +1,7 @@
 // The classes, structs, functions and members of the file in the preview.
 import { Frame, fill, drawText, drawClipped, paint } from "../screen/frame.sqt";
-import { TEXT, DIM, BACKGROUND, HIGHLIGHT, PINK, ORANGE, GREEN, BLUE, PURPLE, STYLE_SELECTED,
-         STYLE_BOLD } from "../screen/color.sqt";
+import { BACKGROUND, SELECTION, TEXT, DIM, ACCENT, ERROR, WARNING, STYLE_BOLD, STYLE_SELECTED }
+    from "../screen/color.sqt";
 import { Symbol } from "../data/lsp_messages.sqt";
 import { Outline } from "../data/lsp.sqt";
 import { Box } from "layout.sqt";
@@ -14,14 +14,14 @@ struct Badge {
 // The numbers are the protocol's SymbolKind. The letter tells the kind without color.
 Badge badgeOf(kind : int) {
     switch (kind) {
-        case 5: return {text = "C", color = PINK};
-        case 6, 9: return {text = "m", color = BLUE};
+        case 5: return {text = "C", color = ACCENT};
+        case 6, 9: return {text = "m", color = ACCENT};
         case 8, 7: return {text = "·", color = DIM};
-        case 10: return {text = "E", color = ORANGE};
-        case 11: return {text = "I", color = PURPLE};
-        case 12: return {text = "ƒ", color = GREEN};
+        case 10: return {text = "E", color = ACCENT};
+        case 11: return {text = "I", color = ACCENT};
+        case 12: return {text = "ƒ", color = ACCENT};
         case 22: return {text = "•", color = DIM};
-        case 23: return {text = "S", color = ORANGE};
+        case 23: return {text = "S", color = ACCENT};
         default: return {text = "v", color = TEXT};
     }
     return {text = "?", color = TEXT};
@@ -64,7 +64,7 @@ export void drawSymbols(frame : Frame, body : Box, outline : Outline, top : int,
         let ground : int = BACKGROUND;
         let style : int = 0;
         if (top + i == selected) {
-            ground = HIGHLIGHT;
+            ground = SELECTION;
             style = STYLE_SELECTED | STYLE_BOLD;
             fill(frame, row, body.column, 1, body.width, paint(TEXT, ground, style));
         }
@@ -76,13 +76,13 @@ export void drawSymbols(frame : Frame, body : Box, outline : Outline, top : int,
     let bottom : int = body.row + body.height - 1;
     if (outline.problem != "") {
         drawText(frame, bottom, body.column + 1, right, "! " + outline.problem,
-                 paint(ORANGE, BACKGROUND));
+                 paint(WARNING, BACKGROUND));
     } else if (outline.errors > 0) {
         let count : string = outline.errors.toString() +
                              (if (outline.errors == 1) { yield " error"; }
                               else { yield " errors"; });
         drawClipped(frame, bottom, body.column + 1, right,
                  "✗ " + count + " · line " + (outline.errorLine + 1).toString() + ": " +
-                 outline.firstError, paint(PINK, BACKGROUND, STYLE_BOLD));
+                 outline.firstError, paint(ERROR, BACKGROUND, STYLE_BOLD));
     }
 }

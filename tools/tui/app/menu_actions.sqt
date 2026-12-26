@@ -1,0 +1,310 @@
+// The menu and the options of a command: what keys and clicks do there.
+import { InputEvent, Key, MouseAction } from "../input/event.sqt";
+import { Spot } from "../views/spot.sqt";
+import { isInside, scrolledTo, Box } from "../views/layout.sqt";
+import { menuBox, logoBox, MENU_ENTRIES } from "../views/menu.sqt";
+import { optionsBox, pickerHeight } from "../views/options.sqt";
+import { NO_SWEEP } from "../views/logo.sqt";
+import { Task, Form, FormRow, RowKind, rowsOf, newForm, chooseFile, requestOf }
+    from "../data/form.sqt";
+import { CPU_NAMES } from "../data/request.sqt";
+import { findSources } from "../data/find_sources.sqt";
+import { Model } from "model.sqt";
+import { Event } from "event.sqt";
+import { Screen } from "screens.sqt";
+import { startRequest } from "commands.sqt";
+import { refreshFolder } from "actions.sqt";
+import { openDocs } from "docs_actions.sqt";
+
+// The longest output name that can be typed.
+const NAME_LIMIT : int = 200;
+
+export void openMenu(model : Model) {
+    model.screen = Screen.Menu;
+}
+
+int startRow(task : Task) {
+    return rowsOf(task).length - 1;
+}
+
+int indexOf(files : string[], file : string) {
+    for (let i : int = 0; i < files.length; i += 1) {
+        if (files[i] == file) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+void openPicker(model : Model) {
+    let found : int = indexOf(model.sources.files, model.form.file);
+    model.picker.open = true;
+    model.picker.chosen = if (found < 0) { yield 0; } else { yield found; };
+    model.picker.top = scrolledTo(0, model.picker.chosen,
+                                  pickerHeight(optionsBox(model.columns, model.rows)),
+                                  model.sources.files.length);
+}
+
+// The options of a command; its file first when none is remembered and there is a choice.
+void openOptions(model : Model, task : Task) {
+    model.sources = findSources(model.root.path);
+    let file : string = "";
+    if (indexOf(model.sources.files, model.lastFile) >= 0) {
+        file = model.lastFile;
+    } else if (model.sources.files.length == 1) {
+        file = model.sources.files[0];
+    }
+    model.form = newForm(task, file);
+    model.form.cursor = startRow(task);
+    model.screen = Screen.Options;
+    model.picker.open = false;
+    if (file == "") {
+        openPicker(model);
+    }
+}
+
+void enter(model : Model, events : channel<Event>, choice : int) {
+    model.menuChoice = choice;
+    switch (choice) {
+        case 0: {
+            refreshFolder(model);
+            model.screen = Screen.Project;
+        }
+        case 1: openOptions(model, Task.Run);
+        case 2: openOptions(model, Task.Build);
+        case 3: openOptions(model, Task.Bench);
+        case 4: openOptions(model, Task.Profile);
+        case 5: openDocs(model);
+    }
+}
+
+// The band crosses the logo again when the pointer comes onto it or clicks it.
+void hoverLogo(model : Model, input : InputEvent) {
+    let logo : Box = logoBox(menuBox(model.columns, model.rows));
+    let inside : bool = isInside(logo, input.column, input.row);
+    if (inside && (input.mouse == MouseAction.Press || !model.onLogo) && model.sweep == NO_SWEEP) {
+        model.sweep = 0;
+    }
+    model.onLogo = inside;
+}
+
+// The action of the spot under a click, "" for none. A later spot lies over an earlier one.
+export string spotAt(model : Model, input : InputEvent) {
+    let action : string = "";
+    if (input.mouse != MouseAction.Press || input.button != 0) {
+        return action;
+    }
+    for (const spot : Spot in model.spots) {
+        if (input.row == spot.row && input.column >= spot.first && input.column <= spot.last) {
+            action = spot.action;
+        }
+    }
+    return action;
+}
+
+// The number after the colon of "menu:2", -1 for another kind.
+export int numberOf(action : string, kind : string) {
+    if (!action.startsWith(kind + ":")) {
+        return -1;
+    }
+    return int.parse(action.slice(kind.length + 1, action.length)) catch e {
+        yield -1;
+    };
+}
+
+export void menuInput(model : Model, events : channel<Event>, input : InputEvent) {
+    switch (input.key) {
+        case Key.Up: model.menuChoice = (model.menuChoice + MENU_ENTRIES - 1) % MENU_ENTRIES;
+        case Key.Down, Key.Tab: model.menuChoice = (model.menuChoice + 1) % MENU_ENTRIES;
+        case Key.BackTab: model.menuChoice = (model.menuChoice + MENU_ENTRIES - 1) % MENU_ENTRIES;
+        case Key.Enter, Key.Right: enter(model, events, model.menuChoice);
+        case Key.Mouse: {
+            hoverLogo(model, input);
+            let choice : int = numberOf(spotAt(model, input), "menu");
+            if (choice >= 0) {
+                enter(model, events, choice);
+            }
+        }
+        case Key.Letter: {
+            if (input.letter == "q") {
+                model.quit = true;
+            }
+        }
+        case Key.Left, Key.Escape, Key.Backspace, Key.Delete, Key.Home, Key.End, Key.PageUp,
+             Key.PageDown, Key.Interrupt, Key.Suspend, Key.FocusIn: {}
+    }
+}
+
+// ----- the file list -----
+
+void movePicker(model : Model, amount : int) {
+    let count : int = model.sources.files.length;
+    let chosen : int = model.picker.chosen + amount;
+    if (chosen >= count) {
+        chosen = count - 1;
+    }
+    if (chosen < 0) {
+        chosen = 0;
+    }
+    model.picker.chosen = chosen;
+    model.picker.top = scrolledTo(model.picker.top, chosen,
+                                  pickerHeight(optionsBox(model.columns, model.rows)), count);
+}
+
+void pick(model : Model, index : int) {
+    if (index < 0 || index >= model.sources.files.length) {
+        return;
+    }
+    chooseFile(model.form, model.sources.files[index]);
+    model.lastFile = model.form.file;
+    model.picker.open = false;
+}
+
+// Back from the list: to the options, or to the menu when no file was chosen yet.
+void closePicker(model : Model) {
+    model.picker.open = false;
+    if (model.form.file == "") {
+        openMenu(model);
+    }
+}
+
+void pickerInput(model : Model, input : InputEvent) {
+    switch (input.key) {
+        case Key.Up: movePicker(model, -1);
+        case Key.Down: movePicker(model, 1);
+        case Key.PageUp: movePicker(model, -10);
+        case Key.PageDown: movePicker(model, 10);
+        case Key.Home: movePicker(model, -1000000);
+        case Key.End: movePicker(model, 1000000);
+        case Key.Enter, Key.Right: pick(model, model.picker.chosen);
+        case Key.Escape, Key.Left, Key.Backspace: closePicker(model);
+        case Key.Mouse: {
+            if (input.mouse == MouseAction.WheelUp) {
+                movePicker(model, -3);
+            } else if (input.mouse == MouseAction.WheelDown) {
+                movePicker(model, 3);
+            }
+            pick(model, numberOf(spotAt(model, input), "pick"));
+        }
+        case Key.Letter: {
+            if (input.letter == "q") {
+                model.quit = true;
+            }
+        }
+        case Key.FocusIn: model.sources = findSources(model.root.path);
+        case Key.Tab, Key.BackTab, Key.Delete, Key.Interrupt, Key.Suspend: {}
+    }
+}
+
+// ----- the options -----
+
+void start(model : Model, events : channel<Event>) {
+    if (model.form.file == "") {
+        openPicker(model);
+        return;
+    }
+    model.lastFile = model.form.file;
+    if (startRequest(model, events, requestOf(model.form))) {
+        model.screen = Screen.Running;
+    }
+}
+
+void apply(model : Model, events : channel<Event>, row : FormRow) {
+    switch (row.kind) {
+        case RowKind.File: openPicker(model);
+        case RowKind.Cpu: model.form.cpu = CPU_NAMES[row.choice];
+        case RowKind.Level: model.form.level = (model.form.level + 1) % 4;
+        case RowKind.Output: model.form.cursor = startRow(model.form.task);
+        case RowKind.Start: start(model, events);
+    }
+}
+
+void moveCursor(model : Model, amount : int) {
+    let count : int = rowsOf(model.form.task).length;
+    model.form.cursor = (model.form.cursor + amount + count) % count;
+}
+
+void changeLevel(model : Model, amount : int) {
+    let level : int = model.form.level + amount;
+    if (level >= 0 && level <= 3) {
+        model.form.level = level;
+    }
+}
+
+void typeName(model : Model, letter : string) {
+    if (model.form.output.length + letter.length <= NAME_LIMIT) {
+        model.form.output += letter;
+        model.form.renamed = true;
+    }
+}
+
+void eraseName(model : Model) {
+    let name : string = model.form.output;
+    if (name != "") {
+        model.form.output = name.slice(0, name.length - 1);
+        model.form.renamed = true;
+    }
+}
+
+void optionsClick(model : Model, events : channel<Event>, input : InputEvent) {
+    if (input.mouse == MouseAction.WheelUp) {
+        moveCursor(model, -1);
+    } else if (input.mouse == MouseAction.WheelDown) {
+        moveCursor(model, 1);
+    }
+    let action : string = spotAt(model, input);
+    let rows : FormRow[] = rowsOf(model.form.task);
+    let index : int = numberOf(action, "row");
+    let level : int = numberOf(action, "level");
+    if (level >= 0) {
+        model.form.level = level;
+    } else if (index >= 0 && index < rows.length) {
+        model.form.cursor = index;
+        // a click on the level row beside the values only selects it
+        if (rows[index].kind != RowKind.Level && rows[index].kind != RowKind.Output) {
+            apply(model, events, rows[index]);
+        }
+    }
+}
+
+export void optionsInput(model : Model, events : channel<Event>, input : InputEvent) {
+    if (model.picker.open) {
+        pickerInput(model, input);
+        return;
+    }
+    let row : FormRow = rowsOf(model.form.task)[model.form.cursor];
+    switch (input.key) {
+        case Key.Up, Key.BackTab: moveCursor(model, -1);
+        case Key.Down, Key.Tab: moveCursor(model, 1);
+        case Key.Left: {
+            if (row.kind == RowKind.Level) {
+                changeLevel(model, -1);
+            }
+        }
+        case Key.Right: {
+            if (row.kind == RowKind.Level) {
+                changeLevel(model, 1);
+            }
+        }
+        case Key.Enter: apply(model, events, row);
+        case Key.Escape: openMenu(model);
+        case Key.Backspace, Key.Delete: {
+            if (row.kind == RowKind.Output) {
+                eraseName(model);
+            }
+        }
+        case Key.Letter: {
+            // on the name every letter is part of it
+            if (row.kind == RowKind.Output) {
+                typeName(model, input.letter);
+            } else if (input.letter == "q") {
+                model.quit = true;
+            } else if (input.letter == " " && row.kind != RowKind.Start) {
+                apply(model, events, row);
+            }
+        }
+        case Key.Mouse: optionsClick(model, events, input);
+        case Key.FocusIn: model.sources = findSources(model.root.path);
+        case Key.Home, Key.End, Key.PageUp, Key.PageDown, Key.Interrupt, Key.Suspend: {}
+    }
+}

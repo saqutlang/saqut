@@ -1,6 +1,6 @@
 // The measurements of the running program.
 import { Frame, drawText, drawClipped, paint } from "../screen/frame.sqt";
-import { TEXT, DIM, BACKGROUND, PINK, BLUE, GREEN, ORANGE, STYLE_BOLD } from "../screen/color.sqt";
+import { BACKGROUND, TEXT, DIM, ACCENT, STYLE_BOLD } from "../screen/color.sqt";
 import { Metrics } from "../data/metrics.sqt";
 import { Job, Phase } from "../data/job_state.sqt";
 import { drawGraph } from "graph.sqt";
@@ -56,7 +56,7 @@ export void drawMonitor(frame : Frame, body : Box, job : Job) {
     let right : int = left + width;
     if (job.phase == Phase.Compiling) {
         drawClipped(frame, body.row + 1, left, right,
-                    "compiling… measuring starts when the program runs", paint(ORANGE, BACKGROUND));
+                    "compiling… measuring starts when the program runs", paint(ACCENT, BACKGROUND));
         return;
     }
     let metrics : Metrics = job.metrics;
@@ -73,13 +73,13 @@ export void drawMonitor(frame : Frame, body : Box, job : Job) {
     let box : Box = {row = body.row, column = left, height = height - gap, width = width};
     drawMeasure(frame, box, "memory ", memoryText(last(metrics.memory)),
                 "peak " + memoryText(metrics.peak), metrics.memory,
-                highest(metrics.memory, 1), BLUE);
+                highest(metrics.memory, 1), ACCENT);
     let processor : long[] = widened(metrics.processor);
     box.row += height;
     drawMeasure(frame, box, "cpu    ", last(processor).toString() + " %",
-                "100 % = one core", processor, highest(processor, 100), PINK);
+                "100 % = one core", processor, highest(processor, 100), ACCENT);
     let threads : long[] = widened(metrics.threads);
     box.row += height;
     drawMeasure(frame, box, "threads", last(threads).toString(), "operating system threads",
-                threads, highest(threads, 4), GREEN);
+                threads, highest(threads, 4), ACCENT);
 }

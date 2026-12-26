@@ -1,0 +1,121 @@
+// The documentation: a list of topics, a page, and a box to search with.
+import { Frame, fill, drawText, drawClipped, paint } from "../screen/frame.sqt";
+import { TEXT, DIM, BACKGROUND, SURFACE, SELECTION, BORDER, ACCENT, STYLE_BOLD, STYLE_SELECTED }
+    from "../screen/color.sqt";
+import { DocsState } from "../app/screens.sqt";
+import { shellQuote } from "../data/request.sqt";
+import { Box } from "layout.sqt";
+import { Spot } from "spot.sqt";
+
+const WIDE : int = 80;
+const LIST_WIDTH : int = 26;
+
+export Box docsBox(columns : int, rows : int) {
+    return {row = 2, column = 0, height = rows - 3, width = columns};
+}
+
+// Rows of the list and of the page: below the search box, above the command.
+export int docsRows(box : Box) {
+    return box.height - 2;
+}
+
+// On a narrow screen one of the two is shown.
+export opt<Box> listBox(box : Box, reading : bool) {
+    if (box.width >= WIDE) {
+        return {row = box.row + 1, column = 0, height = docsRows(box), width = LIST_WIDTH};
+    }
+    if (reading) {
+        return null;
+    }
+    return {row = box.row + 1, column = 0, height = docsRows(box), width = box.width};
+}
+
+export opt<Box> pageBox(box : Box, reading : bool) {
+    if (box.width >= WIDE) {
+        return {row = box.row + 1, column = LIST_WIDTH + 1, height = docsRows(box),
+                width = box.width - LIST_WIDTH - 1};
+    }
+    if (!reading) {
+        return null;
+    }
+    return {row = box.row + 1, column = 0, height = docsRows(box), width = box.width};
+}
+
+void drawList(frame : Frame, list : Box, docs : DocsState, spots : Spot[]) {
+    let right : int = list.column + list.width;
+    for (let i : int = 0; i < list.height && docs.listTop + i < docs.topics.length; i += 1) {
+        let index : int = docs.listTop + i;
+        let row : int = list.row + i;
+        let ground : int = BACKGROUND;
+        let style : int = 0;
+        if (index == docs.chosen) {
+            ground = SELECTION;
+            style = STYLE_SELECTED;
+            fill(frame, row, list.column, 1, list.width, paint(TEXT, ground, style));
+            if (!docs.reading) {
+                drawText(frame, row, list.column, right, "▌", paint(ACCENT, ground));
+            }
+        }
+        let next : int = drawClipped(frame, row, list.column + 2, right, docs.topics[index].name,
+                                     paint(TEXT, ground, style));
+        // on a wide list of its own there is room to say what each is about
+        if (list.width > 40) {
+            let start : int = if (next < 22) { yield 22; } else { yield next + 1; };
+            drawClipped(frame, row, start, right - 1, docs.topics[index].description,
+                        paint(DIM, ground, style));
+        }
+        spots.push({row = row, first = list.column, last = right - 1,
+                    action = "topic:" + index.toString()});
+    }
+}
+
+void drawPage(frame : Frame, page : Box, docs : DocsState) {
+    let right : int = page.column + page.width;
+    if (docs.page.isEmpty()) {
+        drawClipped(frame, page.row, page.column + 1, right, "⏎ opens the chosen topic",
+                    paint(DIM, BACKGROUND));
+        return;
+    }
+    for (let i : int = 0; i < page.height && docs.pageTop + i < docs.page.length; i += 1) {
+        drawClipped(frame, page.row + i, page.column + 1, right, docs.page[docs.pageTop + i],
+                    paint(TEXT, BACKGROUND));
+    }
+}
+
+export void drawDocs(frame : Frame, box : Box, docs : DocsState, spots : Spot[]) {
+    let right : int = box.column + box.width;
+    fill(frame, box.row, 0, 1, box.width, paint(TEXT, SURFACE));
+    let next : int = drawText(frame, box.row, 1, right, "Search ",
+                              paint(if (docs.searching) { yield ACCENT; } else { yield DIM; },
+                                    SURFACE, STYLE_BOLD));
+    if (docs.query == "" && !docs.searching) {
+        drawClipped(frame, box.row, next, right, "press / and type a word", paint(DIM, SURFACE));
+    } else {
+        next = drawClipped(frame, box.row, next, right - 1, docs.query, paint(TEXT, SURFACE));
+        if (docs.searching) {
+            drawText(frame, box.row, next, right, "▏", paint(ACCENT, SURFACE));
+        }
+    }
+    spots.push({row = box.row, first = 0, last = right - 1, action = "search"});
+    let list : opt<Box> = listBox(box, docs.reading);
+    if (list != null) {
+        let shown : Box = list else { return; };
+        drawList(frame, shown, docs, spots);
+    }
+    let page : opt<Box> = pageBox(box, docs.reading);
+    if (page != null) {
+        let shown : Box = page else { return; };
+        drawPage(frame, shown, docs);
+        if (box.width >= WIDE) {
+            for (let row : int = shown.row; row < shown.row + shown.height; row += 1) {
+                drawText(frame, row, shown.column - 1, shown.column, "│",
+                         paint(BORDER, BACKGROUND));
+            }
+        }
+    }
+    let command : string = "saqut docs";
+    if (docs.word != "") {
+        command += " " + shellQuote(docs.word);
+    }
+    drawClipped(frame, box.row + box.height - 1, 1, right, "$ " + command, paint(DIM, BACKGROUND));
+}

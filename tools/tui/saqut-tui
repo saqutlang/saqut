@@ -2,7 +2,7 @@
 # Starts the terminal screen and gives the terminal back however it ends, a panic or a crash of the
 # screen included. The screen's error output is kept and shown after the screen is left: written
 # on the alternate screen it would be lost.
-#     saqut-tui [directory]
+#     saqut-tui [directory | file.sqt]
 # `SAQUT_TUI_BINARY`: the screen already built with `saqut build`, run instead of the source.
 here=$(dirname "$(readlink -f "$0")")
 SAQUT=${SAQUT:-saqut}
@@ -14,8 +14,8 @@ if ! [ -t 0 ] || ! [ -t 1 ]; then
 fi
 
 # before the screen: a wrong argument is only a message
-if ! [ -d "${1:-.}" ]; then
-    echo "saqut-tui: not a directory: $1" >&2
+if ! [ -d "${1:-.}" ] && ! { [ -f "$1" ] && [ "${1%.sqt}" != "$1" ]; }; then
+    echo "saqut-tui: not a directory or a .sqt file: $1" >&2
     exit 2
 fi
 

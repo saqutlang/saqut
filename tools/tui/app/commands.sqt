@@ -1,10 +1,13 @@
 // Run, Build, Bench and Check: starting, stopping, finishing. One command at a time.
 import { existsFile, readFile, removeFile, createFile, createTempDirectory } from "fs";
-import { dirname, basename, join, stem } from "path";
+import { dirname, join, relative } from "path";
 import { pid, Process } from "process";
 import { monotonicNanos } from "time";
 import { startJob, signalJob } from "../data/job.sqt";
-import { Job, Command, Phase, newJob, commandName } from "../data/job_state.sqt";
+import { Job, Phase, newJob } from "../data/job_state.sqt";
+import { Command, Request, commandName, argumentsOf, newRequest, DEFAULT_LEVEL }
+    from "../data/request.sqt";
+import { defaultOutput } from "../data/form.sqt";
 import { addLine, appendOutput, finishOutput, lineCount } from "../data/output_log.sqt";
 import { sampleProcess, record, Sample } from "../data/metrics.sqt";
 import { SCRATCH_PREFIX } from "../data/tree.sqt";
@@ -14,31 +17,37 @@ import { Model } from "model.sqt";
 import { Event, EventKind } from "event.sqt";
 import { forwardOutput, waitForJob } from "sources.sqt";
 import { isRunning, targetFile } from "queries.sqt";
+import { Screen } from "screens.sqt";
 
 const SECOND : long = 1000000000;
 const SAMPLE_EVERY : long = 250000000;
 // Before this the started shell may not yet have become the program.
 const SETTLE : long = 30000000;
 
-// The command line of the phase the job is in.
+// The command line of the phase the job is in. Except for `run`, it is the one the screen writes.
 string[] commandLine(model : Model, job : Job) {
-    let line : string[] = [model.compiler, commandName(job.command), job.file];
+    let line : string[] = [model.compiler];
     if (job.command == Command.Run && job.phase == Phase.Compiling) {
         // built first, so that only the program is measured
         line = [model.compiler, "build", job.file, "-o", job.scratch, "--cpu", "native"];
+        if (job.request.level != DEFAULT_LEVEL) {
+            line.push("-O" + job.request.level.toString());
+        }
     } else if (job.command == Command.Run) {
         // `print` is held back when the output is a pipe: a line at a time, or a program that
         // is stopped would have shown nothing
         line = ["stdbuf", "-oL", job.scratch];
-    } else if (job.command == Command.Build) {
-        line.push("-o");
-        line.push(join([dirname(job.file), stem(job.file)]));
+    } else if (job.command == Command.Check) {
+        // the full path: the diagnostics then say where each file is
+        line = [model.compiler, "check", job.file];
+    } else {
+        line = line.concat(argumentsOf(job.request));
     }
     return line;
 }
 
 Result<void> startPhase(model : Model, events : channel<Event>, job : Job) {
-    let process : Process = startJob(commandLine(model, job), dirname(job.file), job.scratch)?;
+    let process : Process = startJob(commandLine(model, job), model.root.path, job.scratch)?;
     model.jobNumber += 1;
     job.number = model.jobNumber;
     job.pid = process.pid();
@@ -64,9 +73,8 @@ Result<string> scratchPath(model : Model, file : string) {
     return beside;
 }
 
-// Build writes beside the source; a file there that is not a program is someone's own.
-bool wouldOverwrite(file : string) {
-    let target : string = join([dirname(file), stem(file)]);
+// A file of the name asked for that is not a program is someone's own.
+bool wouldOverwrite(target : string) {
     if (!existsFile(target)) {
         return false;
     }
@@ -94,31 +102,51 @@ void begin(model : Model, events : channel<Event>, job : Job) {
     };
 }
 
-export void startCommand(model : Model, events : channel<Event>, command : Command) {
+// Starts what `request` says, in the folder. False when it was refused; the message says why.
+export bool startRequest(model : Model, events : channel<Event>, request : Request) {
     if (isRunning(model)) {
-        let running : Job = model.job else { return; };
+        let running : Job = model.job else { return false; };
         model.message = commandName(running.command) + " is still running: press s to stop it first";
-        return;
+        return false;
     }
+    let file : string = join([model.root.path, request.file]);
+    if (request.command == Command.Build) {
+        if (request.output == "") {
+            model.message = "give the output a name first";
+            return false;
+        }
+        if (wouldOverwrite(join([model.root.path, request.output]))) {
+            model.message = "not built: " + request.output + " is there already and is not a program";
+            return false;
+        }
+    }
+    let job : Job = newJob(request, file, model.jobNumber, monotonicNanos());
+    job.phase = if (request.command == Command.Run) { yield Phase.Compiling; }
+                else { yield Phase.Running; };
+    if (request.command == Command.Run) {
+        job.scratch = scratchPath(model, file) catch e {
+            model.message = "cannot run: " + e.message;
+            return false;
+        };
+    }
+    begin(model, events, job);
+    return true;
+}
+
+// The commands of the project screen: the file in the preview, the default options.
+export void startCommand(model : Model, events : channel<Event>, command : Command) {
     let file : string = targetFile(model);
-    if (file == "") {
+    if (file == "" && !isRunning(model)) {
         model.message = "choose a .sqt file first";
         model.focus = Pane.Folder;
         return;
     }
-    if (command == Command.Build && wouldOverwrite(file)) {
-        model.message = "not built: " + stem(file) + " is there already and is not a program";
-        return;
+    let name : string = relative(model.root.path, file) ?? file;
+    let request : Request = newRequest(command, name);
+    if (command == Command.Build) {
+        request.output = defaultOutput(name);
     }
-    let job : Job = newJob(command, file, model.jobNumber, monotonicNanos());
-    job.phase = if (command == Command.Run) { yield Phase.Compiling; } else { yield Phase.Running; };
-    if (command == Command.Run) {
-        job.scratch = scratchPath(model, file) catch e {
-            model.message = "cannot run: " + e.message;
-            return;
-        };
-    }
-    begin(model, events, job);
+    let started : bool = startRequest(model, events, request);
 }
 
 export void stopCommand(model : Model) {

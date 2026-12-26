@@ -1,21 +1,21 @@
 // The folder tree.
 import { Frame, fill, drawText, drawClipped, paint } from "../screen/frame.sqt";
-import { TEXT, DIM, BACKGROUND, HIGHLIGHT, BLUE, GREEN, ORANGE, STYLE_SELECTED, STYLE_BOLD }
+import { BACKGROUND, SELECTION, TEXT, DIM, ACCENT_LIGHT, WARNING, STYLE_BOLD, STYLE_SELECTED }
     from "../screen/color.sqt";
 import { Node, NodeKind, isQuiet } from "../data/tree.sqt";
 import { Box } from "layout.sqt";
 
 int nodeColor(node : Node) {
     if (node.kind == NodeKind.Note) {
-        return ORANGE;
+        return WARNING;
     }
     if (node.depth > 0 && isQuiet(node.name)) {
         return DIM;
     }
     if (node.kind == NodeKind.Directory) {
-        return BLUE;
+        return TEXT;
     }
-    return if (node.name.endsWith(".sqt")) { yield GREEN; } else { yield TEXT; };
+    return if (node.name.endsWith(".sqt")) { yield ACCENT_LIGHT; } else { yield DIM; };
 }
 
 string nodeMark(node : Node) {
@@ -33,7 +33,7 @@ export void drawFolder(frame : Frame, body : Box, rows : Node[], top : int, sele
         let ground : int = BACKGROUND;
         let style : int = 0;
         if (top + i == selected) {
-            ground = HIGHLIGHT;
+            ground = SELECTION;
             style = STYLE_SELECTED | STYLE_BOLD;
             fill(frame, row, body.column, 1, body.width, paint(TEXT, ground, style));
         }

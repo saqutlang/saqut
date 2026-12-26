@@ -1,11 +1,12 @@
 // The terminal screen of saQut (docs/PLAN.md, terminal screen). Run it through `saqut-tui`, which
 // also gives the terminal back after a panic or a crash.
-//     saqut run tools/tui/main.sqt [-- directory]
+//     saqut run tools/tui/main.sqt [-- directory | file.sqt]
 import { exec, exit, ExecResult } from "process";
 import { isTTY } from "terminal";
 import { write } from "stdout";
 import { args } from "sys";
-import { realPath, isDirectory } from "fs";
+import { realPath, isDirectory, isFile } from "fs";
+import { basename, dirname } from "path";
 import { TerminalScreen } from "screen/terminal_screen.sqt";
 import { detectColorMode } from "screen/color.sqt";
 import { compilerPath, compilerVersion, systemName } from "data/versions.sqt";
@@ -30,15 +31,20 @@ int main() {
     let versions : string[] = [compilerVersion(compiler), systemName()];
     let arguments : string[] = args();
     let asked : string = if (arguments.isEmpty()) { yield "."; } else { yield arguments[0]; };
-    let directory : string = realPath(asked) catch e {
+    let path : string = realPath(asked) catch e {
         print(e.message);
         return 2;
     };
-    if (!isDirectory(directory)) {
-        print("not a directory: " + asked);
+    let directory : string = path;
+    let file : string = "";
+    if (path.endsWith(".sqt") && isFile(path)) {
+        directory = dirname(path);
+        file = basename(path);
+    } else if (!isDirectory(path)) {
+        print("not a directory or a .sqt file: " + asked);
         return 2;
     }
-    let code : int = runScreen(screen, versions, compiler, directory) catch e {
+    let code : int = runScreen(screen, versions, compiler, directory, file) catch e {
         print(e.message);
         yield 2;
     };

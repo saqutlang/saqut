@@ -1,10 +1,11 @@
 // The main area while a command runs or after it ran: tabs, then the measurements or the output.
 import { Frame, fill, drawText, drawClipped, paint } from "../screen/frame.sqt";
-import { TEXT, DIM, BACKGROUND, SURFACE, HIGHLIGHT, PINK, GREEN, ORANGE, STYLE_BOLD,
+import { TEXT, DIM, BACKGROUND, SURFACE, SELECTION, ACCENT, ERROR, WARNING, STYLE_BOLD,
          STYLE_SELECTED, STYLE_UNDERLINE } from "../screen/color.sqt";
 import { widthOf } from "../screen/text.sqt";
 import { basename } from "path";
-import { Job, Phase, Command, commandName } from "../data/job_state.sqt";
+import { Job, Phase } from "../data/job_state.sqt";
+import { Command, commandText } from "../data/request.sqt";
 import { lineCount, lineAt } from "../data/output_log.sqt";
 import { diagnosticOf, Diagnostic } from "../data/diagnostic.sqt";
 import { drawMonitor } from "monitor.sqt";
@@ -45,7 +46,7 @@ void drawTabs(frame : Frame, box : Box, job : Job, tab : Tab, focused : bool, sp
     fill(frame, box.row, box.column, 1, box.width, paint(DIM, SURFACE));
     let right : int = box.column + box.width;
     if (focused) {
-        drawText(frame, box.row, box.column, right, "▌", paint(PINK, SURFACE));
+        drawText(frame, box.row, box.column, right, "▌", paint(ACCENT, SURFACE));
     }
     let column : int = box.column + 2;
     let tabs : Tab[] = [Tab.Output];
@@ -55,7 +56,7 @@ void drawTabs(frame : Frame, box : Box, job : Job, tab : Tab, focused : bool, sp
     for (const one : Tab in tabs) {
         let label : string = if (one == Tab.Monitor) { yield " m Monitor "; }
                              else { yield " o Output "; };
-        let how_color : int = if (one == tab) { yield TEXT; } else { yield DIM; };
+        let how_color : int = if (one == tab) { yield ACCENT; } else { yield DIM; };
         let style : int = if (one == tab) { yield STYLE_BOLD | STYLE_UNDERLINE; } else { yield 0; };
         let next : int = drawText(frame, box.row, column, right, label,
                                   paint(how_color, SURFACE, style));
@@ -64,17 +65,17 @@ void drawTabs(frame : Frame, box : Box, job : Job, tab : Tab, focused : bool, sp
                              else { yield "output"; }});
         column = next + 1;
     }
-    drawClipped(frame, box.row, column + 1, right,
-                commandName(job.command) + " " + basename(job.file), paint(DIM, SURFACE));
+    // the command as it can be typed
+    drawClipped(frame, box.row, column + 1, right, commandText(job.request), paint(DIM, SURFACE));
 }
 
 int lineColor(text : string) {
     let found : opt<Diagnostic> = diagnosticOf(text);
     if (found != null) {
         let one : Diagnostic = found else { return TEXT; };
-        return if (one.warning) { yield ORANGE; } else { yield PINK; };
+        return if (one.warning) { yield WARNING; } else { yield ERROR; };
     }
-    return if (text.startsWith("panic:")) { yield PINK; }
+    return if (text.startsWith("panic:")) { yield ERROR; }
            else if (text.startsWith("  hint:")) { yield DIM; }
            else { yield TEXT; };
 }
@@ -97,10 +98,10 @@ void drawOutput(frame : Frame, box : Box, job : Job, top : int, selected : int) 
         let ground : int = BACKGROUND;
         let style : int = 0;
         if (top + i == selected) {
-            ground = HIGHLIGHT;
+            ground = SELECTION;
             style = STYLE_SELECTED;
             fill(frame, row, box.column, 1, box.width, paint(TEXT, ground, style));
-            drawText(frame, row, box.column, right, "▶", paint(PINK, ground, STYLE_BOLD));
+            drawText(frame, row, box.column, right, "▶", paint(ACCENT, ground, STYLE_BOLD));
         }
         drawClipped(frame, row, box.column + 1, right, shortened(text),
                     paint(lineColor(text), ground, style));
@@ -116,9 +117,9 @@ export void drawConsole(frame : Frame, box : Box, job : Job, tab : Tab, top : in
     drawTabs(frame, box, job, tab, focused, spots);
     let right : int = box.column + box.width;
     let running : bool = job.phase != Phase.Done;
-    let color : int = if (running) { yield ORANGE; }
-                      else if (job.code == 0) { yield GREEN; }
-                      else { yield PINK; };
+    let color : int = if (running) { yield ACCENT; }
+                      else if (job.code == 0) { yield TEXT; }
+                      else { yield ERROR; };
     let mark : string = if (running) { yield spinner; }
                         else if (job.code == 0) { yield "✓"; }
                         else { yield "✗"; };

@@ -1,7 +1,6 @@
 // The commands as buttons, and what the running one is doing.
-import { Frame, fill, drawText, drawClipped, paint } from "../screen/frame.sqt";
-import { TEXT, DIM, BACKGROUND, SURFACE, PINK, ORANGE, GREEN, BLUE, STYLE_BOLD }
-    from "../screen/color.sqt";
+import { Frame, drawText, paint } from "../screen/frame.sqt";
+import { TEXT, DIM, BACKGROUND, SURFACE, ACCENT, STYLE_BOLD } from "../screen/color.sqt";
 import { widthOf } from "../screen/text.sqt";
 import { Spot } from "spot.sqt";
 
@@ -9,43 +8,36 @@ struct Button {
     mark : string;
     key : string;
     label : string;
-    color : int;
     action : string;
 }
 
 // One button; returns the column after it.
-int drawButton(frame : Frame, row : int, column : int, button : Button, ground : int,
-               spots : Spot[]) {
+int drawButton(frame : Frame, row : int, column : int, button : Button, spots : Spot[]) {
     let right : int = frame.columns;
     let next : int = drawText(frame, row, column, right, " " + button.mark + " ",
-                              paint(button.color, ground, STYLE_BOLD));
-    next = drawText(frame, row, next, right, button.key, paint(PINK, ground, STYLE_BOLD));
-    next = drawText(frame, row, next, right, " " + button.label + " ", paint(TEXT, ground));
+                              paint(ACCENT, SURFACE, STYLE_BOLD));
+    next = drawText(frame, row, next, right, button.key, paint(ACCENT, SURFACE, STYLE_BOLD));
+    next = drawText(frame, row, next, right, " " + button.label + " ", paint(TEXT, SURFACE));
     spots.push({row = row, first = column, last = next - 1, action = button.action});
     return next;
 }
 
 // Stop appears only while something runs.
-export int drawButtons(frame : Frame, row : int, column : int, running : bool, spots : Spot[]) {
-    let buttons : Button[] = [
-        {mark = "▶", key = "r", label = "Run", color = GREEN, action = "run"},
-        {mark = "▲", key = "b", label = "Build", color = BLUE, action = "build"},
-        {mark = "≡", key = "n", label = "Bench", color = ORANGE, action = "bench"},
-        {mark = "✓", key = "c", label = "Check", color = GREEN, action = "check"}
-    ];
-    if (running) {
-        buttons.push({mark = "■", key = "s", label = "STOP", color = PINK, action = "stop"});
-    }
-    let next : int = column;
-    for (const button : Button in buttons) {
-        next = drawButton(frame, row, next, button, SURFACE, spots) + 1;
-    }
-    return next;
-}
-
 export void drawToolbar(frame : Frame, row : int, running : bool, status : string,
                         spots : Spot[]) {
-    let next : int = drawButtons(frame, row, 1, running, spots);
+    let buttons : Button[] = [
+        {mark = "▶", key = "r", label = "Run", action = "run"},
+        {mark = "▲", key = "b", label = "Build", action = "build"},
+        {mark = "≡", key = "n", label = "Bench", action = "bench"},
+        {mark = "✓", key = "c", label = "Check", action = "check"}
+    ];
+    if (running) {
+        buttons.push({mark = "■", key = "s", label = "STOP", action = "stop"});
+    }
+    let next : int = 1;
+    for (const button : Button in buttons) {
+        next = drawButton(frame, row, next, button, spots) + 1;
+    }
     let start : int = frame.columns - widthOf(status) - 1;
     if (status != "" && start > next) {
         drawText(frame, row, start, frame.columns, status, paint(DIM, BACKGROUND));

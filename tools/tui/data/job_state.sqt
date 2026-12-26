@@ -2,13 +2,7 @@
 import { Process } from "process";
 import { OutputLog, newOutputLog } from "output_log.sqt";
 import { Metrics, newMetrics } from "metrics.sqt";
-
-export enum Command {
-    Run,
-    Build,
-    Bench,
-    Check
-}
+import { Command, Request } from "request.sqt";
 
 export enum Phase {
     // `run` is being compiled; nothing is measured yet.
@@ -19,6 +13,7 @@ export enum Phase {
 
 export struct Job {
     command : Command;
+    request : Request;
     phase : Phase;
     // The source file the command works on.
     file : string;
@@ -42,19 +37,10 @@ export struct Job {
     metrics : Metrics;
 }
 
-export Job newJob(command : Command, file : string, number : int, now : long) {
-    return {command = command, phase = Phase.Done, file = file, scratch = "", pid = 0,
+// `file` is the full path of `request.file`.
+export Job newJob(request : Request, file : string, number : int, now : long) {
+    return {command = request.command, request = request, phase = Phase.Done, file = file, scratch = "", pid = 0,
             number = number, openStreams = 0, exited = false, code = 0, stopped = false,
             started = now, ended = 0, stoppedAt = 0, compiled = 0, log = newOutputLog(),
             metrics = newMetrics()};
-}
-
-export string commandName(command : Command) {
-    switch (command) {
-        case Command.Run: return "run";
-        case Command.Build: return "build";
-        case Command.Bench: return "bench";
-        case Command.Check: return "check";
-    }
-    return "";
 }

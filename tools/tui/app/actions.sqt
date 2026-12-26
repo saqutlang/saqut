@@ -1,17 +1,17 @@
 // What a key or a click does.
 import { InputEvent, Key, MouseAction } from "../input/event.sqt";
-import { Tab } from "../views/console.sqt";
+import { Tab, outputRows } from "../views/console.sqt";
 import { isFile } from "fs";
-import { Job, Command } from "../data/job_state.sqt";
+import { Job } from "../data/job_state.sqt";
+import { Command } from "../data/request.sqt";
 import { lineCount, lineAt } from "../data/output_log.sqt";
 import { diagnosticOf, Diagnostic } from "../data/diagnostic.sqt";
 import { startCommand, stopCommand } from "commands.sqt";
-import { isSplit } from "queries.sqt";
+import { isSplit, isRunning, consoleBox } from "queries.sqt";
+import { Screen } from "screens.sqt";
 import { scrolledTo, bodyRows, Pane } from "../views/layout.sqt";
-import { isTooSmall } from "../views/too_small.sqt";
-import { newFrame } from "../screen/frame.sqt";
-import { Node, NodeKind, toggle, visibleRows, readDirectory, countSources }
-    from "../data/tree.sqt";
+import { Node, NodeKind, toggle, visibleRows, readDirectory } from "../data/tree.sqt";
+import { findSources } from "../data/find_sources.sqt";
 import { Document } from "../data/document.sqt";
 import { Model } from "model.sqt";
 import { Event } from "event.sqt";
@@ -34,7 +34,7 @@ export int bodyHeight(model : Model) {
 
 // Lines of output in sight: below the tabs and two status lines.
 int outputHeight(model : Model) {
-    return bodyRows(model.rows) - 2;
+    return outputRows(consoleBox(model));
 }
 
 // Keeps the view at the end of the output while it is following.
@@ -52,7 +52,7 @@ export void followOutput(model : Model) {
 export void refreshFolder(model : Model) {
     readDirectory(model.root);
     model.entries = visibleRows(model.root);
-    model.sources = countSources(model.root.path);
+    model.sources = findSources(model.root.path);
     model.entry = clamp(model.entry, model.entries.length);
     model.folderTop = scrolledTo(model.folderTop, -1, bodyHeight(model), model.entries.length);
 }
@@ -159,6 +159,8 @@ export void jumpTo(model : Model, events : channel<Event>, index : int) {
         return;
     }
     model.chosen = index;
+    // the place is shown in the project
+    model.screen = Screen.Project;
     openFile(model, events, found.path);
     showLine(model, found.line);
     model.focus = Pane.Source;
@@ -298,23 +300,7 @@ string actionOfKey(letter : string) {
     return "";
 }
 
-export void handleInput(model : Model, events : channel<Event>, input : InputEvent) {
-    // a message stays until the next key or click
-    if (input.key != Key.Mouse || input.mouse == MouseAction.Press) {
-        model.message = "";
-    }
-    if (input.key == Key.Interrupt || (input.key == Key.Letter && input.letter == "q")) {
-        model.quit = true;
-        return;
-    }
-    if (input.key == Key.Suspend) {
-        model.suspend = true;
-        return;
-    }
-    // nothing is shown to act on
-    if (isTooSmall(newFrame(model.columns, model.rows))) {
-        return;
-    }
+export void projectInput(model : Model, events : channel<Event>, input : InputEvent) {
     switch (input.key) {
         case Key.Up: moveBy(model, -1);
         case Key.Down: moveBy(model, 1);
@@ -331,12 +317,54 @@ export void handleInput(model : Model, events : channel<Event>, input : InputEve
             if (model.console) {
                 hideConsole(model);
             } else {
-                focusOn(model, Pane.Folder);
+                model.screen = Screen.Menu;
             }
         }
         case Key.Mouse: mouse(model, events, input);
         case Key.FocusIn: refreshFolder(model);
         case Key.Letter: runAction(model, events, actionOfKey(input.letter));
         case Key.Backspace, Key.Delete, Key.Interrupt, Key.Suspend: {}
+    }
+}
+
+// Back to the options; a command that still runs is not left out of sight.
+void leaveRunning(model : Model) {
+    if (isRunning(model)) {
+        model.message = "still running: s stops it, q quits";
+        return;
+    }
+    model.console = false;
+    model.screen = Screen.Options;
+}
+
+// A command started from the menu: its output and measurements fill the screen.
+export void runningInput(model : Model, events : channel<Event>, input : InputEvent) {
+    let page : int = outputHeight(model);
+    switch (input.key) {
+        case Key.Up: moveInOutput(model, -1);
+        case Key.Down: moveInOutput(model, 1);
+        case Key.PageUp: scrollOutput(model, -page);
+        case Key.PageDown: scrollOutput(model, page);
+        case Key.Home: scrollOutput(model, -1000000);
+        case Key.End: scrollOutput(model, 1000000);
+        case Key.Enter: {
+            if (model.chosen >= 0) {
+                jumpTo(model, events, model.chosen);
+            } else {
+                leaveRunning(model);
+            }
+        }
+        case Key.Escape, Key.Backspace, Key.Left: leaveRunning(model);
+        case Key.Mouse: mouse(model, events, input);
+        case Key.Letter: {
+            switch (input.letter) {
+                case "q": model.quit = true;
+                case "s": stopCommand(model);
+                case "m": showConsole(model, Tab.Monitor);
+                case "o": showConsole(model, Tab.Output);
+            }
+        }
+        case Key.Right, Key.Tab, Key.BackTab, Key.Delete, Key.Interrupt, Key.Suspend,
+             Key.FocusIn: {}
     }
 }

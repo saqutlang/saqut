@@ -1,7 +1,7 @@
-// The two lines on top: the name in the colors of the site, the versions in the corner, and a rule
+// The two lines on top: the name in the accent color, the versions in the corner, and a rule
 // that grows once when the screen opens.
 import { Frame, fill, drawText, paint } from "../screen/frame.sqt";
-import { TEXT, DIM, SURFACE, BACKGROUND, STYLE_BOLD, gradient } from "../screen/color.sqt";
+import { BACKGROUND, SURFACE, BORDER, TEXT, DIM, ACCENT, STYLE_BOLD } from "../screen/color.sqt";
 import { widthOf } from "../screen/text.sqt";
 
 export const HEADER_ROWS : int = 2;
@@ -14,7 +14,7 @@ export void drawHeader(frame : Frame, versions : string[], grown : int) {
     let column : int = 1;
     for (let i : int = 0; i < name.length; i += 1) {
         column = drawText(frame, 0, column, frame.columns, name.at(i),
-                          paint(gradient(i, name.length), SURFACE, STYLE_BOLD));
+                          paint(ACCENT, SURFACE, STYLE_BOLD));
     }
     let shown : string = versions.join(" · ");
     let first : int = 0;
@@ -28,6 +28,6 @@ export void drawHeader(frame : Frame, versions : string[], grown : int) {
     }
     let length : int = frame.columns * grown / 100;
     for (let x : int = 0; x < length; x += 1) {
-        drawText(frame, 1, x, frame.columns, "━", paint(gradient(x, frame.columns), BACKGROUND));
+        drawText(frame, 1, x, frame.columns, "━", paint(BORDER, BACKGROUND));
     }
 }

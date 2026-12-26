@@ -1,7 +1,8 @@
 // Writes one frame of the screen to a web page, without a terminal:
-//     saqut run tools/tui/snapshot.sqt -- <directory> <columns> <rows> <out.html> [file [line [action [count]]]]
-// `file` is opened and its symbols are waited for; `line` marks that source line (0: none).
-// `action` is a command (run, check, ...): a check is waited for, a run until `count` measurements.
+//     saqut run tools/tui/snapshot.sqt -- <directory> <columns> <rows> <out.html> [step ...]
+// A step is what a user would do: `open=<file>` (in the project), `type=<characters>`, `up`,
+// `down`, `left`, `right`, `enter`, `esc`, `tab`, or `wait=<count>` (until the command that runs
+// has that many measurements, or has ended).
 import { args } from "sys";
 import { exit } from "process";
 import { writeFile, realPath } from "fs";
@@ -10,7 +11,10 @@ import { Model, newModel } from "app/model.sqt";
 import { Event } from "app/event.sqt";
 import { update, keepTicking } from "app/update.sqt";
 import { openFile } from "app/open_file.sqt";
-import { showLine, runAction } from "app/actions.sqt";
+import { selectFile } from "app/loop.sqt";
+import { handleInput } from "app/input.sqt";
+import { Screen } from "app/screens.sqt";
+import { InputEvent, Key, keyEvent } from "input/event.sqt";
 import { isRunning } from "app/queries.sqt";
 import { endJob } from "app/commands.sqt";
 import { Job } from "data/job_state.sqt";
@@ -25,13 +29,64 @@ bool settled(model : Model) {
            model.sweep == NO_SWEEP;
 }
 
-// Puts the selection of the tree on the file.
-void selectPath(model : Model, path : string) {
-    for (let i : int = 0; i < model.entries.length; i += 1) {
-        if (model.entries[i].path == path) {
-            model.entry = i;
-        }
+void settle(model : Model, events : channel<Event>) {
+    keepTicking(model, events);
+    while (!settled(model)) {
+        let next : Event = events.receive() else {
+            break;
+        };
+        update(model, events, next);
     }
+}
+
+void awaitJob(model : Model, events : channel<Event>, wanted : int) {
+    keepTicking(model, events);
+    while (isRunning(model)) {
+        let job : Job = model.job else { break; };
+        if (job.metrics.memory.length >= wanted) {
+            break;
+        }
+        let next : Event = events.receive() else {
+            break;
+        };
+        update(model, events, next);
+    }
+}
+
+opt<Key> keyNamed(name : string) {
+    switch (name) {
+        case "up": return Key.Up;
+        case "down": return Key.Down;
+        case "left": return Key.Left;
+        case "right": return Key.Right;
+        case "enter": return Key.Enter;
+        case "esc": return Key.Escape;
+        case "tab": return Key.Tab;
+    }
+    return null;
+}
+
+Result<void> step(model : Model, events : channel<Event>, text : string) {
+    if (text.startsWith("open=")) {
+        let path : string = realPath(join([model.root.path, text.slice(5, text.length)]))?;
+        model.screen = Screen.Project;
+        selectFile(model, path);
+        openFile(model, events, path);
+    } else if (text.startsWith("wait=")) {
+        awaitJob(model, events, int.parse(text.slice(5, text.length))?);
+    } else if (text.startsWith("type=")) {
+        for (let i : int = 5; i < text.length; i += 1) {
+            let input : InputEvent = keyEvent(Key.Letter);
+            input.letter = text.slice(i, i + 1);
+            handleInput(model, events, input);
+        }
+    } else {
+        let key : Key = keyNamed(text) else {
+            return Error("unknown step: " + text);
+        };
+        handleInput(model, events, keyEvent(key));
+    }
+    return;
 }
 
 Result<void> snapshot(arguments : string[]) {
@@ -41,36 +96,10 @@ Result<void> snapshot(arguments : string[]) {
     let model : Model = newModel(int.parse(arguments[1])?, int.parse(arguments[2])?, versions,
                                  compiler, directory, basename(directory));
     let events : channel<Event> = channel<Event>(256);
-    if (arguments.length > 4) {
-        let path : string = realPath(join([directory, arguments[4]]))?;
-        selectPath(model, path);
-        openFile(model, events, path);
-    }
-    keepTicking(model, events);
-    while (!settled(model)) {
-        let next : Event = events.receive() else {
-            break;
-        };
-        update(model, events, next);
-    }
-    if (arguments.length > 5 && int.parse(arguments[5])? > 0) {
-        showLine(model, int.parse(arguments[5])? - 1);
-    }
-    if (arguments.length > 6) {
-        runAction(model, events, arguments[6]);
-        let wanted : int = if (arguments.length > 7) { yield int.parse(arguments[7])?; }
-                           else { yield 1000000; };
-        keepTicking(model, events);
-        while (isRunning(model)) {
-            let job : Job = model.job else { break; };
-            if (job.metrics.memory.length >= wanted) {
-                break;
-            }
-            let next : Event = events.receive() else {
-                break;
-            };
-            update(model, events, next);
-        }
+    settle(model, events);
+    for (let i : int = 4; i < arguments.length; i += 1) {
+        step(model, events, arguments[i])?;
+        settle(model, events);
     }
     writeFile(arguments[3], frameToHtml(render(model), "saQut screen") as byte[])?;
     endJob(model);
@@ -81,7 +110,7 @@ Result<void> snapshot(arguments : string[]) {
 int main() {
     let arguments : string[] = args();
     if (arguments.length < 4) {
-        print("usage: snapshot <directory> <columns> <rows> <out.html> [file [line]]");
+        print("usage: snapshot <directory> <columns> <rows> <out.html> [step ...]");
         return 2;
     }
     snapshot(arguments) catch e {

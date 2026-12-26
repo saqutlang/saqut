@@ -4,11 +4,10 @@ import { Spot } from "../views/spot.sqt";
 import { scrolledTo, isInside, Layout, Box, Pane } from "../views/layout.sqt";
 import { bodyOf } from "../views/panel.sqt";
 import { symbolRows } from "../views/symbols_view.sqt";
-import { logoBox } from "../views/welcome.sqt";
-import { NO_SWEEP } from "../views/logo.sqt";
 import { Model } from "model.sqt";
 import { Event } from "event.sqt";
-import { layoutOf } from "queries.sqt";
+import { layoutOf, consoleBox } from "queries.sqt";
+import { Screen } from "screens.sqt";
 import { runAction, selectEntry, activate, selectSymbol, showLine, scrollSource, scrollOutput,
          jumpTo, focusOn, inConsole, bodyHeight } from "actions.sqt";
 
@@ -25,12 +24,24 @@ int rowIn(box : opt<Box>, input : InputEvent) {
     return input.row - bodyOf(found).row;
 }
 
+// A click on a line of output goes where a diagnostic points.
+void outputClick(model : Model, events : channel<Event>, box : Box, input : InputEvent) {
+    // two status lines sit between the tabs and the output
+    if (inConsole(model) && rowIn(box, input) >= 2) {
+        jumpTo(model, events, model.consoleTop + rowIn(box, input) - 2);
+    }
+}
+
 void press(model : Model, events : channel<Event>, input : InputEvent) {
     for (const spot : Spot in model.spots) {
         if (input.row == spot.row && input.column >= spot.first && input.column <= spot.last) {
             runAction(model, events, spot.action);
             return;
         }
+    }
+    if (model.screen == Screen.Running) {
+        outputClick(model, events, consoleBox(model), input);
+        return;
     }
     let layout : Layout = layoutOf(model);
     if (isInside(layout.folder, input.column, input.row)) {
@@ -54,29 +65,8 @@ void press(model : Model, events : channel<Event>, input : InputEvent) {
     } else if (isInside(layout.source, input.column, input.row)) {
         model.focus = Pane.Source;
         let box : Box = layout.source else { return; };
-        // two status lines sit between the tabs and the output
-        if (inConsole(model) && rowIn(box, input) >= 2) {
-            jumpTo(model, events, model.consoleTop + rowIn(box, input) - 2);
-        } else {
-            hoverLogo(model, input, true);
-        }
+        outputClick(model, events, box, input);
     }
-}
-
-// The band crosses the logo again when the pointer comes onto it or clicks it.
-void hoverLogo(model : Model, input : InputEvent, clicked : bool) {
-    if (model.console || model.document != null) {
-        return;
-    }
-    let box : Box = layoutOf(model).source else {
-        return;
-    };
-    let logo : opt<Box> = logoBox(box);
-    let inside : bool = isInside(logo, input.column, input.row);
-    if (inside && (clicked || !model.onLogo) && model.sweep == NO_SWEEP) {
-        model.sweep = 0;
-    }
-    model.onLogo = inside;
 }
 
 // Dragging over the symbols moves the selection with the pointer.
@@ -90,6 +80,10 @@ void drag(model : Model, input : InputEvent) {
 
 // The wheel scrolls the pane under the pointer and selects nothing.
 void wheel(model : Model, input : InputEvent, amount : int) {
+    if (model.screen == Screen.Running) {
+        scrollOutput(model, amount);
+        return;
+    }
     let layout : Layout = layoutOf(model);
     if (isInside(layout.folder, input.column, input.row)) {
         model.folderTop = scrolledTo(model.folderTop + amount, -1, bodyHeight(model),
@@ -113,9 +107,8 @@ export void mouse(model : Model, events : channel<Event>, input : InputEvent) {
         wheel(model, input, WHEEL_ROWS);
     } else if (input.mouse == MouseAction.Press && input.button == 0) {
         press(model, events, input);
-    } else if (input.mouse == MouseAction.Drag && input.button == 0) {
+    } else if (input.mouse == MouseAction.Drag && input.button == 0 &&
+               model.screen == Screen.Project) {
         drag(model, input);
-    } else if (input.mouse == MouseAction.Move) {
-        hoverLogo(model, input, false);
     }
 }

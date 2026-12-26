@@ -141,18 +141,10 @@ def test_no_color_and_idle(top):
     leave(t)
 
 
-def test_welcome_hover_and_focus_refresh(top):
+def test_welcome_and_focus_refresh(top):
     t = opened(top)
     t.wait_for("2 .sqt files in this folder", "the welcome")
     t.wait_for("choose a .sqt file", "no target yet")
-    # the sweep ends and the clock stops
-    deadline = time.monotonic() + LIMIT
-    while t.read(0.4):
-        assert time.monotonic() < deadline, "the welcome never rests"
-    column, row = t.find("████")
-    before = len(t.output)
-    t.send(f"\x1b[<35;{column + 1};{row + 1}M")
-    t.wait_for(lambda: len(t.output) > before + 200, "the pointer starts the sweep again")
     t.click(*t.find("Run"))
     t.wait_for("choose a .sqt file first", "a button without a file")
     write(top, "later.sqt", "int main() { return 0; }\n")

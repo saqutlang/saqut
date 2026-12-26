@@ -6,7 +6,7 @@ import { InputEvent } from "../input/event.sqt";
 import { Model } from "model.sqt";
 import { Event, EventKind } from "event.sqt";
 import { after } from "sources.sqt";
-import { handleInput } from "actions.sqt";
+import { handleInput } from "input.sqt";
 import { reloadFile } from "open_file.sqt";
 import { jobData, jobStreamEnd, jobExit, jobTick } from "commands.sqt";
 import { isRunning, layoutOf } from "queries.sqt";

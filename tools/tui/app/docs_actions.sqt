@@ -1,0 +1,195 @@
+// The documentation screen: choosing a topic, scrolling a page, searching.
+import { InputEvent, Key, MouseAction } from "../input/event.sqt";
+import { isInside, scrolledTo, Box } from "../views/layout.sqt";
+import { docsBox, docsRows, listBox } from "../views/docs.sqt";
+import { topicsOf, docsPage, Topic } from "../data/docs.sqt";
+import { Model } from "model.sqt";
+import { Screen } from "screens.sqt";
+import { openMenu, spotAt, numberOf } from "menu_actions.sqt";
+
+const QUERY_LIMIT : int = 60;
+const WHEEL_ROWS : int = 3;
+
+export void openDocs(model : Model) {
+    if (model.docs.topics.isEmpty()) {
+        let lines : string[] = docsPage(model.compiler, "");
+        model.docs.topics = topicsOf(lines.join("\n"));
+        // no listing to read: what was said is the page
+        if (model.docs.topics.isEmpty()) {
+            model.docs.page = lines;
+            model.docs.reading = true;
+        }
+    }
+    model.docs.searching = false;
+    model.screen = Screen.Docs;
+}
+
+int rowsOnScreen(model : Model) {
+    return docsRows(docsBox(model.columns, model.rows));
+}
+
+void chooseTopic(model : Model, index : int) {
+    let count : int = model.docs.topics.length;
+    if (index >= count) {
+        index = count - 1;
+    }
+    if (index < 0) {
+        index = 0;
+    }
+    model.docs.chosen = index;
+    model.docs.listTop = scrolledTo(model.docs.listTop, index, rowsOnScreen(model), count);
+}
+
+void scrollPage(model : Model, amount : int) {
+    model.docs.pageTop = scrolledTo(model.docs.pageTop + amount, -1, rowsOnScreen(model),
+                                    model.docs.page.length);
+}
+
+void showPage(model : Model, word : string) {
+    model.docs.word = word;
+    model.docs.page = docsPage(model.compiler, word);
+    model.docs.pageTop = 0;
+    model.docs.reading = true;
+}
+
+void openTopic(model : Model, index : int) {
+    if (index < 0 || index >= model.docs.topics.length) {
+        return;
+    }
+    chooseTopic(model, index);
+    showPage(model, model.docs.topics[index].name);
+}
+
+// The first topic a search answer names is chosen in the list, so that ⏎ there opens it.
+void chooseFound(model : Model) {
+    for (const line : string in model.docs.page) {
+        let words : string[] = line.trim().split(" ");
+        if (words.length < 3 || words[0] != "saqut" || words[1] != "docs") {
+            continue;
+        }
+        for (let i : int = 0; i < model.docs.topics.length; i += 1) {
+            if (model.docs.topics[i].name == words[2]) {
+                chooseTopic(model, i);
+                return;
+            }
+        }
+    }
+}
+
+void search(model : Model) {
+    let word : string = model.docs.query.trim();
+    model.docs.searching = false;
+    // a word that begins with `-` would be read as a flag
+    if (word == "" || word.startsWith("-")) {
+        return;
+    }
+    showPage(model, word);
+    chooseFound(model);
+}
+
+void searchInput(model : Model, input : InputEvent) {
+    switch (input.key) {
+        case Key.Letter: {
+            if (model.docs.query.length + input.letter.length <= QUERY_LIMIT) {
+                model.docs.query += input.letter;
+            }
+        }
+        case Key.Backspace, Key.Delete: {
+            let query : string = model.docs.query;
+            if (query != "") {
+                model.docs.query = query.slice(0, query.length - 1);
+            }
+        }
+        case Key.Enter: search(model);
+        case Key.Escape: model.docs.searching = false;
+        case Key.Up, Key.Down, Key.Left, Key.Right, Key.Tab, Key.BackTab, Key.Home, Key.End,
+             Key.PageUp, Key.PageDown, Key.Interrupt, Key.Suspend, Key.Mouse, Key.FocusIn: {}
+    }
+}
+
+// Up and down move in the list, or scroll the page that is being read.
+void step(model : Model, amount : int) {
+    if (model.docs.reading) {
+        scrollPage(model, amount);
+    } else {
+        chooseTopic(model, model.docs.chosen + amount);
+    }
+}
+
+void back(model : Model) {
+    if (model.docs.reading && !model.docs.topics.isEmpty()) {
+        model.docs.reading = false;
+    } else {
+        openMenu(model);
+    }
+}
+
+void docsMouse(model : Model, input : InputEvent) {
+    let list : opt<Box> = listBox(docsBox(model.columns, model.rows), model.docs.reading);
+    let onList : bool = isInside(list, input.column, input.row);
+    if (input.mouse == MouseAction.WheelUp || input.mouse == MouseAction.WheelDown) {
+        let amount : int = if (input.mouse == MouseAction.WheelUp) { yield -WHEEL_ROWS; }
+                           else { yield WHEEL_ROWS; };
+        if (onList) {
+            model.docs.listTop = scrolledTo(model.docs.listTop + amount, -1, rowsOnScreen(model),
+                                            model.docs.topics.length);
+        } else {
+            scrollPage(model, amount);
+        }
+        return;
+    }
+    let action : string = spotAt(model, input);
+    if (action == "search") {
+        model.docs.searching = true;
+    } else if (numberOf(action, "topic") >= 0) {
+        model.docs.searching = false;
+        openTopic(model, numberOf(action, "topic"));
+    }
+}
+
+export void docsInput(model : Model, input : InputEvent) {
+    if (input.key == Key.Mouse) {
+        docsMouse(model, input);
+        return;
+    }
+    if (model.docs.searching) {
+        searchInput(model, input);
+        return;
+    }
+    let height : int = rowsOnScreen(model);
+    switch (input.key) {
+        case Key.Up: step(model, -1);
+        case Key.Down: step(model, 1);
+        case Key.PageUp: step(model, -height);
+        case Key.PageDown: step(model, height);
+        case Key.Home: step(model, -1000000);
+        case Key.End: step(model, 1000000);
+        case Key.Enter: {
+            if (!model.docs.reading) {
+                openTopic(model, model.docs.chosen);
+            }
+        }
+        case Key.Right, Key.Tab: {
+            if (!model.docs.page.isEmpty()) {
+                model.docs.reading = true;
+            }
+        }
+        case Key.Left, Key.BackTab: {
+            if (!model.docs.topics.isEmpty()) {
+                model.docs.reading = false;
+            }
+        }
+        case Key.Escape, Key.Backspace: back(model);
+        case Key.Letter: {
+            if (input.letter == "/") {
+                model.docs.searching = true;
+                model.docs.query = "";
+            } else if (input.letter == "q") {
+                model.quit = true;
+            } else if (input.letter == " " && model.docs.reading) {
+                scrollPage(model, height);
+            }
+        }
+        case Key.Delete, Key.Interrupt, Key.Suspend, Key.Mouse, Key.FocusIn: {}
+    }
+}

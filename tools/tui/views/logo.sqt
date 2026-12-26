@@ -1,6 +1,6 @@
-// The name in block letters, colored by the palette, with a bright band that can sweep over it.
+// The name in block letters in the accent color, with a lighter band that can sweep over it.
 import { Frame, drawText, paint } from "../screen/frame.sqt";
-import { BACKGROUND, TEXT, gradient, mix, STYLE_BOLD } from "../screen/color.sqt";
+import { BACKGROUND, ACCENT, ACCENT_LIGHT, mix, STYLE_BOLD } from "../screen/color.sqt";
 import { lettersOf, Letter } from "../screen/text.sqt";
 
 // Ticks of one sweep, and the value that means no sweep.
@@ -58,9 +58,9 @@ export void drawLogo(frame : Frame, row : int, column : int, isLarge : bool, swe
             if (distance < 0) {
                 distance = -distance;
             }
-            let color : int = gradient(x, width);
+            let color : int = ACCENT;
             if (distance < 7) {
-                color = mix(color, TEXT, 7 - distance, 8);
+                color = mix(ACCENT, ACCENT_LIGHT, 7 - distance, 7);
             }
             drawText(frame, row + y, column + x, frame.columns, letters[x].text,
                      paint(color, BACKGROUND, STYLE_BOLD));

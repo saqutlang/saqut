@@ -1,8 +1,6 @@
 // The folder as a tree. A directory is read when it is opened, never before: a large or unreadable
 // folder costs nothing until then, and cannot freeze the screen.
-import { list, isDirectory, linkInfo, FileInfo, FileKind } from "fs";
-
-const COUNT_LIMIT : int = 3000;
+import { list, isDirectory } from "fs";
 
 // Entries of one directory that are shown; the rest is only counted.
 export const ENTRY_LIMIT : int = 1000;
@@ -146,47 +144,4 @@ export Node[] visibleRows(root : Node) {
     let rows : Node[] = [];
     collect(root, rows);
     return rows;
-}
-
-// How many .sqt files the folder holds, hidden and tool folders aside. It gives up after a
-// bounded number of entries, then `more` is true.
-export struct SourceCount {
-    files : int;
-    more : bool;
-}
-
-export SourceCount countSources(directory : string) {
-    let count : SourceCount = {files = 0, more = false};
-    let pending : string[] = [directory];
-    let looked : int = 0;
-    for (let next : int = 0; next < pending.length; next += 1) {
-        let names : string[] = list(pending[next]) catch e {
-            continue;
-        };
-        for (const name : string in names) {
-            looked += 1;
-            if (looked > COUNT_LIMIT) {
-                count.more = true;
-                return count;
-            }
-            if (isQuiet(name)) {
-                continue;
-            }
-            let path : string = childPath(pending[next], name);
-            if (name.endsWith(".sqt")) {
-                count.files += 1;
-            } else if (isRealDirectory(path)) {
-                pending.push(path);
-            }
-        }
-    }
-    return count;
-}
-
-// A link to a folder is not followed: it may lead back up.
-bool isRealDirectory(path : string) {
-    let info : FileInfo = linkInfo(path) catch e {
-        return false;
-    };
-    return info.kind == FileKind.Directory;
 }

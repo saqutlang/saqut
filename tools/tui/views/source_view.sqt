@@ -1,21 +1,21 @@
 // The preview: line numbers and colored source.
 import { Frame, fill, drawText, drawLetters, paint } from "../screen/frame.sqt";
 import { Letter, lettersOf } from "../screen/text.sqt";
-import { TEXT, DIM, BACKGROUND, HIGHLIGHT, PINK, ORANGE, GREEN, BLUE, PURPLE, STYLE_BOLD,
-         STYLE_SELECTED } from "../screen/color.sqt";
+import { BACKGROUND, SELECTION, TEXT, DIM, ACCENT, WARNING, SYNTAX_PLAIN, SYNTAX_KEYWORD, SYNTAX_TYPE, SYNTAX_CALL, SYNTAX_TEXT, SYNTAX_NUMBER, SYNTAX_COMMENT, STYLE_BOLD, STYLE_SELECTED }
+    from "../screen/color.sqt";
 import { highlight, Highlighted, Token } from "../data/highlight.sqt";
 import { Document } from "../data/document.sqt";
 import { Box } from "layout.sqt";
 
 int tokenColor(token : Token) {
     switch (token) {
-        case Token.Keyword: return PINK;
-        case Token.Type: return PURPLE;
-        case Token.Call: return BLUE;
-        case Token.Text: return GREEN;
-        case Token.Number: return ORANGE;
-        case Token.Comment: return DIM;
-        case Token.Plain: return TEXT;
+        case Token.Keyword: return SYNTAX_KEYWORD;
+        case Token.Type: return SYNTAX_TYPE;
+        case Token.Call: return SYNTAX_CALL;
+        case Token.Text: return SYNTAX_TEXT;
+        case Token.Number: return SYNTAX_NUMBER;
+        case Token.Comment: return SYNTAX_COMMENT;
+        case Token.Plain: return SYNTAX_PLAIN;
     }
     return TEXT;
 }
@@ -45,7 +45,7 @@ export void drawSource(frame : Frame, body : Box, document : Document, top : int
     if (document.note != "") {
         height -= 1;
         drawText(frame, body.row + height, body.column + 1, right, document.note,
-                 paint(ORANGE, BACKGROUND));
+                 paint(WARNING, BACKGROUND));
     }
     let gutter : int = document.lines.length.toString().length + 2;
     for (let i : int = 0; i < height && top + i < document.lines.length; i += 1) {
@@ -53,9 +53,9 @@ export void drawSource(frame : Frame, body : Box, document : Document, top : int
         let index : int = top + i;
         let ground : int = BACKGROUND;
         if (index == marked) {
-            ground = HIGHLIGHT;
+            ground = SELECTION;
             fill(frame, row, body.column, 1, body.width, paint(TEXT, ground, STYLE_SELECTED));
-            drawText(frame, row, body.column, right, "▶", paint(PINK, ground, STYLE_BOLD));
+            drawText(frame, row, body.column, right, "▶", paint(ACCENT, ground, STYLE_BOLD));
         }
         let number : string = (index + 1).toString();
         drawText(frame, row, body.column + gutter - 1 - number.length, right, number,
