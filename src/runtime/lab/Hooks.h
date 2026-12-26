@@ -4,6 +4,14 @@
 
 #include <cstdint>
 
+// A hook among the steps of a runtime function: not even an empty call is left of it without the
+// lab, so that the normal runtime is compiled from the same code as before.
+#ifdef SAQUT_LAB
+#define SAQUT_LAB_HOOK(call) ::saqut::rt::lab::call
+#else
+#define SAQUT_LAB_HOOK(call) ((void)0)
+#endif
+
 namespace saqut::rt {
 
 struct GreenThread;
@@ -38,15 +46,6 @@ inline void threadEnded(GreenThread *) {}
 inline void switchedOut(GreenThread *) {}
 inline void switchedIn(GreenThread *) {}
 inline void programEnding() {}
-inline void channelCreated(Channel &) {}
-inline void channelSending(Channel &) {}
-inline void channelSent(Channel &) {}
-inline void channelReceiving(Channel &) {}
-inline void channelReceived(Channel &) {}
-inline void mutexCreated(Mutex &) {}
-inline void mutexLocking(Mutex &) {}
-inline void mutexLocked(Mutex &) {}
-inline void mutexUnlocking(Mutex &) {}
 #endif
 
 } // namespace lab

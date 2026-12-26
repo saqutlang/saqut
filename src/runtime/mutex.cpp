@@ -209,7 +209,7 @@ int64_t rt_mutex_new(int64_t references) {
     auto *mutex = new Mutex();
     handleBorn(*mutex, rt_desc_mutex, destroyMutex);
     mutex->references = references != 0;
-    lab::mutexCreated(*mutex);
+    SAQUT_LAB_HOOK(mutexCreated(*mutex));
     return reinterpret_cast<int64_t>(static_cast<Handle *>(mutex));
 }
 
@@ -234,7 +234,7 @@ void rt_mutex_unlock(void *handle, int64_t next) {
     stackHeadroom();
     Mutex &mutex = asMutex(handle);
     Memory &memory = *currentMemory();
-    lab::mutexUnlocking(mutex);
+    SAQUT_LAB_HOOK(mutexUnlocking(mutex));
     store(mutex, next);
     if (mutex.references) {
         collectProtected(memory); // while the lock is still held (ADR-9/7)
@@ -260,7 +260,7 @@ void rt_mutex_unlock(void *handle, int64_t next) {
 bool rt_mutex_lock(void *handle, int64_t holds) {
     stackHeadroom();
     Mutex &mutex = asMutex(handle);
-    lab::mutexLocking(mutex);
+    SAQUT_LAB_HOOK(mutexLocking(mutex));
     auto self = static_cast<uint64_t>(rt_thread_self());
     uint64_t free = 0;
     if (!mutex.owner.compare_exchange_strong(free, self, std::memory_order_acquire,
@@ -269,7 +269,7 @@ bool rt_mutex_lock(void *handle, int64_t holds) {
         return false;
     currentMemory()->heldMutexes.push_back(
         reinterpret_cast<void *>(reinterpret_cast<uintptr_t>(&mutex) | (holds != 0 ? 1 : 0)));
-    lab::mutexLocked(mutex);
+    SAQUT_LAB_HOOK(mutexLocked(mutex));
     return true;
 }
 
