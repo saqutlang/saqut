@@ -228,6 +228,34 @@ int main() {
     assert stack["value"] == '"%s"' % adapter.output["stdout"].strip().replace("\n", "\\n"), stack
 
 
+def test_error_type_name(directory):
+    source = """struct Box { error : Error; }
+int main() {
+    let e : Error = Error("boom", ErrorType.LimitReached);
+    let w : Error = Error("outer", e);
+    let b : Box = {error = Error("first")};
+    let kind : ErrorType = w.type;
+    print(1);
+    return 0;
+}
+"""
+    adapter = start(directory, source, [7])
+    stop = adapter.event("stopped")
+    top = frames(adapter, stop["threadId"])["stackFrames"][0]
+    local = scope(adapter, top["id"])
+    assert named(local, "kind")["value"] == "ErrorType.LimitReached", local
+    outer = variables(adapter, named(local, "w")["variablesReference"])
+    kind = named(outer, "type")
+    assert (kind["type"], kind["value"]) == ("ErrorType", "ErrorType.LimitReached"), kind
+    cause = variables(adapter, named(outer, "cause")["variablesReference"])
+    assert named(cause, "type")["value"] == "ErrorType.LimitReached", cause
+    box = variables(adapter, named(local, "b")["variablesReference"])
+    assert "type = ErrorType.Other" in named(box, "error")["value"], box
+    assert 'stack = "main (' in named(box, "error")["value"], box
+    adapter.ok("continue", {"threadId": stop["threadId"]})
+    finish(adapter)
+
+
 def test_standard_frame(directory):
     source = """int main() {
     let items : int[] = [1, 2, 3];

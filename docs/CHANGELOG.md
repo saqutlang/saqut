@@ -9,6 +9,7 @@
 | Özellik | Örnek | Durum | Site: güncellenecek yer |
 |---|---|---|---|
 | Yığın taşması uydurma yer yazmaz | `panic: stack overflow` (thread'de `(thread spawned at …)`); eskiden `at <unknown>:0:0` | birleşmeyi bekliyor | what-stops-when (stack overflow bölümü) |
+| Hata ayıklayıcı `Error.type`'ı adıyla gösterir | `type = ErrorType.NotFound` (eskiden `1`) | birleşmeyi bekliyor | anlatılmaz (sürüm notu) |
 
 ## 2.0.0-beta.3 (2026-12-26)
 

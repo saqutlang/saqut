@@ -21,6 +21,7 @@ struct Declaration {
 
 class SourceIndex {
   public:
+    SourceIndex(); // knows the built-in `Error` and `ErrorType`, which no file declares
     // `key` is the path as the debug information names it, `file` where to read it.
     void load(const std::string &key, const std::string &file);
     const Declaration *variable(const std::string &key, unsigned line,
