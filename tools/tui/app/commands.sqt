@@ -271,7 +271,9 @@ export void jobTick(model : Model, events : channel<Event>) {
         }
         return;
     }
-    if (job.stopped && now - job.stoppedAt > SECOND) {
+    // a measured program writes its report after the signal to stop
+    let grace : long = if (job.command == Command.Lab) { yield 3 * SECOND; } else { yield SECOND; };
+    if (job.stopped && now - job.stoppedAt > grace) {
         signalJob(job.pid, "KILL");
     }
     if (job.command == Command.Lab) {

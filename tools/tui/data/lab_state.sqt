@@ -35,6 +35,8 @@ export struct LabState {
     tab : LabTab;
     cursors : Cursor[];
     memory : long[];
+    // When each was taken, milliseconds of the run.
+    memoryAt : double[];
     // The rows of the tree that are open. Follows the busiest path until the user opens or closes.
     open : Map<string, bool>;
     manual : bool;
@@ -57,8 +59,9 @@ export LabState newLabState() {
         cursors.push({chosen = 0, top = 0});
     }
     let memory : long[] = [];
+    let memoryAt : double[] = [];
     return {folder = "", picture = null, report = null, reportText = "", problem = "",
-            tab = LabTab.Calls, cursors = cursors, memory = memory,
+            tab = LabTab.Calls, cursors = cursors, memory = memory, memoryAt = memoryAt,
             open = new Map<string, bool>(), manual = false, sort = Column.Total, search = "", picked = "",
             searching = false, window = 2, asking = false, name = "", replace = false};
 }

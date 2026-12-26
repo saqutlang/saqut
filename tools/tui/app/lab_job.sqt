@@ -66,9 +66,12 @@ export void readPicture(model : Model) {
     model.lab.picture = picture;
     if (picture.resident >= 0.0) {
         model.lab.memory.push(picture.resident as long);
+        model.lab.memoryAt.push(picture.ms);
         if (model.lab.memory.length > MEMORY_HISTORY) {
             model.lab.memory = model.lab.memory.slice(model.lab.memory.length - MEMORY_HISTORY,
                                                       model.lab.memory.length);
+            model.lab.memoryAt = model.lab.memoryAt.slice(
+                model.lab.memoryAt.length - MEMORY_HISTORY, model.lab.memoryAt.length);
         }
     }
 }

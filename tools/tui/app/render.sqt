@@ -176,7 +176,7 @@ void drawScreen(frame : Frame, model : Model) {
         }
         case Screen.Options:
             drawOptions(frame, optionsBox(frame.columns, frame.rows), model.form, model.picker,
-                        model.sources, model.spots);
+                        model.sources, model.hostLevel, model.spots);
         case Screen.Running:
             if (model.job != null) {
                 let job : Job = model.job else { return; };

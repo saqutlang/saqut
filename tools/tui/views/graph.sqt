@@ -5,15 +5,27 @@ import { Box } from "layout.sqt";
 
 const blocks : string[] = [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
 
-// `ceiling`: the value that fills the box.
+// `ceiling`: the value that fills the box. The newest is at the right.
 export void drawGraph(frame : Frame, box : Box, values : long[], ceiling : long, color : int) {
+    drawChart(frame, box, values, ceiling, color, false);
+}
+
+// `fromLeft`: while the values do not fill the box they start at its left side.
+export void drawChart(frame : Frame, box : Box, values : long[], ceiling : long, color : int,
+                      fromLeft : bool) {
     let top : long = if (ceiling < 1) { yield 1 as long; } else { yield ceiling; };
     let shown : int = values.length;
     if (shown > box.width) {
         shown = box.width;
     }
     for (let i : int = 0; i < box.width; i += 1) {
-        let column : int = box.column + box.width - 1 - i;
+        let column : int = if (fromLeft && values.length < box.width) {
+                               yield box.column + shown - 1 - i;
+                           } else { yield box.column + box.width - 1 - i; };
+        // past the values only the base line is drawn
+        if (column < box.column) {
+            column = box.column + i;
+        }
         let level : int = 0;
         if (i < shown) {
             let value : long = values[values.length - 1 - i];

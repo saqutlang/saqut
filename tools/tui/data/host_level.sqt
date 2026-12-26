@@ -1,0 +1,59 @@
+// The x86-64 level of this computer, from /proc/cpuinfo. The features of each level are the ones
+// `saqut build --cpu` requires (src/backend/CpuTarget.cpp), under the names Linux gives them.
+import { readFile } from "fs";
+
+const level2 : string[] = ["pni", "ssse3", "sse4_1", "sse4_2", "popcnt", "cx16", "lahf_lm"];
+const level3 : string[] = ["avx", "avx2", "bmi1", "bmi2", "f16c", "fma", "abm", "movbe", "xsave"];
+const level4 : string[] = ["avx512f", "avx512bw", "avx512cd", "avx512dq", "avx512vl"];
+
+bool hasAll(flags : string[], wanted : string[]) {
+    for (const one : string in wanted) {
+        if (!flags.contains(one)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// 1 to 4; 0 when the text has no list of flags.
+export int levelOf(cpuinfo : string) {
+    for (const line : string in cpuinfo.split("\n")) {
+        if (!line.startsWith("flags")) {
+            continue;
+        }
+        let colon : int = line.indexOf(":") ?? -1;
+        if (colon < 0) {
+            continue;
+        }
+        let flags : string[] = line.slice(colon + 1, line.length).trim().split(" ");
+        if (!hasAll(flags, level2)) {
+            return 1;
+        }
+        if (!hasAll(flags, level3)) {
+            return 2;
+        }
+        return if (hasAll(flags, level4)) { yield 4; } else { yield 3; };
+    }
+    return 0;
+}
+
+export int hostLevel() {
+    let bytes : byte[] = readFile("/proc/cpuinfo") catch e {
+        return 0;
+    };
+    return levelOf(bytes as string);
+}
+
+// What to say when a program built for `cpu` will not start on a computer of `host`, else "".
+export string levelNote(cpu : string, host : int) {
+    let wanted : int = switch (cpu) {
+        case "v2": yield 2;
+        case "v3": yield 3;
+        case "v4": yield 4;
+        default: yield 1;
+    };
+    if (host == 0 || wanted <= host) {
+        return "";
+    }
+    return "this computer runs up to v" + host.toString();
+}

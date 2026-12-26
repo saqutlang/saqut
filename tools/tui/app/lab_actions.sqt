@@ -7,7 +7,7 @@ import { LabState, LabTab, TAB_COUNT } from "../data/lab_state.sqt";
 import { LabPicture, ExternRow, ChannelRow } from "../data/lab_picture.sqt";
 import { LabReport } from "../data/lab_report.sqt";
 import { TreeRow, TreeShape, Column, shapeOf } from "../data/call_tree.sqt";
-import { callRows, openRows, channelRows, externRows } from "../data/lab_rows.sqt";
+import { callRows, openRows, channelRows, externRows, channelPlace } from "../data/lab_rows.sqt";
 import { sourceOf, SourcePlace } from "../data/source_place.sqt";
 import { lineCount } from "../data/output_log.sqt";
 import { Job } from "../data/job_state.sqt";
@@ -135,7 +135,7 @@ string placeOfRow(model : Model) {
     }
     switch (lab.tab) {
         case LabTab.Calls: return picture.nodes[callRows(lab)[at].node].place;
-        case LabTab.Channels: return channelRows(lab)[at].created;
+        case LabTab.Channels: return channelPlace(channelRows(lab)[at]);
         case LabTab.CCalls: return externRows(lab)[at].place;
         case LabTab.Memory: {
             let report : LabReport = lab.report else { return ""; };
@@ -147,9 +147,9 @@ string placeOfRow(model : Model) {
 }
 
 // `editor`: in $EDITOR when there is one, else on the project screen.
-void openPlace(model : Model, events : channel<Event>, editor : bool) {
+void openPlace(model : Model, events : channel<Event>, text : string, editor : bool) {
     let job : Job = model.job else { return; };
-    let found : opt<SourcePlace> = sourceOf(placeOfRow(model), job.file, model.root.path);
+    let found : opt<SourcePlace> = sourceOf(text, job.file, model.root.path);
     let place : SourcePlace = found else {
         model.message = "this row has no place in a source file";
         return;
@@ -166,7 +166,7 @@ void openPlace(model : Model, events : channel<Event>, editor : bool) {
 void askName(model : Model) {
     if (model.lab.reportText == "") {
         model.message = if (isRunning(model)) { yield "the report is written when the program ends"; }
-                        else { yield "there is no report: the program did not end by itself"; };
+                        else { yield "there is no report: the program was killed before writing it"; };
         return;
     }
     model.lab.asking = true;
@@ -266,7 +266,7 @@ void letter(model : Model, events : channel<Event>, key : string) {
     switch (key) {
         case "q": model.quit = true;
         case "s": stopCommand(model);
-        case "e": openPlace(model, events, true);
+        case "e": openPlace(model, events, placeOfRow(model), true);
         case "w": askName(model);
         case "/": {
             showTab(model, 0);
@@ -298,6 +298,8 @@ void click(model : Model, events : channel<Event>, input : InputEvent) {
         stopCommand(model);
     } else if (action == "back") {
         leave(model);
+    } else if (action.startsWith("place:")) {
+        openPlace(model, events, action.slice(6, action.length), true);
     } else if (action == "write") {
         askName(model);
     } else if (numberOf(action, "tab") >= 0) {
@@ -350,7 +352,7 @@ export void labInput(model : Model, events : channel<Event>, input : InputEvent)
                 model.lab.window += 1;
             }
         }
-        case Key.Enter: openPlace(model, events, false);
+        case Key.Enter: openPlace(model, events, placeOfRow(model), false);
         case Key.Tab: showTab(model, model.lab.tab as int + 1);
         case Key.BackTab: showTab(model, model.lab.tab as int - 1);
         case Key.Escape, Key.Backspace: leave(model);

@@ -1,9 +1,12 @@
 // One live picture of `saqut lab --live` (docs/research/lab-live.md). A field the file does not
 // have stays missing (-1, "" or null); nothing is made up.
-import { parseJson, Json } from "json";
+import { parseJson, newJsonObject, Json } from "json";
 
 export const MISSING : double = -1.0;
-const VERSION : int = 1;
+const VERSION : int = 2;
+
+// The time windows of a channel, in this order.
+export const WINDOW_NAMES : string[] = ["1s", "10s", "60s"];
 
 export struct CallNode {
     depth : int;
@@ -15,16 +18,49 @@ export struct CallNode {
     waited : double;
 }
 
+// A line that waited on a channel.
+export struct PlaceWait {
+    place : string;
+    waits : double;
+    ms : double;
+}
+
+// What a channel held in one window, or in the whole run.
+export struct Held {
+    senderWaits : double;
+    senderMs : double;
+    receiverWaits : double;
+    receiverMs : double;
+}
+
 export struct ChannelRow {
     number : int;
     created : string;
     capacity : double;
     values : double;
     mostHeld : double;
-    senderWaits : double;
-    senderMs : double;
-    receiverWaits : double;
-    receiverMs : double;
+    total : Held;
+    // As many as WINDOW_NAMES.
+    windows : Held[];
+    // Threads waiting at this moment.
+    sendersWaiting : double;
+    receiversWaiting : double;
+    senderPlaces : PlaceWait[];
+    receiverPlaces : PlaceWait[];
+}
+
+// The channels that did not make the list, added up.
+export struct OtherChannels {
+    count : double;
+    total : Held;
+    windows : Held[];
+}
+
+export struct ExternTotal {
+    name : string;
+    calls : double;
+    ms : double;
+    longest : double;
 }
 
 export struct KindWait {
@@ -60,6 +96,8 @@ export struct LabPicture {
     workers : WorkerRow[];
     readyShare : double;
     externs : ExternRow[];
+    externTotals : ExternTotal[];
+    others : opt<OtherChannels>;
     allocations : double;
     bytes : double;
     resident : double;
@@ -116,6 +154,33 @@ Json member(object : Json, name : string) {
     return object;
 }
 
+Held heldOf(object : Json) {
+    return {senderWaits = number(object, "senderWaits"), senderMs = number(object, "senderMs"),
+            receiverWaits = number(object, "receiverWaits"),
+            receiverMs = number(object, "receiverMs")};
+}
+
+Held[] windowsOf(channel : Json) {
+    let windows : Json = member(channel, "windows");
+    let result : Held[] = [];
+    for (const name : string in WINDOW_NAMES) {
+        let one : Json = if (channel.has("windows") && windows.has(name)) {
+                             yield member(windows, name);
+                         } else { yield newJsonObject(); };
+        result.push(heldOf(one));
+    }
+    return result;
+}
+
+PlaceWait[] placesOf(channel : Json, name : string) {
+    let result : PlaceWait[] = [];
+    for (const one : Json in list(channel, name)) {
+        result.push({place = text(one, "place"), waits = number(one, "waits"),
+                     ms = number(one, "ms")});
+    }
+    return result;
+}
+
 void readRows(picture : LabPicture, root : Json) {
     for (const one : Json in list(root, "tree")) {
         picture.nodes.push({depth = whole(one, "depth"), name = text(one, "name"),
@@ -126,11 +191,16 @@ void readRows(picture : LabPicture, root : Json) {
     for (const one : Json in list(root, "channels")) {
         picture.channels.push({number = whole(one, "number"), created = text(one, "created"),
                                capacity = number(one, "capacity"), values = number(one, "values"),
-                               mostHeld = number(one, "mostHeld"),
-                               senderWaits = number(one, "senderWaits"),
-                               senderMs = number(one, "senderMs"),
-                               receiverWaits = number(one, "receiverWaits"),
-                               receiverMs = number(one, "receiverMs")});
+                               mostHeld = number(one, "mostHeld"), total = heldOf(one),
+                               windows = windowsOf(one),
+                               sendersWaiting = number(one, "sendersWaiting"),
+                               receiversWaiting = number(one, "receiversWaiting"),
+                               senderPlaces = placesOf(one, "senderPlaces"),
+                               receiverPlaces = placesOf(one, "receiverPlaces")});
+    }
+    for (const one : Json in list(root, "externTotals")) {
+        picture.externTotals.push({name = text(one, "name"), calls = number(one, "calls"),
+                                   ms = number(one, "ms"), longest = number(one, "longestMs")});
     }
     for (const one : Json in list(root, "workers")) {
         picture.workers.push({index = whole(one, "index"), running = number(one, "runningMs"),
@@ -149,7 +219,7 @@ void readWindows(picture : LabPicture, root : Json) {
         return;
     }
     let windows : Json = member(root, "windows");
-    for (const window : string in ["1s", "10s", "60s"]) {
+    for (const window : string in WINDOW_NAMES) {
         if (!windows.has(window)) {
             continue;
         }
@@ -180,12 +250,22 @@ export Result<LabPicture> parsePicture(source : string) {
     let windows : KindWait[] = [];
     let workers : WorkerRow[] = [];
     let externs : ExternRow[] = [];
+    let externTotals : ExternTotal[] = [];
+    let others : opt<OtherChannels> = null;
+    if (root.has("otherChannels")) {
+        let found : Json = member(root, "otherChannels");
+        if (number(found, "count") > 0.0) {
+            others = {count = number(found, "count"), total = heldOf(found),
+                      windows = windowsOf(found)};
+        }
+    }
     let memory : Json = member(root, "memory");
     let scheduler : Json = member(root, "scheduler");
     let picture : LabPicture = {sequence = whole(root, "sequence"), ms = number(root, "ms"),
         ended = flag(root, "ended"), threads = number(root, "threads"), nodes = nodes,
         channels = channels, windows = windows, workers = workers,
         readyShare = number(scheduler, "readyShare"), externs = externs,
+        externTotals = externTotals, others = others,
         allocations = number(memory, "allocations"), bytes = number(memory, "bytes"),
         resident = number(memory, "residentBytes")};
     readRows(picture, root);

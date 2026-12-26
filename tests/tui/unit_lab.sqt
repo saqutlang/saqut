@@ -6,8 +6,9 @@ import { parseReport, LabReport } from "../../tools/tui/data/lab_report.sqt";
 import { shapeOf, hotPath, visibleCalls, TreeShape, TreeRow, Column }
     from "../../tools/tui/data/call_tree.sqt";
 import { newLabState, LabState } from "../../tools/tui/data/lab_state.sqt";
-import { channelRows, externRows, callRows } from "../../tools/tui/data/lab_rows.sqt";
+import { channelRows, externRows, callRows, workerRows, channelPlace } from "../../tools/tui/data/lab_rows.sqt";
 import { sourceOf, SourcePlace } from "../../tools/tui/data/source_place.sqt";
+import { levelOf, levelNote } from "../../tools/tui/data/host_level.sqt";
 import { newFrame, Frame, rowText } from "../../tools/tui/screen/frame.sqt";
 import { drawChannels } from "../../tools/tui/views/lab_channels.sqt";
 import { Spot } from "../../tools/tui/views/spot.sqt";
@@ -20,15 +21,19 @@ string json(text : string) {
 }
 
 string sample() {
-    return json("<'version': 1, 'sequence': 3, 'ms': 100.5, 'ended': false, 'tree': [" +
+    return json("<'version': 2, 'sequence': 3, 'ms': 100.5, 'ended': false, 'tree': [" +
         "<'depth': 0, 'name': 'main thread', 'totalMs': 10, 'selfMs': 0, 'waitedMs': 9, 'calls': 0>," +
         "<'depth': 1, 'name': 'slow', 'place': 'a.sqt:2', 'totalMs': 1, 'selfMs': 1, 'waitedMs': 0, 'calls': 7>," +
         "<'depth': 0, 'name': 'workers', 'totalMs': 50, 'selfMs': 0, 'waitedMs': 1, 'calls': 0>," +
         "<'depth': 1, 'name': 'worker', 'totalMs': 50, 'selfMs': 1, 'waitedMs': 1, 'calls': 2>," +
         "<'depth': 2, 'name': 'crunch', 'totalMs': 40, 'selfMs': 40, 'waitedMs': 0, 'calls': 90>," +
         "<'depth': 2, 'name': 'channel.send', 'totalMs': 9, 'selfMs': 9, 'waitedMs': 0, 'calls': 100>" +
-        "], 'channels': [<'number': 1, 'created': 'main  a.sqt:3', 'senderMs': 1, 'receiverMs': 0>," +
-        "<'number': 2, 'created': 'main  a.sqt:4', 'senderMs': 5, 'receiverMs': 1>]," +
+        "], 'channels': [<'number': 1, 'created': 'main  a.sqt:3', 'senderMs': 1, 'receiverMs': 0, 'sendersWaiting': 2, 'windows': <'1s': <'senderMs': 0, 'receiverMs': 0>, '10s': <'senderMs': 9, 'receiverMs': 0>>," +
+            "'senderPlaces': [<'place': 'main  a.sqt:7', 'waits': 3, 'ms': 1>]>," +
+        "<'number': 2, 'created': 'main  a.sqt:4', 'senderMs': 5, 'receiverMs': 1, 'windows': <'1s': <'senderMs': 4, 'receiverMs': 0>>>]," +
+        "'otherChannels': <'count': 3, 'senderMs': 12, 'receiverMs': 0>," +
+        "'workers': [<'index': 1>, <'index': 0>]," +
+        "'externTotals': [<'name': 'extern F', 'calls': 900, 'ms': 4, 'longestMs': 1>]," +
         "'windows': <'1s': <'sleep': <'waits': 1, 'ms': 2>>, '10s': <'mutex': <'waits': 4, 'ms': 30>>>," +
         "'externs': [<'atMs': 1, 'ms': 0, 'name': 'first'>, <'atMs': 2, 'ms': 0, 'name': 'second'>]>");
 }
@@ -46,13 +51,13 @@ Result<void> pictures() {
     check("nodes and channels", picture.nodes.length == 6 && picture.channels.length == 2);
     check("a missing number stays missing", picture.resident == MISSING &&
           picture.readyShare == MISSING && picture.channels[0].capacity == MISSING);
-    check("a missing list is empty", picture.workers.isEmpty());
-    let bare : LabPicture = parsePicture(json("<'version': 1>"))?;
+    check("a missing list is empty", picture.channels[1].senderPlaces.isEmpty());
+    let bare : LabPicture = parsePicture(json("<'version': 2>"))?;
     check("a bare picture", bare.nodes.isEmpty() && bare.ms == MISSING && !bare.ended);
-    let odd : LabPicture = parsePicture(json("<'version': 1, 'tree': 5, 'windows': [], 'memory': 3>"))?;
+    let odd : LabPicture = parsePicture(json("<'version': 2, 'tree': 5, 'windows': [], 'memory': 3>"))?;
     check("fields of another kind", odd.nodes.isEmpty() && odd.windows.isEmpty());
     check("half a file", messageOf(parsePicture(sample().slice(0, 40))) != "");
-    check("another version", messageOf(parsePicture(json("<'version': 2>"))).contains("version 1"));
+    check("an older version", messageOf(parsePicture(json("<'version': 1>"))).contains("version 2"));
     check("not a picture", messageOf(parsePicture("[1]")) != "");
     return;
 }
@@ -83,7 +88,15 @@ Result<void> trees() {
     let lab : LabState = newLabState();
     check("no picture, no rows", callRows(lab).isEmpty() && channelRows(lab).isEmpty());
     lab.picture = picture;
+    lab.window = 3;
     check("longest holding channel first", channelRows(lab)[0].number == 2);
+    lab.window = 1;
+    check("the order follows the window", channelRows(lab)[0].number == 1);
+    lab.window = 0;
+    check("and the next window", channelRows(lab)[0].number == 2);
+    check("a channel leads to where it was held", channelPlace(picture.channels[0]) ==
+          "main  a.sqt:7" && channelPlace(picture.channels[1]) == "main  a.sqt:4");
+    check("workers by number", workerRows(lab)[0].index == 0);
     check("newest C call first", externRows(lab)[0].name == "second");
     return;
 }
@@ -111,19 +124,31 @@ Result<void> windows() {
     check("an empty window", drawn(lab).contains("nothing waited"));
     lab.window = 3;
     check("the whole run is not known yet", drawn(lab).contains("after it ends"));
+    check("channels that did not fit", drawn(lab).contains("and 3 other channels: senders 12.0 ms"));
     lab.report = parseReport("waiting (a wait: ...)\n waits\n       43      18.661  channel send\n");
     check("the whole run from the report", drawn(lab).contains("channel send"));
+    check("waiting at this moment", drawn(lab).contains("#1      2"));
     return;
 }
 
 void reports() {
-    let report : LabReport = parseReport("waiting (a wait: one)\n       waits    total ms  kind\n          43      18.661  channel send\nbusiest second: 1\n\nchannels (x)\n      43      18.661        6       0.257          60          4         4  channel #7 (m.sqt:12)\n        senders wait most in main  m.sqt:15 (43 times)\n\ncalls into C\n       calls    total ms  longest ms  function\n           5       0.670       0.668  extern F\n        called most by x\nlast calls into C\n\nallocations: 3, 4 bytes asked for\n  allocations        bytes  function\n        60041      2962913  main  m.sqt:11\n\nmost called\n");
+    let report : LabReport = parseReport("waiting (a wait: one)\n       waits    total ms  kind\n          43      18.661  channel send\nbusiest second: 1\n\nallocations: 3, 4 bytes asked for\n  allocations        bytes  function\n        60041      2962913  main  m.sqt:11\n\nmost called\n");
     check("kinds", report.kinds.length == 1 && report.kinds[0].name == "channel send");
-    check("who waits", report.waiters.length == 1 && report.waiters[0].channel == 7);
-    check("C totals", report.cTotals.length == 1 && report.cTotals[0].name == "extern F");
     check("allocators", report.allocators.length == 1 && report.allocators[0].second == "2962913");
     let empty : LabReport = parseReport("");
-    check("an empty report", empty.kinds.isEmpty() && empty.waiters.isEmpty());
+    check("an empty report", empty.kinds.isEmpty() && empty.allocators.isEmpty());
+}
+
+void levels() {
+    let second : string = "flags : pni ssse3 sse4_1 sse4_2 popcnt cx16 lahf_lm";
+    let third : string = second + " avx avx2 bmi1 bmi2 f16c fma abm movbe xsave";
+    check("first level", levelOf("flags : pni\n") == 1);
+    check("second level", levelOf(second) == 2);
+    check("third level", levelOf("model : x\n" + third + "\n") == 3);
+    check("fourth level", levelOf(third + " avx512f avx512bw avx512cd avx512dq avx512vl") == 4);
+    check("no flags", levelOf("nothing") == 0);
+    check("the note", levelNote("v4", 3) == "this computer runs up to v3" &&
+          levelNote("v3", 3) == "" && levelNote("native", 1) == "" && levelNote("v4", 0) == "");
 }
 
 Result<void> places() {
@@ -144,6 +169,7 @@ int main() {
     trees() catch e { check("trees: " + e.message, false); };
     windows() catch e { check("windows: " + e.message, false); };
     reports();
+    levels();
     places() catch e { check("places: " + e.message, false); };
     return finish("lab data");
 }

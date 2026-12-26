@@ -3,7 +3,8 @@ import { Frame, fill, drawText, drawClipped, paint } from "../screen/frame.sqt";
 import { TEXT, DIM, BACKGROUND, SURFACE, SELECTION, ACCENT, WARNING, STYLE_BOLD, STYLE_SELECTED,
          STYLE_UNDERLINE } from "../screen/color.sqt";
 import { lettersOf, Letter } from "../screen/text.sqt";
-import { Form, FormRow, RowKind, rowsOf, taskName, cpuDescription, requestOf }
+import { levelNote } from "../data/host_level.sqt";
+import { Form, FormRow, RowKind, Task, rowsOf, taskName, cpuDescription, requestOf }
     from "../data/form.sqt";
 import { commandText, CPU_NAMES } from "../data/request.sqt";
 import { Sources } from "../data/find_sources.sqt";
@@ -130,7 +131,7 @@ void drawCommand(frame : Frame, first : int, lines : int, width : int, text : st
 }
 
 export void drawOptions(frame : Frame, box : Box, form : Form, picker : Picker, sources : Sources,
-                        spots : Spot[]) {
+                        hostLevel : int, spots : Spot[]) {
     if (picker.open) {
         drawPicker(frame, box, form, picker, sources, spots);
         return;
@@ -160,6 +161,10 @@ export void drawOptions(frame : Frame, box : Box, form : Form, picker : Picker, 
         // the whole row first: a more exact place (a level) is drawn after and wins
         spots.push({row = row, first = 0, last = right - 1, action = "row:" + i.toString()});
         drawValue(frame, row, right - 1, form, line, ground, style, onIt, spots);
+        if (line.kind == RowKind.Start && form.task == Task.Build) {
+            drawClipped(frame, row, VALUE + 13, right - 1, levelNote(form.cpu, hostLevel),
+                        paint(DIM, BACKGROUND));
+        }
         row += 1;
     }
     // at the bottom: the command, as it will run

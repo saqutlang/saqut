@@ -1,7 +1,8 @@
 // The rows each tab lists, in the order shown: drawing and the keys use the same ones.
 import { Map } from "map";
 import { LabState, LabTab } from "lab_state.sqt";
-import { LabPicture, ChannelRow, ExternRow, CallNode } from "lab_picture.sqt";
+import { LabPicture, ChannelRow, ExternRow, CallNode, WorkerRow, PlaceWait, Held }
+    from "lab_picture.sqt";
 import { TreeRow, TreeShape, shapeOf, hotPath, visibleCalls } from "call_tree.sqt";
 
 export Map<string, bool> openRows(lab : LabState, nodes : CallNode[], shape : TreeShape) {
@@ -18,18 +19,23 @@ export TreeRow[] callRows(lab : LabState) {
                         lab.search);
 }
 
-double held(row : ChannelRow) {
-    let sum : double = 0.0;
-    if (row.senderMs > 0.0) {
-        sum += row.senderMs;
-    }
-    if (row.receiverMs > 0.0) {
-        sum += row.receiverMs;
-    }
-    return sum;
+// What a channel held in the window chosen; 3 is the whole run.
+export Held heldIn(total : Held, windows : Held[], window : int) {
+    return if (window < windows.length) { yield windows[window]; } else { yield total; };
 }
 
-// The one that held threads longest first.
+double sum(held : Held) {
+    let result : double = 0.0;
+    if (held.senderMs > 0.0) {
+        result += held.senderMs;
+    }
+    if (held.receiverMs > 0.0) {
+        result += held.receiverMs;
+    }
+    return result;
+}
+
+// The one that held threads longest in the chosen window first.
 export ChannelRow[] channelRows(lab : LabState) {
     let result : ChannelRow[] = [];
     let picture : LabPicture = lab.picture else {
@@ -37,14 +43,52 @@ export ChannelRow[] channelRows(lab : LabState) {
     };
     for (const one : ChannelRow in picture.channels) {
         let at : int = result.length;
+        let mine : double = sum(heldIn(one.total, one.windows, lab.window));
         result.push(one);
-        while (at > 0 && held(result[at - 1]) < held(one)) {
+        while (at > 0 &&
+               sum(heldIn(result[at - 1].total, result[at - 1].windows, lab.window)) < mine) {
             result[at] = result[at - 1];
             at -= 1;
         }
         result[at] = one;
     }
     return result;
+}
+
+export WorkerRow[] workerRows(lab : LabState) {
+    let result : WorkerRow[] = [];
+    let picture : LabPicture = lab.picture else {
+        return result;
+    };
+    for (const one : WorkerRow in picture.workers) {
+        let at : int = result.length;
+        result.push(one);
+        while (at > 0 && result[at - 1].index > one.index) {
+            result[at] = result[at - 1];
+            at -= 1;
+        }
+        result[at] = one;
+    }
+    return result;
+}
+
+// The place a channel row leads to: where it held longest, else where it was made.
+export string channelPlace(row : ChannelRow) {
+    let place : string = row.created;
+    let longest : double = 0.0;
+    for (const one : PlaceWait in row.senderPlaces) {
+        if (one.ms > longest) {
+            longest = one.ms;
+            place = one.place;
+        }
+    }
+    for (const one : PlaceWait in row.receiverPlaces) {
+        if (one.ms > longest) {
+            longest = one.ms;
+            place = one.place;
+        }
+    }
+    return place;
 }
 
 // The newest first.

@@ -2,17 +2,20 @@
 import { Frame, drawText, drawClipped, paint } from "../screen/frame.sqt";
 import { TEXT, DIM, BACKGROUND, ACCENT, WARNING, BORDER, STYLE_BOLD } from "../screen/color.sqt";
 import { LabState } from "../data/lab_state.sqt";
-import { LabPicture, WorkerRow, ExternRow } from "../data/lab_picture.sqt";
+import { LabPicture, WorkerRow, ExternRow, ExternTotal } from "../data/lab_picture.sqt";
 import { LabReport, ReportRow } from "../data/lab_report.sqt";
-import { externRows } from "../data/lab_rows.sqt";
+import { externRows, workerRows } from "../data/lab_rows.sqt";
 import { OutputLog, lineCount, lineAt } from "../data/output_log.sqt";
 import { milliseconds, count, bytesText, percent, decimals, rightAligned } from "lab_format.sqt";
 import { listRow, RowLook } from "lab_row.sqt";
-import { drawGraph } from "graph.sqt";
+import { drawChart } from "graph.sqt";
+import { widthOf } from "../screen/text.sqt";
 import { scrolledTo, Box } from "layout.sqt";
 import { Spot } from "spot.sqt";
 
 const GRAPH_ROWS : int = 6;
+// Room for the numbers left of the memory graph.
+const AXIS : int = 14;
 
 void note(frame : Frame, row : int, text : string) {
     drawClipped(frame, row, 1, frame.columns, text, paint(DIM, BACKGROUND));
@@ -50,11 +53,12 @@ export void drawThreads(frame : Frame, box : Box, lab : LabState, spots : Spot[]
     note(frame, box.row + 1, "blue: ran   yellow: idle while a thread was ready   gray: idle");
     let width : int = if (box.width >= 100) { yield 40; } else { yield box.width / 4; };
     let height : int = box.height - 3;
+    let workers : WorkerRow[] = workerRows(lab);
     let chosen : int = lab.cursors[2].chosen;
-    lab.cursors[2].top = scrolledTo(lab.cursors[2].top, chosen, height, picture.workers.length);
+    lab.cursors[2].top = scrolledTo(lab.cursors[2].top, chosen, height, workers.length);
     let top : int = lab.cursors[2].top;
-    for (let i : int = 0; i < height && top + i < picture.workers.length; i += 1) {
-        let one : WorkerRow = picture.workers[top + i];
+    for (let i : int = 0; i < height && top + i < workers.length; i += 1) {
+        let one : WorkerRow = workers[top + i];
         let row : int = box.row + 3 + i;
         let look : RowLook = listRow(frame, row, top + i == chosen,
                                      "row:" + (top + i).toString(), spots);
@@ -72,47 +76,26 @@ export void drawThreads(frame : Frame, box : Box, lab : LabState, spots : Spot[]
     }
 }
 
-// Calls and time by function: the whole run from the report, else of the calls listed.
-string[] externTotals(lab : LabState, rows : ExternRow[]) {
-    let lines : string[] = [];
-    let report : opt<LabReport> = lab.report;
-    if (report != null) {
-        let full : LabReport = report else { return lines; };
-        lines.push("whole run: calls, total ms, function");
-        for (const one : ReportRow in full.cTotals) {
-            lines.push(rightAligned(one.first, 8) + rightAligned(one.second, 11) + "  " + one.name);
-        }
-        return lines;
-    }
-    let names : string[] = [];
-    let calls : int[] = [];
-    let times : double[] = [];
-    for (const one : ExternRow in rows) {
-        let at : int = names.indexOf(one.name) ?? -1;
-        if (at < 0) {
-            at = names.length;
-            names.push(one.name);
-            calls.push(0);
-            times.push(0.0);
-        }
-        calls[at] += 1;
-        times[at] += one.ms;
-    }
-    lines.push("of the calls listed (whole run: after it ends)");
-    for (let i : int = 0; i < names.length; i += 1) {
-        lines.push(rightAligned(calls[i].toString(), 8) +
-                   rightAligned(milliseconds(times[i]), 11) + "  " + names[i]);
+// Calls and time by function since the start, the longest first.
+string[] externTotals(picture : LabPicture) {
+    let lines : string[] = ["   calls      total    longest  function (since the start)"];
+    for (const one : ExternTotal in picture.externTotals) {
+        lines.push(rightAligned(count(one.calls), 8) + rightAligned(milliseconds(one.ms), 11) +
+                   rightAligned(milliseconds(one.longest), 11) + "  " + one.name);
     }
     return lines;
 }
 
 export void drawCCalls(frame : Frame, box : Box, lab : LabState, spots : Spot[]) {
+    let picture : LabPicture = lab.picture else {
+        return;
+    };
     let rows : ExternRow[] = externRows(lab);
     if (rows.isEmpty()) {
         note(frame, box.row, "no C function (`extern`) has been called");
         return;
     }
-    let totals : string[] = externTotals(lab, rows);
+    let totals : string[] = externTotals(picture);
     let above : int = if (totals.length > box.height / 3) { yield box.height / 3; }
                       else { yield totals.length; };
     for (let i : int = 0; i < above; i += 1) {
@@ -140,6 +123,36 @@ export void drawCCalls(frame : Frame, box : Box, lab : LabState, spots : Spot[])
     }
 }
 
+// The resident memory over the time of the run: from the left while there is little, with the
+// largest value and the times written beside it.
+void drawMemoryGraph(frame : Frame, row : int, width : int, lab : LabState) {
+    let ceiling : long = 1;
+    for (const value : long in lab.memory) {
+        if (value > ceiling) {
+            ceiling = value;
+        }
+    }
+    let graph : Box = {row = row, column = AXIS, height = GRAPH_ROWS, width = width - AXIS - 1};
+    drawChart(frame, graph, lab.memory, ceiling, ACCENT, true);
+    note(frame, row, rightAligned(bytesText(ceiling as double), AXIS - 3) + " ┤");
+    note(frame, row + GRAPH_ROWS - 1, rightAligned("0", AXIS - 3) + " ┤");
+    if (lab.memoryAt.isEmpty()) {
+        return;
+    }
+    let shown : int = if (lab.memoryAt.length > graph.width) { yield graph.width; }
+                      else { yield lab.memoryAt.length; };
+    let first : string = milliseconds(lab.memoryAt[lab.memoryAt.length - shown]);
+    let last : string = milliseconds(lab.memoryAt[lab.memoryAt.length - 1]);
+    drawText(frame, row + GRAPH_ROWS, AXIS, frame.columns, first, paint(DIM, BACKGROUND));
+    // under the newest value, where there is room beside the first time
+    let at : int = AXIS + shown - widthOf(last);
+    if (at < AXIS + widthOf(first) + 2) {
+        at = AXIS + widthOf(first) + 2;
+        last = "… " + last;
+    }
+    drawText(frame, row + GRAPH_ROWS, at, frame.columns, last, paint(DIM, BACKGROUND));
+}
+
 export void drawMemory(frame : Frame, box : Box, lab : LabState, spots : Spot[]) {
     let picture : LabPicture = lab.picture else {
         return;
@@ -148,15 +161,8 @@ export void drawMemory(frame : Frame, box : Box, lab : LabState, spots : Spot[])
                 "resident " + bytesText(picture.resident) + " · " + count(picture.allocations) +
                 " allocations, " + bytesText(picture.bytes) + " asked for",
                 paint(TEXT, BACKGROUND, STYLE_BOLD));
-    let graph : Box = {row = box.row + 1, column = 1, height = GRAPH_ROWS, width = box.width - 2};
-    let ceiling : long = 1;
-    for (const value : long in lab.memory) {
-        if (value > ceiling) {
-            ceiling = value;
-        }
-    }
-    drawGraph(frame, graph, lab.memory, ceiling, ACCENT);
-    let row : int = box.row + GRAPH_ROWS + 2;
+    drawMemoryGraph(frame, box.row + 1, box.width, lab);
+    let row : int = box.row + GRAPH_ROWS + 3;
     let report : opt<LabReport> = lab.report;
     if (report == null) {
         note(frame, row, "which functions allocate most: after it ends");

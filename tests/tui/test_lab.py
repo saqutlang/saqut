@@ -61,7 +61,7 @@ def test_tabs_of_a_measured_run(top):
     t.wait_for("exit 0 after", "the run")
     t.wait_for("slower than a normal run", "the note")
     t.wait_for("busy", "the busiest path is open")
-    for key, shown in (("2", "senders wait most in main"), ("3", "Threads were ready"),
+    for key, shown in (("2", "senders waited longest at"), ("3", "Threads were ready"),
                        ("4", "no C function"), ("5", "allocations, bytes, function"),
                        ("6", "all done"), ("1", "function")):
         t.send(key)
@@ -119,7 +119,7 @@ def test_editor_and_back(top):
     assert said[0].startswith("+") and said[0].endswith("/work.sqt"), said
     assert said[1] == "typed in the editor", said
     t.send("2")
-    t.wait_for("senders waited", "keys reach the screen again")
+    t.wait_for("created", "keys reach the screen again")
     t.send("1")
     t.send("\r")
     t.wait_for("tab panel", "enter shows the line in the project")
@@ -155,10 +155,67 @@ def test_stop_and_quit_while_measuring(top):
             t.wait_for("stopped, exit", "stopped")
             t.wait_for("▾ main thread", "the last picture stays")
             t.send("w")
-            t.wait_for("did not end by itself", "no report")
+            t.wait_for("write the report to", "a stopped program has a report")
+            t.send("\r")
+            t.wait_for("report written to report.txt", "written")
+            report = open(os.path.join(folder, "report.txt")).read()
+            assert "call tree" in report, report[:200]
         t.send("q")
         leave(t)
         clean(scratch)
+
+
+def test_a_program_that_cannot_be_stopped_politely(top):
+    # it takes the signal itself and goes on: no report, and `s` still ends it
+    deaf = """import { signals, SIGTERM } from "process";
+
+int main() {
+    let got : channel<int> = signals([SIGTERM]) catch e { return 1; };
+    let i : long = 0;
+    while (true) { i += 1; }
+    return 0;
+}
+"""
+    t, folder, scratch = measure(top, "deaf.sqt", deaf)
+    t.wait_for("▾ main thread", "a live picture")
+    t.send("s")
+    t.wait_for("stopped, exit 137", "killed after the wait")
+    t.send("w")
+    t.wait_for("killed before writing", "no report")
+    t.send("q")
+    leave(t)
+    clean(scratch)
+
+
+def test_waiting_places_and_waiting_now(top):
+    stuck = """int main() {
+    let jobs : channel<int> = channel<int>(1);
+    jobs.send(1);
+    spawn late(jobs);
+    jobs.send(2);
+    jobs.send(3);
+    return 0;
+}
+
+void late(jobs : channel<int>) {
+    let i : long = 0;
+    while (true) { i += 1; }
+}
+"""
+    t, folder, scratch = measure(top, "stuck.sqt", stuck, EDITOR="")
+    t.wait_for("main thread", "a live picture")
+    t.send("2")
+    t.wait_for("senders waited longest at", "the place while it still waits")
+    t.wait_for("#1      1", "one sender waits now")
+    click_on(t, "waits  main  stuck.sqt:5")
+    t.wait_for("tab panel", "the line in the project")
+    t.send("\x1b")
+    t.wait_for("created", "back")
+    t.send("s")
+    t.wait_for("stopped, exit", "stopped")
+    t.send("q")
+    leave(t)
+    clean(scratch)
 
 
 def test_panic_and_compile_error(top):
@@ -186,11 +243,11 @@ def test_small_window(top):
     t.wait_for("exit 0 after", "the run")
     t.wait_for("busy", "the tree fits")
     t.send("2")
-    t.wait_for("senders waited", "channels fit")
+    t.wait_for("created", "channels fit")
     t.resize(40, 10)
     t.wait_for("too small", "too small")
     t.resize(60, 18)
-    t.wait_for("senders waited", "back")
+    t.wait_for("created", "back")
     t.send("q")
     leave(t)
 

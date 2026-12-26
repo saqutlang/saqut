@@ -1,11 +1,5 @@
-// What only the text report of `saqut lab -o` says, written when the program has ended: who waits on
-// a channel, the waits of the whole run, the totals of the C calls, who allocates.
-
-export struct Waiter {
-    channel : int;
-    // "senders wait most in main  m.sqt:15 (43 times, 18.661 ms)"
-    text : string;
-}
+// What only the text report of `saqut lab -o` says, written when the program has ended or was
+// stopped: the waits of the whole run by kind, and who allocates.
 
 export struct ReportRow {
     first : string;
@@ -14,11 +8,8 @@ export struct ReportRow {
 }
 
 export struct LabReport {
-    waiters : Waiter[];
     // waits, total ms, kind
     kinds : ReportRow[];
-    // calls, total ms, function
-    cTotals : ReportRow[];
     // allocations, bytes, function
     allocators : ReportRow[];
 }
@@ -58,40 +49,16 @@ ReportRow[] tableAt(lines : string[], start : int, numbers : int) {
     return rows;
 }
 
-int channelOf(line : string) {
-    let at : int = line.indexOf("channel #") ?? -1;
-    if (at < 0) {
-        return -1;
-    }
-    let rest : string = line.slice(at + 9, line.length);
-    let end : int = rest.indexOf(" ") ?? rest.length;
-    return int.parse(rest.slice(0, end)) catch e {
-        yield -1;
-    };
-}
-
 export LabReport parseReport(source : string) {
     let lines : string[] = source.split("\n");
-    let waiters : Waiter[] = [];
     let kinds : ReportRow[] = [];
-    let cTotals : ReportRow[] = [];
     let allocators : ReportRow[] = [];
-    let report : LabReport = {waiters = waiters, kinds = kinds, cTotals = cTotals,
-                              allocators = allocators};
-    let channel : int = -1;
+    let report : LabReport = {kinds = kinds, allocators = allocators};
     for (let i : int = 0; i < lines.length; i += 1) {
-        let line : string = lines[i].trim();
         if (lines[i].startsWith("waiting (a wait")) {
             report.kinds = tableAt(lines, i + 2, 2);
-        } else if (lines[i] == "calls into C") {
-            report.cTotals = tableAt(lines, i + 2, 3);
         } else if (lines[i].startsWith("allocations:")) {
             report.allocators = tableAt(lines, i + 2, 2);
-        } else if (channelOf(line) >= 0 && !line.startsWith("channel ")) {
-            channel = channelOf(line);
-        } else if (channel >= 0 && (line.startsWith("senders wait most") ||
-                                    line.startsWith("receivers wait most"))) {
-            report.waiters.push({channel = channel, text = line});
         }
     }
     return report;
