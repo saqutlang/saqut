@@ -185,7 +185,9 @@ void addCounters(llvm::Module &module, const Plan &plan) {
         addCounter(*function, number);
     }
     for (llvm::Function &function : module)
-        if (numberOf(&function) >= 0 && startsFromGeneratedCode(function)) {
+        // mutation 1131: a thread's own function may be inlined into generated code
+        if (numberOf(&function) >= 0 && startsFromGeneratedCode(function) &&
+            compilerMutation() != 1131) {
             function.removeFnAttr(llvm::Attribute::AlwaysInline);
             function.removeFnAttr(llvm::Attribute::InlineHint);
             function.addFnAttr(llvm::Attribute::NoInline);
@@ -195,7 +197,9 @@ void addCounters(llvm::Module &module, const Plan &plan) {
 void addTimers(llvm::Module &module, const Plan &plan) {
     Timers timers(module);
     timeFunctions(module, timers);
-    timeOperations(module, timers, plan);
+    // mutation 1138: the runtime operations are not timed
+    if (compilerMutation() != 1138)
+        timeOperations(module, timers, plan);
 }
 
 } // namespace saqut::lab

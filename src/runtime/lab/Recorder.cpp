@@ -27,7 +27,9 @@ void Recorder::settle() {
 
 void Recorder::become(Node *node) {
     current = node;
-    base = isFunction(node->number) ? counts[node->number] : 0;
+    // mutation 1139: calls counted while another entry was current stay pending
+    if (compilerMutation() != 1139)
+        base = isFunction(node->number) ? counts[node->number] : 0;
 }
 
 void Recorder::enter(uint32_t number) {

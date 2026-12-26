@@ -143,7 +143,8 @@ void restoreTerminal() {
 }
 
 void endProcess(int code) {
-    lab::programEnding();
+    if (compilerMutation() != 1140) // mutation 1140: a panic or `exit` leaves no report
+        lab::programEnding();
     gEnding.store(true);
     if (compilerMutation() != 901)
         restoreTerminal();

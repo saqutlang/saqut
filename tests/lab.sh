@@ -94,6 +94,7 @@ at_least "waiting on a channel is waiting" "$(column 4 main)" 60
 at_least "sleeps of sixteen threads" "$(column 4 work)" 320
 awk -v s="$(column 3 slow)" 'BEGIN { exit !(s < 30) }'
 check "sleeping is not running" $? "$report"
+is "never reached lists your functions only" "$(section 'never reached' | awk '{ print $1 }')" none
 consistent threads.sqt
 
 same_as_run callback.sqt

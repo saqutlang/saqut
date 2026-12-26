@@ -2,6 +2,7 @@
 #include "runtime/lab/Tree.h"
 
 #include "runtime/heap.h"
+#include "support/CompilerMutation.h"
 
 namespace saqut::rt::lab {
 
@@ -20,7 +21,8 @@ Node *Tree::child(Node *parent, uint32_t number) {
          node = node->next.load(std::memory_order_acquire))
         if (node->number == number)
             return node;
-    if (!full() || number >= kThreadNumbers) // the threads are always told apart
+    // mutation 1134: the limit is not kept
+    if (!full() || number >= kThreadNumbers || compilerMutation() == 1134) // the threads are always told apart
         return append(parent, number);
     ++folded_;
     if (!other_)
@@ -29,8 +31,9 @@ Node *Tree::child(Node *parent, uint32_t number) {
 }
 
 Node *Tree::enter(Node *from, uint32_t number) {
+    // mutation 1132: recursion adds an entry for each depth
     for (Node *node = from; node; node = node->parent)
-        if (node->number == number)
+        if (node->number == number && compilerMutation() != 1132)
             return node;
     return child(from, number);
 }
