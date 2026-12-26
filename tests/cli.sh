@@ -58,7 +58,11 @@ for word in .hir .lir fmt lower --dump-hir --dump-lir --cycles --no-rc-opt --tim
   [[ "$out" == *"$word"* ]]; check "developer help names $word" $? "$out"
 done
 run help nothing; expect "unknown help topic" 2 "saqut help dev"
-run --version; [ "$code" = 0 ] && [[ "$out" =~ ^saqut\ [0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]; check "--version" $? "$code $out"
+# the version is the one CMakeLists.txt names, letter by letter
+lists="$TESTS/../CMakeLists.txt"
+number=$(sed -nE 's/^project\(.*VERSION ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' "$lists")
+suffix=$(sed -nE 's/.*SAQUT_VERSION="\$\{PROJECT_VERSION\}([^"]*)".*/\1/p' "$lists")
+run --version; [ "$code" = 0 ] && [ -n "$number" ] && [ "$out" = "saqut $number$suffix" ]; check "--version" $? "$code $out"
 
 # run
 run run app.sqt; [ "$code" = 3 ] && [ "$out" = hello ]; check "run" $? "$code $out $err"
