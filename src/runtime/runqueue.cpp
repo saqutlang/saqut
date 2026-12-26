@@ -1,6 +1,7 @@
 // The ready threads (docs/ADR.md ADR-9/8): one shared queue, and per worker an own queue plus a
 // slot for the thread its running one has just woken. A worker without work takes from the others;
 // an idle one watches them for a moment before it sleeps.
+#include "runtime/lab/Hooks.h"
 #include "runtime/scheduler.h"
 #include "support/CompilerMutation.h"
 
@@ -53,6 +54,7 @@ void countReady(Scheduler &scheduler) {
 }
 
 void queueReady(Scheduler &scheduler, GreenThread *thread) {
+    SAQUT_LAB_HOOK(threadReadied(thread));
     // mutation 1092: `main` is queued like any thread and may move to another OS thread
     if (mainReserved(scheduler) && isMainThread(thread) && compilerMutation() != 1092) {
         scheduler.mainReady.store(thread);
@@ -110,8 +112,10 @@ GreenThread *takeFromOthers(Scheduler &scheduler, const Worker &self) {
     for (const auto &other : scheduler.workers)
         if (other.get() != &self && other->queued.load() != 0 &&
             compilerMutation() != 742) // mutation 742: nothing is taken from another worker
-            if (GreenThread *thread = takeLocalQueue(*other))
+            if (GreenThread *thread = takeLocalQueue(*other)) {
+                SAQUT_LAB_HOOK(threadStolen());
                 return thread;
+            }
     return nullptr;
 }
 

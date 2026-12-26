@@ -2,12 +2,10 @@
 // report when the process does (DECISIONS.md K-179).
 #include "lab/Layout.h"
 #include "runtime/RuntimeFunctions.h"
-#include "runtime/channel.h"
 #include "runtime/foreign_library.h"
 #include "runtime/isolate.h"
 #include "runtime/lab/Hooks.h"
-#include "runtime/lab/Program.h"
-#include "runtime/mutex.h"
+#include "runtime/lab/Session.h"
 #include "runtime/rt.h"
 #include "support/CompilerMutation.h"
 
@@ -17,31 +15,13 @@
 #include <ctime>
 #include <mutex>
 #include <unistd.h>
-#include <unordered_set>
 
 namespace saqut::rt {
 
-static_assert(sizeof(GreenThread) <= saqut::lab::kCountsSlot, "the lab's slots are free");
+static_assert(sizeof(GreenThread) <= saqut::lab::kLowestSlot, "the lab's slots are free");
 
 namespace lab {
 
-namespace {
-
-constexpr size_t kDefaultNodeLimit = 20000;
-
-struct Session {
-    std::mutex lock;
-    Program program;
-    std::unordered_set<Recorder *> running;
-    std::string output;
-    pid_t owner = getpid();
-    uint64_t startTicks = ticks();
-    double startMilliseconds = 0;
-    bool written = false;
-    std::unordered_map<uint32_t, std::string> definitions; // places of functions, as sites
-};
-
-// Never destroyed: other threads may still run while the process exits.
 Session *gSession = nullptr;
 
 double monotonicMilliseconds() {
@@ -50,9 +30,38 @@ double monotonicMilliseconds() {
     return now.tv_sec * 1e3 + now.tv_nsec / 1e6;
 }
 
-template <typename T> T *&slot(GreenThread *thread, size_t offset) {
-    return *reinterpret_cast<T **>(reinterpret_cast<char *>(thread) + offset);
+Shard &shardHere() {
+    thread_local Shard *mine = nullptr;
+    thread_local Session *of = nullptr;
+    if (of != gSession) {
+        std::lock_guard<std::mutex> lock(gSession->lock);
+        mine = &gSession->shards.emplace_back();
+        of = gSession;
+    }
+    return *mine;
 }
+
+uint32_t functionOf(const Recorder &recorder, bool own) {
+    const Node *node = recorder.current;
+    for (size_t i = recorder.callers.size();; node = recorder.callers[--i]) {
+        if (recorder.isFunction(node->number) &&
+            (!own || gSession->program.entries[node->number].kind == 'u'))
+            return node->number;
+        if (i == 0)
+            return kRootNumber;
+    }
+}
+
+Site placeOf(Session &session, const Recorder &recorder) {
+    if (recorder.site)
+        return recorder.site;
+    uint32_t number = functionOf(recorder, true);
+    return number == kRootNumber ? nullptr : session.definitions[number].c_str();
+}
+
+namespace {
+
+constexpr size_t kDefaultNodeLimit = 20000;
 
 std::string originOf(const GreenThread *thread) {
     if (thread->id.load() == 1)
@@ -97,28 +106,7 @@ double ticksSoFar(const Session &session) {
     return rate > 0 ? rate : 1;
 }
 
-// Where `recorder` is: the call of its running operation, or else (the call is inside the standard
-// library only) the definition of the innermost function of the program. The lock is held.
-Site placeOf(Session &session, const Recorder &recorder) {
-    if (recorder.site)
-        return recorder.site;
-    auto user = [&](const Node *node) {
-        return recorder.isFunction(node->number) &&
-               session.program.entries[node->number].kind == 'u';
-    };
-    const Node *node = recorder.current;
-    for (size_t i = recorder.callers.size(); !user(node); node = recorder.callers[--i])
-        if (i == 0)
-            return nullptr;
-    std::string &site = session.definitions[node->number];
-    if (site.empty()) {
-        const Entry &entry = session.program.entries[node->number];
-        site = entry.file + ":" + std::to_string(entry.line) + "\t" + entry.name;
-    }
-    return site.c_str();
-}
-
-// The session's lock is held.
+// Into the shard of the calling OS thread.
 void addWait(Session &session, Recorder &recorder, uint64_t start, uint64_t duration,
              bool preempted, bool unfinished) {
     Wait wait{WaitKind::Preempted, nullptr, nullptr, start, duration, &recorder.origin, unfinished};
@@ -128,9 +116,11 @@ void addWait(Session &session, Recorder &recorder, uint64_t start, uint64_t dura
         wait.site = placeOf(session, recorder);
     }
     double rate = ticksSoFar(session);
-    session.program.waits.leastListed = static_cast<uint64_t>(leastWait() * rate);
     double seconds = (monotonicMilliseconds() - session.startMilliseconds) / 1000;
-    session.program.waits.record(wait, static_cast<uint64_t>(seconds), rate * 1000);
+    session.program.waits.count(duration, static_cast<uint64_t>(seconds), rate * 1000);
+    Shard &shard = shardHere();
+    std::lock_guard<std::mutex> lock(shard.lock);
+    shard.waits.record(wait, static_cast<uint64_t>(leastWait() * rate));
 }
 
 // What was still waited for when the program ended.
@@ -164,106 +154,33 @@ void writeOut(Session &session) {
             out = stderr;
         }
     }
-    writeReport(out, session.program, milliseconds, session.startTicks, rate > 0 ? rate : 1);
+    rate = rate > 0 ? rate : 1;
+    session.program.waits.leastListed = static_cast<uint64_t>(leastWait() * rate);
+    for (Shard &shard : session.shards) {
+        std::lock_guard<std::mutex> lock(shard.lock);
+        // mutation 1160: only the waits of the ending OS thread are in the report
+        if (compilerMutation() != 1160 || &shard == &shardHere())
+            session.program.waits.absorb(shard.waits);
+    }
+    writeReport(out, session, milliseconds, rate);
     if (out != stderr)
         std::fclose(out);
     else
         std::fflush(stderr);
 }
 
-Recorder *recorderHere() { return slot<Recorder>(currentThread(), saqut::lab::kRecorderSlot); }
-
-Object *newObject(bool channel, int64_t capacity) {
-    Recorder *recorder = recorderHere();
-    std::lock_guard<std::mutex> lock(gSession->lock);
-    Site created = recorder ? placeOf(*gSession, *recorder) : nullptr;
-    return gSession->program.waits.newObject(channel, created, capacity);
-}
-
-// The running operation works on `object`.
-void operatesOn(Object *object) {
-    if (Recorder *recorder = recorderHere())
-        recorder->object = object;
-}
-
-void atLeast(std::atomic<uint64_t> &most, uint64_t value) {
-    uint64_t seen = most.load(std::memory_order_relaxed);
-    while (seen < value && !most.compare_exchange_weak(seen, value, std::memory_order_relaxed)) {
-    }
-}
-
 } // namespace
 
 void recordWait(Recorder &recorder, uint64_t start, uint64_t duration, bool preempted,
                 bool unfinished) {
-    std::lock_guard<std::mutex> lock(gSession->lock);
     addWait(*gSession, recorder, start, duration, preempted, unfinished);
 }
 
-void channelCreated(Channel &channel) {
-    if (gSession)
-        channel.lab = newObject(true, channel.capacity);
-}
-
-void channelSending(Channel &channel) {
-    if (!channel.lab)
-        return;
-    channel.lab->sends.fetch_add(1, std::memory_order_relaxed);
-    operatesOn(channel.lab);
-}
-
-void channelSent(Channel &channel) {
-    // mutation 1149: how full a channel got is not kept
-    if (channel.lab && compilerMutation() != 1149)
-        atLeast(channel.lab->mostHeld, channel.items.size());
-}
-
-void channelReceiving(Channel &channel) {
-    if (!channel.lab)
-        return;
-    channel.lab->receives.fetch_add(1, std::memory_order_relaxed);
-    if (channel.source)
-        channel.lab->fed.store(true, std::memory_order_relaxed);
-    operatesOn(channel.lab);
-}
-
-void channelReceived(Channel &channel) {
-    if (channel.lab)
-        channel.lab->values.fetch_add(1, std::memory_order_relaxed);
-}
-
-void mutexCreated(Mutex &mutex) {
-    if (gSession)
-        mutex.lab = newObject(false, 0);
-}
-
-void mutexLocking(Mutex &mutex) {
-    if (mutex.lab)
-        operatesOn(mutex.lab);
-}
-
-void mutexLocked(Mutex &mutex) {
-    Recorder *recorder = recorderHere();
-    if (!mutex.lab || !recorder)
-        return;
-    mutex.lab->locks.fetch_add(1, std::memory_order_relaxed);
-    recorder->held.push_back({mutex.lab, ticks(), recorder->site});
-}
-
-// Also how a mutex gets its first value: then nothing is held.
-void mutexUnlocking(Mutex &mutex) {
-    Recorder *recorder = recorderHere();
-    if (!mutex.lab || !recorder)
-        return;
-    for (size_t i = recorder->held.size(); i-- > 0;) {
-        if (recorder->held[i].mutex != mutex.lab)
-            continue;
-        uint64_t duration = ticks() - recorder->held[i].since;
-        std::lock_guard<std::mutex> lock(gSession->lock);
-        gSession->program.waits.held(*mutex.lab, recorder->held[i].site, duration);
-        recorder->held.erase(recorder->held.begin() + i);
-        return;
-    }
+// What the run that ends now was in.
+void keepPlace(GreenThread *thread, const Recorder &recorder) {
+    uint32_t number = functionOf(recorder, false);
+    slot<Site>(thread, saqut::lab::kPlaceSlot) =
+        number == kRootNumber ? nullptr : gSession->definitions[number].c_str();
 }
 
 void threadStarted(GreenThread *thread) {
@@ -275,16 +192,18 @@ void threadStarted(GreenThread *thread) {
         std::lock_guard<std::mutex> lock(session->lock);
         session->running.insert(recorder);
     }
-    slot<Recorder>(thread, saqut::lab::kRecorderSlot) = recorder;
-    slot<uint64_t>(thread, saqut::lab::kCountsSlot) = recorder ? recorder->counts.data() : nullptr;
+    slot<Recorder *>(thread, saqut::lab::kRecorderSlot) = recorder;
+    slot<uint64_t *>(thread, saqut::lab::kCountsSlot) = recorder ? recorder->counts.data() : nullptr;
 }
 
 void threadEnded(GreenThread *thread) {
-    Recorder *&held = slot<Recorder>(thread, saqut::lab::kRecorderSlot);
+    Recorder *&held = slot<Recorder *>(thread, saqut::lab::kRecorderSlot);
     Recorder *recorder = held;
     if (!recorder)
         return;
     held = nullptr;
+    keepPlace(thread, *recorder);
+    slot<uint64_t>(thread, saqut::lab::kLastWorkerSlot) = 0; // the record will be used again
     recorder->settle();
     std::lock_guard<std::mutex> lock(gSession->lock);
     gSession->running.erase(recorder);
@@ -304,6 +223,15 @@ void programEnding() {
     }
     if (!session->written) {
         session->written = true;
+        // the run of a thread that ends the process is as long as it got
+        GreenThread *self = currentThread();
+        if (shardHere().worker.index >= 0 && !shardHere().worker.idle &&
+            slot<Recorder *>(self, saqut::lab::kRecorderSlot)) {
+            keepPlace(self, *slot<Recorder *>(self, saqut::lab::kRecorderSlot));
+            session->lock.unlock();
+            threadStopped(self);
+            session->lock.lock();
+        }
         // mutation 1136: threads that have not ended are left out
         if (compilerMutation() != 1136)
             for (Recorder *recorder : session->running) {
@@ -325,6 +253,9 @@ void rt_lab_start(const char *output, const char *table, const char *programFold
     std::vector<lab::Entry> entries = lab::parseTable(table, functions);
     lab::gSession = new lab::Session{.program = lab::Program(std::move(entries), functions, limit),
                                      .output = output};
+    for (const lab::Entry &entry : lab::gSession->program.entries)
+        lab::gSession->definitions.push_back(entry.file + ":" + std::to_string(entry.line) + "\t" +
+                                             entry.name);
     lab::gSession->startMilliseconds = lab::monotonicMilliseconds();
     setForeignSearchFolders(programFolder, compilerFolder);
 }

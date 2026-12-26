@@ -1,5 +1,5 @@
 // The text of the report (runtime/lab/Program.h, DECISIONS.md K-179).
-#include "runtime/lab/Program.h"
+#include "runtime/lab/Session.h"
 
 #include "support/CompilerMutation.h"
 
@@ -178,8 +178,10 @@ void inlined(const Writer &writer, const std::vector<Flat> &flat) {
 
 } // namespace
 
-void writeReport(std::FILE *out, Program &program, double milliseconds, uint64_t startTicks,
+void writeReport(std::FILE *out, Session &session, double milliseconds,
                  double ticksPerMillisecond) {
+    Program &program = session.program;
+    uint64_t startTicks = session.startTicks;
     const Node &root = *program.tree.root();
     Sums all = sumsOf(root);
     double share = foldPercent() / 100;
@@ -190,6 +192,7 @@ void writeReport(std::FILE *out, Program &program, double milliseconds, uint64_t
     Writer writer{out, program, ticksPerMillisecond, least};
     std::fprintf(out, "saQut lab report\nrun time %.3f ms, %zu thread%s\n", milliseconds,
                  program.threads, program.threads == 1 ? "" : "s");
+    writeSchedulingSummary(out, ticks() - startTicks);
     std::fprintf(out, "\ncall tree (total and waited include callees; self is the function's own "
                       "running time)\n");
     std::fprintf(out, "   total ms     self ms   waited ms        calls  function\n");
@@ -211,6 +214,7 @@ void writeReport(std::FILE *out, Program &program, double milliseconds, uint64_t
     if (folded)
         std::fprintf(out, "node limit %zu reached: %llu entries were folded into (other)\n",
                      program.limit, (unsigned long long)folded);
+    writeScheduling(out, session, ticksPerMillisecond);
     program.waits.write(out, startTicks, ticksPerMillisecond);
     std::vector<Flat> flat(program.entries.size());
     collect(root, flat);

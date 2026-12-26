@@ -2,6 +2,7 @@
 // and what yields, stays with its worker, without the shared scheduler lock. Used only with several
 // workers, and only for threads outside callback groups: a group's baton, sleeping, finishing and
 // everything that comes from outside go through the scheduler lock.
+#include "runtime/lab/Hooks.h"
 #include "runtime/scheduler.h"
 #include "support/CompilerMutation.h"
 
@@ -15,12 +16,14 @@ constexpr uint64_t kPicksBetweenLooks = 61;
 } // namespace
 
 void queueLocal(Worker &worker, GreenThread *thread) {
+    SAQUT_LAB_HOOK(threadReadied(thread));
     std::lock_guard<std::mutex> lock(worker.queueLock);
     worker.queue.push_back(thread);
     worker.queued.store(worker.queue.size());
 }
 
 void queueWoken(Worker &worker, GreenThread *thread) {
+    SAQUT_LAB_HOOK(threadReadied(thread));
     std::lock_guard<std::mutex> lock(worker.queueLock);
     if (!worker.next.load(std::memory_order_relaxed)) {
         worker.next.store(thread);

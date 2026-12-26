@@ -30,6 +30,19 @@ void switchedOut(GreenThread *thread);
 void switchedIn(GreenThread *thread);
 // The process is about to end: the report is written, once.
 void programEnding();
+// The scheduler (runtime/lab/Scheduling.cpp). A thread is queued; a worker's loop starts; the
+// worker runs a thread and gets it back; it takes one from another; it sleeps as one too many.
+void threadReadied(GreenThread *thread);
+void workerStarted(int index);
+void threadRunning(GreenThread *thread, int worker, bool reserved);
+void threadStopped(GreenThread *thread);
+void threadStolen();
+void preempting(GreenThread *thread, bool now);
+void workerSurplus(bool begins);
+void standInStarted(int atOnce);
+// Between the hooks of the lab: a thread is switched out.
+void keepPlace(GreenThread *thread, const struct Recorder &recorder);
+void countPreemption(GreenThread *thread);
 // The life of channels and mutexes.
 void channelCreated(Channel &channel);
 void channelSending(Channel &channel);

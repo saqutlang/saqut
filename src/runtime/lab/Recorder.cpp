@@ -94,8 +94,12 @@ Recorder *recorderOf(GreenThread *thread) {
 } // namespace
 
 void switchedOut(GreenThread *thread) {
-    if (Recorder *recorder = recorderOf(thread))
-        recorder->switchedOut();
+    Recorder *recorder = recorderOf(thread);
+    if (!recorder)
+        return;
+    keepPlace(thread, *recorder);
+    countPreemption(thread);
+    recorder->switchedOut();
 }
 
 void switchedIn(GreenThread *thread) {

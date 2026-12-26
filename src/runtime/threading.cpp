@@ -348,7 +348,9 @@ void rt_yield_preempted() {
         countPreemptPoll();
         return;
     }
+    SAQUT_LAB_HOOK(preempting(currentThread(), true));
     rt_yield();
+    SAQUT_LAB_HOOK(preempting(currentThread(), false));
 }
 
 // Returns after an unpark, possibly for no reason the caller knows of: callers wait in a loop.

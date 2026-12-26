@@ -39,7 +39,10 @@ struct Program {
 };
 
 // `milliseconds`: of the whole run; `ticksPerMillisecond` converts the tree's times.
-void writeReport(std::FILE *out, Program &program, double milliseconds, uint64_t startTicks,
-                 double ticksPerMillisecond);
+struct Session;
+void writeReport(std::FILE *out, Session &session, double milliseconds, double ticksPerMillisecond);
+// Where `recorder` is: the call of its running operation, or else (the call is inside the standard
+// library only) the definition of the innermost function of the program.
+Site placeOf(Session &session, const Recorder &recorder);
 
 } // namespace saqut::rt::lab

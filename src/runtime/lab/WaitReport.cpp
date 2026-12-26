@@ -55,17 +55,17 @@ void Waits::writeKinds(std::FILE *out, double rate) const {
                       "it was woken)\n       waits    total ms  kind\n");
     bool any = false;
     for (size_t i = 0; i < kWaitKinds; ++i)
-        if (kinds_[i].times) {
-            std::fprintf(out, "%12llu %11.3f  %s\n", (unsigned long long)kinds_[i].times,
-                         kinds_[i].ticks / rate, waitKindName(static_cast<WaitKind>(i)));
+        if (all_.kinds[i].times) {
+            std::fprintf(out, "%12llu %11.3f  %s\n", (unsigned long long)all_.kinds[i].times,
+                         all_.kinds[i].ticks / rate, waitKindName(static_cast<WaitKind>(i)));
             any = true;
         }
     if (!any)
         std::fprintf(out, "  nothing waited\n");
-    if (busiest_.ticks)
+    if (busiestTicks_)
         std::fprintf(out, "busiest second: second %llu, %.3f ms of waiting, %llu waits ended\n",
-                     (unsigned long long)busiest_.second, busiest_.ticks / rate,
-                     (unsigned long long)busiest_.waits);
+                     (unsigned long long)busiestSecond_, busiestTicks_ / rate,
+                     (unsigned long long)busiestWaits_);
 }
 
 void Waits::writeChannels(std::FILE *out, double rate) const {
@@ -80,9 +80,9 @@ void Waits::writeChannels(std::FILE *out, double rate) const {
     // mutation 1145: the order of creation instead of who held senders longest
     if (compilerMutation() != 1145)
         std::stable_sort(channels.begin(), channels.end(), [](const Object *a, const Object *b) {
-            if (a->senders.ticks != b->senders.ticks)
-                return a->senders.ticks > b->senders.ticks;
-            return a->receivers.ticks > b->receivers.ticks;
+            if (a->waited.senders.ticks != b->waited.senders.ticks)
+                return a->waited.senders.ticks > b->waited.senders.ticks;
+            return a->waited.receivers.ticks > b->waited.receivers.ticks;
         });
     std::fprintf(out, "\nchannels (the one that held its senders longest first)\n"
                       "  senders waited       receivers waited\n"
@@ -91,12 +91,13 @@ void Waits::writeChannels(std::FILE *out, double rate) const {
     for (size_t i = 0; i < channels.size() && i < kMostObjectsListed; ++i) {
         const Object &it = *channels[i];
         std::fprintf(out, "%8llu %11.3f %8llu %11.3f %11llu %10llu %9lld  %s\n",
-                     (unsigned long long)it.senders.times, it.senders.ticks / rate,
-                     (unsigned long long)it.receivers.times, it.receivers.ticks / rate,
-                     (unsigned long long)it.values.load(), (unsigned long long)it.mostHeld.load(),
-                     (long long)it.capacity, objectName(it).c_str());
-        writeMostAt(out, "senders wait", it.senders, rate);
-        writeMostAt(out, "receivers wait", it.receivers, rate);
+                     (unsigned long long)it.waited.senders.times, it.waited.senders.ticks / rate,
+                     (unsigned long long)it.waited.receivers.times,
+                     it.waited.receivers.ticks / rate, (unsigned long long)it.values.load(),
+                     (unsigned long long)it.mostHeld.load(), (long long)it.capacity,
+                     objectName(it).c_str());
+        writeMostAt(out, "senders wait", it.waited.senders, rate);
+        writeMostAt(out, "receivers wait", it.waited.receivers, rate);
     }
     if (channels.size() > kMostObjectsListed)
         std::fprintf(out, "  (%zu more channels)\n", channels.size() - kMostObjectsListed);
@@ -126,37 +127,38 @@ void Waits::writeMutexes(std::FILE *out, double rate) const {
     if (mutexes.empty())
         return;
     std::stable_sort(mutexes.begin(), mutexes.end(), [](const Object *a, const Object *b) {
-        return a->senders.ticks > b->senders.ticks;
+        return a->waited.senders.ticks > b->waited.senders.ticks;
     });
     std::fprintf(out, "\nmutexes (the most waited for first)\n"
                       "   locks    waits          ms  longest held ms  mutex\n");
     for (size_t i = 0; i < mutexes.size() && i < kMostObjectsListed; ++i) {
         const Object &it = *mutexes[i];
         std::fprintf(out, "%8llu %8llu %11.3f %16.3f  %s\n", (unsigned long long)it.locks.load(),
-                     (unsigned long long)it.senders.times, it.senders.ticks / rate,
-                     it.longestHeld / rate, objectName(it).c_str());
-        writeMostAt(out, "threads wait", it.senders, rate);
-        if (it.longestHolder)
-            std::fprintf(out, "        held longest by %s\n", place(it.longestHolder).c_str());
+                     (unsigned long long)it.waited.senders.times, it.waited.senders.ticks / rate,
+                     it.waited.longestHeld / rate, objectName(it).c_str());
+        writeMostAt(out, "threads wait", it.waited.senders, rate);
+        if (it.waited.longestHolder)
+            std::fprintf(out, "        held longest by %s\n",
+                         place(it.waited.longestHolder).c_str());
     }
     if (mutexes.size() > kMostObjectsListed)
         std::fprintf(out, "  (%zu more mutexes)\n", mutexes.size() - kMostObjectsListed);
 }
 
 void Waits::writeLongest(std::FILE *out, uint64_t startTicks, double rate) const {
-    if (longest_.empty())
+    if (all_.longest.empty())
         return;
-    std::vector<const Listed *> order;
-    for (const Listed &listed : longest_)
+    std::vector<const ListedWait *> order;
+    for (const ListedWait &listed : all_.longest)
         order.push_back(&listed);
-    std::stable_sort(order.begin(), order.end(), [](const Listed *a, const Listed *b) {
+    std::stable_sort(order.begin(), order.end(), [](const ListedWait *a, const ListedWait *b) {
         return a->wait.duration > b->wait.duration;
     });
     std::fprintf(out,
                  "\nlongest waits (at least %.3f ms)\n          ms       at ms  what, "
                  "where, which thread\n",
                  leastListed / rate);
-    for (const Listed *listed : order) {
+    for (const ListedWait *listed : order) {
         const Wait &wait = listed->wait;
         std::string what = waitKindName(wait.kind);
         if (wait.object)
