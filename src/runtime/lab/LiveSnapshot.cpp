@@ -1,79 +1,20 @@
 // What a live picture holds (runtime/lab/Live.h, docs/research/lab-live.md).
 #include "runtime/lab/Live.h"
+#include "runtime/lab/LiveJson.h"
 #include "runtime/lab/Session.h"
 #include "support/CompilerMutation.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <map>
 
 namespace saqut::rt::lab {
 
 namespace {
 
-constexpr int kVersion = 1;
+constexpr int kVersion = 2;
 constexpr size_t kMostNodes = 200;
-
-// Builds the JSON text: commas and escapes are its business.
-class Json {
-  public:
-    void open(const char *name, char bracket = '{') {
-        key(name);
-        text_ += bracket;
-        first_ = true;
-    }
-    void close(char bracket = '}') {
-        text_ += bracket;
-        first_ = false;
-    }
-    void add(const char *name, uint64_t value) {
-        key(name);
-        text_ += std::to_string(value);
-    }
-    void add(const char *name, double value) {
-        key(name);
-        char digits[40];
-        std::snprintf(digits, sizeof digits, "%.3f", value);
-        text_ += digits;
-    }
-    void add(const char *name, bool value) {
-        key(name);
-        text_ += value ? "true" : "false";
-    }
-    void add(const char *name, const std::string &value) {
-        key(name);
-        quote(value);
-    }
-    std::string take() { return std::move(text_); }
-
-  private:
-    void key(const char *name) {
-        if (!first_)
-            text_ += ',';
-        first_ = false;
-        if (name) {
-            quote(name);
-            text_ += ':';
-        }
-    }
-    void quote(const std::string &value) {
-        text_ += '"';
-        for (unsigned char c : value) {
-            if (c == '"' || c == '\\')
-                text_ += '\\';
-            if (c < 0x20) {
-                char code[8];
-                std::snprintf(code, sizeof code, "\\u%04x", c);
-                text_ += code;
-            } else {
-                text_ += static_cast<char>(c);
-            }
-        }
-        text_ += '"';
-    }
-    std::string text_;
-    bool first_ = true;
-};
 
 struct Row {
     const Node *node;
@@ -127,42 +68,11 @@ void writeTree(Json &out, const Program &program, double rate) {
     out.close(']');
 }
 
-void writeChannels(Json &out, Session &session, double rate) {
-    std::unordered_map<const Object *, ObjectWaits> waits;
-    for (Shard &shard : session.shards) {
-        std::lock_guard<std::mutex> lock(shard.lock);
-        for (const auto &[object, seen] : shard.waits.objects) {
-            waits[object].senders.add(seen.senders);
-            waits[object].receivers.add(seen.receivers);
-        }
-    }
-    out.open("channels", '[');
-    for (const Object &channel : session.program.waits.objects()) {
-        if (!channel.channel)
-            continue;
-        const ObjectWaits &at = waits[&channel];
-        out.open(nullptr);
-        out.add("number", uint64_t(channel.number));
-        out.add("created", placeText(channel.created));
-        out.add("capacity", uint64_t(channel.capacity));
-        out.add("sends", channel.sends.load());
-        out.add("receives", channel.receives.load());
-        out.add("values", channel.values.load());
-        out.add("mostHeld", channel.mostHeld.load());
-        out.add("senderWaits", at.senders.times);
-        out.add("senderMs", at.senders.ticks / rate);
-        out.add("receiverWaits", at.receivers.times);
-        out.add("receiverMs", at.receivers.ticks / rate);
-        out.close();
-    }
-    out.close(']');
-}
-
 void writeWindows(Json &out, const Session &session, uint64_t second, double rate) {
     out.open("windows");
-    for (auto [name, seconds] : {std::pair{"1s", 1}, {"10s", 10}, {"60s", 60}}) {
+    for (auto [name, seconds] : kWindows) {
         uint64_t times[kWaitKinds] = {}, ticks[kWaitKinds] = {};
-        uint64_t first = second > uint64_t(seconds) ? second - seconds : 0;
+        uint64_t first = second > seconds ? second - seconds : 0;
         session.program.waits.window(first, second, times, ticks);
         out.open(name);
         for (size_t i = 0; i < kWaitKinds; ++i) {
@@ -186,8 +96,16 @@ struct Totals {
 
 void writeWorkers(Json &out, Session &session, Totals &all, double rate) {
     uint64_t now = ticks();
-    out.open("workers", '[');
+    std::vector<std::pair<int, Shard *>> numbered;
     for (Shard &shard : session.shards) {
+        std::lock_guard<std::mutex> lock(shard.lock);
+        numbered.push_back({shard.worker.index, &shard});
+    }
+    std::stable_sort(numbered.begin(), numbered.end(),
+                     [](const auto &a, const auto &b) { return a.first < b.first; });
+    out.open("workers", '[');
+    for (auto [index, each] : numbered) {
+        Shard &shard = *each;
         std::lock_guard<std::mutex> lock(shard.lock);
         all.allocations += shard.allocations.load(std::memory_order_relaxed);
         all.bytes += shard.allocatedBytes.load(std::memory_order_relaxed);
@@ -250,6 +168,40 @@ void writeExterns(Json &out, const Session &session, std::vector<ExternCall> &ca
     out.close(']');
 }
 
+// Of each C function since the start, the one that took longest first.
+void writeExternTotals(Json &out, Session &session, const std::vector<ExternCall> &recent,
+                       double rate) {
+    std::map<uint32_t, ExternTimes> totals;
+    for (Shard &shard : session.shards) {
+        std::lock_guard<std::mutex> lock(shard.lock);
+        for (const auto &[number, theirs] : shard.recent.externs) {
+            totals[number].all.add(theirs.all);
+            totals[number].longest = std::max(totals[number].longest, theirs.longest);
+        }
+    }
+    // mutation 1184: only the latest calls make the totals
+    if (compilerMutation() == 1184) {
+        totals.clear();
+        for (size_t i = recent.size() > kLastExterns ? recent.size() - kLastExterns : 0;
+             i < recent.size(); ++i)
+            totals[recent[i].number].all.add(recent[i].site, recent[i].duration);
+    }
+    std::vector<std::pair<uint32_t, ExternTimes>> order(totals.begin(), totals.end());
+    std::stable_sort(order.begin(), order.end(), [](const auto &a, const auto &b) {
+        return a.second.all.ticks > b.second.all.ticks;
+    });
+    out.open("externTotals", '[');
+    for (const auto &[number, times] : order) {
+        out.open(nullptr);
+        out.add("name", session.program.entries[number].name);
+        out.add("calls", times.all.times);
+        out.add("ms", times.all.ticks / rate);
+        out.add("longestMs", times.longest / rate);
+        out.close();
+    }
+    out.close(']');
+}
+
 uint64_t residentBytes() {
     std::FILE *in = std::fopen("/proc/self/statm", "re");
     if (!in)
@@ -279,11 +231,13 @@ std::string liveSnapshot(Session &session, unsigned long long sequence, bool end
     out.add("ended", ended);
     out.add("threads", uint64_t(program.threads));
     writeTree(out, program, rate);
-    writeChannels(out, session, rate);
-    writeWindows(out, session, static_cast<uint64_t>(milliseconds / 1000), rate);
+    uint64_t second = static_cast<uint64_t>(milliseconds / 1000);
+    writeChannels(out, session, second, rate);
+    writeWindows(out, session, second, rate);
     writeWorkers(out, session, all, rate);
     writeScheduler(out, all, runTicks, rate);
     writeExterns(out, session, all.calls, rate);
+    writeExternTotals(out, session, all.calls, rate);
     out.open("memory");
     out.add("allocations", all.allocations);
     out.add("bytes", all.bytes);

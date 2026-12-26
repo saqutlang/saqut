@@ -8,6 +8,7 @@
 #include "runtime/lab/Live.h"
 #include "runtime/lab/Session.h"
 #include "runtime/rt.h"
+#include "runtime/scheduler.h"
 #include "support/CompilerMutation.h"
 
 #include <cerrno>
@@ -16,6 +17,7 @@
 #include <ctime>
 #include <map>
 #include <mutex>
+#include <tuple>
 #include <unistd.h>
 
 // Written into the program by the compiler (lab/Instrument.cpp).
@@ -64,20 +66,41 @@ uint32_t functionOf(const Recorder &recorder, bool own) {
     }
 }
 
+namespace {
+
+// The line of the program that led here through the library, or null.
+Site calledFrom(const Recorder &recorder) {
+    const Node *node = recorder.current;
+    for (size_t i = recorder.calledFrom.size(); i > 0; node = recorder.callers[--i]) {
+        if (recorder.calledFrom[i - 1])
+            return recorder.calledFrom[i - 1];
+        if (recorder.isFunction(node->number) &&
+            gSession->program.entries[node->number].kind == 'u')
+            break;
+    }
+    return nullptr;
+}
+
+} // namespace
+
 Site placeOf(Session &session, const Recorder &recorder) {
     Site site = recorder.site;
     if (site && site[0] != '\t')
         return site;
-    uint32_t number = functionOf(recorder, true);
-    Site defined = number == kRootNumber ? nullptr : session.definitions[number].c_str();
-    if (!site)
-        return defined;
-    // only the way through the library is known: the function of the program comes in front
-    thread_local std::map<std::pair<Site, Site>, Site> known;
-    Site &joined = known[{defined, site}];
+    Site line = calledFrom(recorder);
+    if (line && !site)
+        return line;
+    // no line is known: the function of the program, said to be its definition
+    uint32_t number = line ? kRootNumber : functionOf(recorder, true);
+    thread_local std::map<std::tuple<Site, uint32_t, Site>, Site> known;
+    Site &joined = known[{line, number, site}];
     if (!joined) {
-        std::lock_guard<std::mutex> lock(session.lock);
-        std::string text = std::string(defined ? defined : "(unknown place)\t") + (site + 1);
+        std::string text = line ? line : "\t(unknown place)";
+        if (number != kRootNumber)
+            text = session.definitions[number];
+        if (site)
+            text += site + 1; // "\tlibrary:line"
+        std::lock_guard<std::mutex> lock(session.combinedLock);
         joined = session.combined.insert(text).first->c_str();
     }
     return joined;
@@ -141,7 +164,7 @@ void addWait(Session &session, Recorder &recorder, uint64_t start, uint64_t dura
     }
     double rate = ticksSoFar(session);
     double seconds = (monotonicMilliseconds() - session.startMilliseconds) / 1000;
-    session.program.waits.count(wait.kind, duration, static_cast<uint64_t>(seconds), rate * 1000);
+    session.program.waits.count(wait, static_cast<uint64_t>(seconds), rate * 1000);
     Shard &shard = shardHere();
     std::lock_guard<std::mutex> lock(shard.lock);
     shard.waits.record(wait, static_cast<uint64_t>(leastWait() * rate));
@@ -259,8 +282,7 @@ void programEnding() {
         return;
     // before the report takes the lock, which a picture needs as well
     endLive();
-    // before the report takes the lock, which a picture needs as well
-    endLive();
+    shardHere(); // the first call takes the lock
     // a signal handler may end the process while this very thread holds the lock: do not hang
     for (int attempt = 0; !session->lock.try_lock(); ++attempt) {
         if (attempt == 1000)
@@ -270,8 +292,9 @@ void programEnding() {
     if (!session->written) {
         session->written = true;
         // the run of a thread that ends the process is as long as it got
-        GreenThread *self = currentThread();
-        if (shardHere().worker.index >= 0 && !shardHere().worker.idle &&
+        // (the lab's own thread, which ends a stopped program, runs none)
+        GreenThread *self = workerOfThisOsThread() ? currentThread() : nullptr;
+        if (self && shardHere().worker.index >= 0 && !shardHere().worker.idle &&
             slot<Recorder *>(self, saqut::lab::kRecorderSlot)) {
             keepPlace(self, *slot<Recorder *>(self, saqut::lab::kRecorderSlot));
             session->lock.unlock();
@@ -289,6 +312,22 @@ void programEnding() {
     session->lock.unlock();
 }
 
+void parked(Recorder &recorder) {
+    // mutation 1182: who waits now is not known
+    if (compilerMutation() == 1182)
+        return;
+    Parked here{&recorder, recorder.receiving, placeOf(*gSession, recorder),
+                recorder.switchedAt - recorder.operationWaited};
+    std::lock_guard<std::mutex> lock(recorder.object->parkedLock);
+    recorder.object->parked.push_back(here);
+}
+
+void unparked(const Recorder &recorder) {
+    std::lock_guard<std::mutex> lock(recorder.object->parkedLock);
+    std::erase_if(recorder.object->parked,
+                  [&](const Parked &other) { return other.recorder == &recorder; });
+}
+
 } // namespace lab
 
 extern "C" {
@@ -300,14 +339,16 @@ void rt_lab_start(const char *output, const char *table, const char *programFold
     lab::gSession = new lab::Session{.program = lab::Program(std::move(entries), functions, limit),
                                      .output = output};
     for (const lab::Entry &entry : lab::gSession->program.entries)
-        lab::gSession->definitions.push_back(entry.file + ":" + std::to_string(entry.line) + "\t" +
-                                             entry.name);
+        // (said to be a definition: it is not the line that ran)
+        lab::gSession->definitions.push_back("\t" + entry.name + " (" + entry.file + ":" +
+                                             std::to_string(entry.line) + ")");
     lab::gSession->program.rcKeys = lab::parseRcKeys(saqut_lab_rc_keys);
     lab::Program &program = lab::gSession->program;
     program.often.prepare(functions, program.rcKeys.size(), 0);
     lab::gSession->firstExtern = lab::firstExtern(program.entries);
     lab::gSession->startMilliseconds = lab::monotonicMilliseconds();
     setForeignSearchFolders(programFolder, compilerFolder);
+    lab::guardEndingSignals();
     if (const char *path = std::getenv("SAQUT_LAB_LIVE")) {
         std::string live = path;
         unsetenv("SAQUT_LAB_LIVE"); // not for the processes the program starts

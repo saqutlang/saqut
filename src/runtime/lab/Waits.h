@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <deque>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -59,6 +61,21 @@ struct ObjectWaits {
     void held(Site site, uint64_t duration);
 };
 
+inline constexpr size_t kChannelSeconds = 61; // the current one and the longest window
+
+// The waits at one channel that ended in one second; [0] to send, [1] to receive.
+struct ChannelSecond {
+    std::atomic<uint64_t> second{0}, waits[2]{}, ticks[2]{};
+};
+
+// A thread that is parked inside an operation of a channel.
+struct Parked {
+    const void *recorder;
+    bool receiving;
+    Site place;
+    uint64_t since; // ticks, without the time it was awake in between
+};
+
 // A channel or a mutex.
 struct Object {
     bool channel = true;
@@ -67,7 +84,10 @@ struct Object {
     int64_t capacity = 0;
     std::atomic<bool> fed{false}; // a channel with a source is not sent to
     std::atomic<uint64_t> sends{0}, receives{0}, values{0}, mostHeld{0}, locks{0};
-    ObjectWaits waited; // filled when the shards are joined
+    ObjectWaits waited;            // filled when the shards are joined
+    mutable std::mutex parkedLock; // for the next
+    std::vector<Parked> parked;
+    std::unique_ptr<ChannelSecond[]> seconds;
 };
 
 struct Wait {
@@ -104,7 +124,7 @@ class Waits {
     // Not from two threads at once.
     Object *newObject(bool channel, Site created, int64_t capacity);
     // `second`: since the start, of the end of the wait; `perSecond`: ticks. From any thread.
-    void count(WaitKind kind, uint64_t duration, uint64_t second, double perSecond);
+    void count(const Wait &wait, uint64_t second, double perSecond);
     // Joins what one OS thread saw.
     void absorb(const WaitShard &shard);
     void write(std::FILE *out, uint64_t startTicks, double ticksPerMillisecond) const;
@@ -120,7 +140,7 @@ class Waits {
         std::atomic<uint64_t> second{0}, ticks{0}, waits{0};
         std::atomic<uint64_t> kindTicks[kWaitKinds]{}, kindWaits[kWaitKinds]{};
     };
-    void addToSecond(WaitKind kind, uint64_t second, uint64_t duration, uint64_t ended);
+    void addToSecond(const Wait &wait, uint64_t second, uint64_t duration, uint64_t ended);
     void writeKinds(std::FILE *out, double rate) const;
     void writeChannels(std::FILE *out, double rate) const;
     void writeMutexes(std::FILE *out, double rate) const;

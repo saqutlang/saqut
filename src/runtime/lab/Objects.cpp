@@ -20,9 +20,11 @@ Object *newObject(bool channel, int64_t capacity) {
 }
 
 // The running operation works on `object`.
-void operatesOn(Object *object) {
-    if (Recorder *recorder = recorderHere())
+void operatesOn(Object *object, bool receiving = false) {
+    if (Recorder *recorder = recorderHere()) {
         recorder->object = object;
+        recorder->receiving = receiving;
+    }
 }
 
 void atLeast(std::atomic<uint64_t> &most, uint64_t value) {
@@ -57,7 +59,7 @@ void channelReceiving(Channel &channel) {
     channel.lab->receives.fetch_add(1, std::memory_order_relaxed);
     if (channel.source)
         channel.lab->fed.store(true, std::memory_order_relaxed);
-    operatesOn(channel.lab);
+    operatesOn(channel.lab, true);
 }
 
 void channelReceived(Channel &channel) {

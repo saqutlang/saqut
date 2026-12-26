@@ -35,6 +35,7 @@ struct Session {
     double startMilliseconds = 0;
     bool written = false;
     bool live = false;                 // pictures are written while the program runs
+    std::mutex combinedLock;           // for the next: it is filled while `lock` is held as well
     std::set<std::string> combined;    // sites joined from a definition and a library line
     uint32_t firstExtern = UINT32_MAX; // the numbers from here on are C functions
 };

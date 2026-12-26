@@ -133,19 +133,17 @@ class Timers {
             llvm::FunctionType::get(nothing, {word, builder_.getPtrTy()}, false));
         leave_ = module.getOrInsertFunction("saqut_lab_leave",
                                             llvm::FunctionType::get(nothing, {word}, false));
+        called_ = module.getOrInsertFunction(
+            "saqut_lab_called", llvm::FunctionType::get(nothing, {builder_.getPtrTy()}, false));
     }
 
     // `site`: "file:line\tfunction" of a runtime operation; empty: none.
     void enter(llvm::Instruction *before, unsigned number, const std::string &site = {}) {
-        builder_.SetInsertPoint(before);
-        llvm::Value *text = llvm::ConstantPointerNull::get(builder_.getPtrTy());
-        if (!site.empty()) {
-            llvm::Value *&known = sites_[site];
-            if (!known)
-                known = builder_.CreateGlobalString(site, "saqut.lab.site", 0, &module_);
-            text = known;
-        }
-        call(enter_, before, {builder_.getInt32(number), text});
+        call(enter_, before, {builder_.getInt32(number), text(before, site)});
+    }
+    // Before a call of the program's code into a function of the library.
+    void called(llvm::Instruction *before, const std::string &site) {
+        call(called_, before, {text(before, site)});
     }
     void leave(llvm::Instruction *before, unsigned number) {
         builder_.SetInsertPoint(before);
@@ -153,6 +151,16 @@ class Timers {
     }
 
   private:
+    llvm::Value *text(llvm::Instruction *before, const std::string &site) {
+        builder_.SetInsertPoint(before);
+        if (site.empty())
+            return llvm::ConstantPointerNull::get(builder_.getPtrTy());
+        llvm::Value *&known = sites_[site];
+        if (!known)
+            known = builder_.CreateGlobalString(site, "saqut.lab.site", 0, &module_);
+        return known;
+    }
+
     void call(llvm::FunctionCallee hook, llvm::Instruction *before,
               llvm::ArrayRef<llvm::Value *> arguments) {
         builder_.SetInsertPoint(before);
@@ -165,7 +173,7 @@ class Timers {
 
     llvm::Module &module_;
     llvm::IRBuilder<> builder_;
-    llvm::FunctionCallee enter_, leave_;
+    llvm::FunctionCallee enter_, leave_, called_;
     std::map<std::string, llvm::Value *> sites_;
 };
 
@@ -242,6 +250,27 @@ std::string siteOf(const llvm::CallInst &call, const Plan &plan, bool through) {
     if (via.empty())
         return site;
     return (site.empty() ? std::string("\t") : site) + via;
+}
+
+// A library function that is not inlined has no line of the program inside it: the line that
+// called it is told just before the call.
+void markLibraryCalls(llvm::Module &module, Timers &timers, const Plan &plan) {
+    std::vector<std::pair<llvm::CallInst *, std::string>> calls;
+    for (llvm::Function &function : module)
+        for (llvm::Instruction &instruction : llvm::instructions(function)) {
+            auto *call = llvm::dyn_cast<llvm::CallInst>(&instruction);
+            llvm::Function *callee = call ? call->getCalledFunction() : nullptr;
+            int number = numberOf(callee);
+            if (number < 0 || callee->isDeclaration() || plan.functions[number].user ||
+                call->isMustTailCall())
+                continue;
+            // mutation 1186: the line of the call into the library is not kept
+            if (std::string site = siteOf(*call, plan, false);
+                !site.empty() && compilerMutation() != 1186)
+                calls.push_back({call, site});
+        }
+    for (auto &[call, site] : calls)
+        timers.called(call, site);
 }
 
 // The bytes of a string constant of the program.
@@ -395,6 +424,7 @@ void addCounters(llvm::Module &module, const Plan &plan) {
 void addTimers(llvm::Module &module, const Plan &plan) {
     countReferences(module, plan);
     Timers timers(module);
+    markLibraryCalls(module, timers, plan); // before the hooks of the callees are in the way
     timeFunctions(module, timers);
     // mutation 1138: the runtime operations are not timed
     if (compilerMutation() != 1138)

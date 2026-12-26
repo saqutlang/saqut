@@ -47,6 +47,7 @@ void Frequencies::externCalled(const ExternCall &call) {
     // mutation 1156: calls into C are not counted
     if (compilerMutation() == 1156)
         return;
+    std::lock_guard<std::mutex> held(lock);
     ExternTimes &times = externs[call.number];
     times.all.add(call.site, call.duration);
     times.longest = std::max(times.longest, call.duration);
@@ -55,12 +56,13 @@ void Frequencies::externCalled(const ExternCall &call) {
 
 void Frequencies::allocated(uint32_t function, size_t bytes) {
     Allocations &at = perFunction[std::min<size_t>(function, perFunction.size() - 1)];
-    ++at.times;
+    __atomic_fetch_add(&at.times, 1, __ATOMIC_RELAXED);
     // mutation 1159: allocations have no size
-    at.bytes += compilerMutation() == 1159 ? 0 : bytes;
+    __atomic_fetch_add(&at.bytes, compilerMutation() == 1159 ? 0 : bytes, __ATOMIC_RELAXED);
 }
 
 void Frequencies::add(const Frequencies &other) {
+    std::lock_guard<std::mutex> held(other.lock);
     for (const auto &[number, theirs] : other.externs) {
         ExternTimes &mine = externs[number];
         mine.all.add(theirs.all);
@@ -71,8 +73,8 @@ void Frequencies::add(const Frequencies &other) {
     for (size_t i = 0; i < counted.size() && i < other.counted.size(); ++i)
         counted[i] += other.counted[i];
     for (size_t i = 0; i < perFunction.size() && i < other.perFunction.size(); ++i) {
-        perFunction[i].times += other.perFunction[i].times;
-        perFunction[i].bytes += other.perFunction[i].bytes;
+        perFunction[i].times += __atomic_load_n(&other.perFunction[i].times, __ATOMIC_RELAXED);
+        perFunction[i].bytes += __atomic_load_n(&other.perFunction[i].bytes, __ATOMIC_RELAXED);
     }
 }
 

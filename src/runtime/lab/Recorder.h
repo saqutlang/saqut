@@ -42,6 +42,12 @@ struct Recorder {
     Tree tree;
     std::vector<uint64_t> counts; // one for each function, written by the generated code
     std::vector<Node *> callers;  // the entries to come back to
+    // For each of them, where the program called the entry above it, when that was into the
+    // library; null: not told.
+    std::vector<Site> calledFrom;
+    Site calling = nullptr; // told for the next function entered
+    // The channel operation that is running receives.
+    bool receiving = false;
     // `current`, `last` and `waiting` change under `version` (odd: being changed).
     std::atomic<uint64_t> version{0};
     std::atomic<Node *> current;
@@ -76,6 +82,10 @@ struct Recorder {
 
 // A call into C that has returned, for the live pictures.
 void showExtern(const ExternCall &call);
+
+// The running channel operation parks its thread, and the thread goes on again.
+void parked(Recorder &recorder);
+void unparked(const Recorder &recorder);
 
 // Where the running operation of `recorder` was called from.
 Site placeHere(const Recorder &recorder);

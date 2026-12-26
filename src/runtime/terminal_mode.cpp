@@ -2,8 +2,8 @@
 #include "runtime/terminal_mode.h"
 
 #include "runtime/ffi.h"
-#include "support/CompilerMutation.h"
 #include "runtime/lab/Hooks.h"
+#include "support/CompilerMutation.h"
 
 #include <atomic>
 #include <cerrno>
@@ -173,6 +173,10 @@ void guardTerminalSignals() {
 }
 
 bool isDefaultAction(const struct sigaction &action) {
+#ifdef SAQUT_LAB // the lab's own handler stands for the default it replaced
+    if (action.sa_handler == lab::endingSignal)
+        return true;
+#endif
     return action.sa_handler == SIG_DFL || action.sa_handler == fatalSignal;
 }
 
