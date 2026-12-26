@@ -1,0 +1,360 @@
+// What a key or a click does.
+import { InputEvent, Key, MouseAction } from "../input/event.sqt";
+import { Tab, outputRows } from "../views/console.sqt";
+import { isFile } from "fs";
+import { Job } from "../data/job_state.sqt";
+import { Command } from "../data/request.sqt";
+import { lineCount, lineAt } from "../data/output_log.sqt";
+import { diagnosticOf, Diagnostic } from "../data/diagnostic.sqt";
+import { startCommand, stopCommand } from "commands.sqt";
+import { onResult, moveResult, openResult, compare } from "bench_actions.sqt";
+import { isSplit, isRunning, consoleBox } from "queries.sqt";
+import { Screen } from "screens.sqt";
+import { scrolledTo, bodyRows, Pane } from "../views/layout.sqt";
+import { Node, NodeKind, toggle, visibleRows, readDirectory } from "../data/tree.sqt";
+import { findSources } from "../data/find_sources.sqt";
+import { Document } from "../data/document.sqt";
+import { Model } from "model.sqt";
+import { Event } from "event.sqt";
+import { openFile } from "open_file.sqt";
+import { mouse } from "pointer.sqt";
+
+int clamp(value : int, count : int) {
+    if (value >= count) {
+        value = count - 1;
+    }
+    if (value < 0) {
+        value = 0;
+    }
+    return value;
+}
+
+export int bodyHeight(model : Model) {
+    return bodyRows(model.rows);
+}
+
+// Lines of output in sight: below the tabs and two status lines.
+export int outputHeight(model : Model) {
+    return outputRows(consoleBox(model));
+}
+
+// Keeps the view at the end of the output while it is following.
+export void followOutput(model : Model) {
+    let job : Job = model.job else {
+        return;
+    };
+    if (model.follow) {
+        model.consoleTop = scrolledTo(lineCount(job.log), -1, outputHeight(model),
+                                      lineCount(job.log));
+    }
+}
+
+// Open folders are read again, and the files counted.
+export void refreshFolder(model : Model) {
+    readDirectory(model.root);
+    model.entries = visibleRows(model.root);
+    model.sources = findSources(model.root.path);
+    model.entry = clamp(model.entry, model.entries.length);
+    model.folderTop = scrolledTo(model.folderTop, -1, bodyHeight(model), model.entries.length);
+}
+
+export void selectEntry(model : Model, index : int) {
+    model.entry = clamp(index, model.entries.length);
+    model.folderTop = scrolledTo(model.folderTop, model.entry, bodyHeight(model),
+                                 model.entries.length);
+}
+
+// Opens or closes a folder, or shows a file.
+export void activate(model : Model, events : channel<Event>) {
+    let node : Node = model.entries[model.entry];
+    if (node.kind == NodeKind.Directory) {
+        toggle(node);
+        model.entries = visibleRows(model.root);
+        selectEntry(model, model.entry);
+    } else if (node.kind == NodeKind.File) {
+        openFile(model, events, node.path);
+    }
+}
+
+// Shows the line in the source, a few lines below the top.
+export void showLine(model : Model, line : int) {
+    let document : Document = model.document else {
+        return;
+    };
+    model.marked = clamp(line, document.lines.length);
+    model.sourceTop = scrolledTo(model.marked - 3, -1, bodyHeight(model), document.lines.length);
+}
+
+export void selectSymbol(model : Model, index : int) {
+    if (model.outline.symbols.isEmpty()) {
+        return;
+    }
+    model.symbol = clamp(index, model.outline.symbols.length);
+    let height : int = bodyHeight(model);
+    if (model.outline.errors > 0) {
+        height -= 1;
+    }
+    model.symbolTop = scrolledTo(model.symbolTop, model.symbol, height,
+                                 model.outline.symbols.length);
+    showLine(model, model.outline.symbols[model.symbol].line);
+}
+
+export void scrollSource(model : Model, amount : int) {
+    let document : Document = model.document else {
+        return;
+    };
+    model.sourceTop = scrolledTo(model.sourceTop + amount, -1, bodyHeight(model),
+                                 document.lines.length);
+}
+
+export bool inConsole(model : Model) {
+    return model.console && model.focus == Pane.Source && model.job != null &&
+           model.tab == Tab.Output;
+}
+
+export void scrollOutput(model : Model, amount : int) {
+    let job : Job = model.job else {
+        return;
+    };
+    let count : int = lineCount(job.log);
+    model.consoleTop = scrolledTo(model.consoleTop + amount, -1, outputHeight(model), count);
+    model.follow = model.consoleTop >= count - outputHeight(model);
+}
+
+// In a list of diagnostics the arrows go from one to the next.
+export void moveInOutput(model : Model, amount : int) {
+    let job : Job = model.job else {
+        return;
+    };
+    let count : int = lineCount(job.log);
+    let step : int = if (amount > 0) { yield 1; } else { yield -1; };
+    if (amount == 1 || amount == -1) {
+        let start : int = if (model.chosen < 0 && step < 0) { yield count; }
+                          else { yield model.chosen; };
+        for (let i : int = start + step; i >= 0 && i < count; i += step) {
+            if (diagnosticOf(lineAt(job.log, i)) != null) {
+                model.chosen = i;
+                model.consoleTop = scrolledTo(model.consoleTop, i, outputHeight(model), count);
+                model.follow = false;
+                return;
+            }
+        }
+    }
+    scrollOutput(model, amount);
+}
+
+// Shows the place a diagnostic line points at.
+export void jumpTo(model : Model, events : channel<Event>, index : int) {
+    let job : Job = model.job else {
+        return;
+    };
+    if (index < 0 || index >= lineCount(job.log)) {
+        return;
+    }
+    let found : Diagnostic = diagnosticOf(lineAt(job.log, index)) else {
+        return;
+    };
+    // the compiler was given a full path, so it answers with full paths
+    if (!isFile(found.path)) {
+        model.message = "no such file: " + found.path;
+        return;
+    }
+    model.chosen = index;
+    // the place is shown in the project
+    model.screen = Screen.Project;
+    openFile(model, events, found.path);
+    showLine(model, found.line);
+    model.focus = Pane.Source;
+}
+
+void moveBy(model : Model, amount : int) {
+    if (onResult(model)) {
+        moveResult(model, amount);
+        return;
+    }
+    // on the welcome there is nothing to move in but the folder
+    if (model.focus == Pane.Source && !model.console && model.document == null) {
+        model.focus = Pane.Folder;
+    }
+    if (model.focus == Pane.Folder) {
+        selectEntry(model, model.entry + amount);
+    } else if (model.focus == Pane.Symbols) {
+        selectSymbol(model, model.symbol + amount);
+    } else if (inConsole(model)) {
+        moveInOutput(model, amount);
+    } else if (!model.console) {
+        scrollSource(model, amount);
+    }
+}
+
+export void focusOn(model : Model, pane : Pane) {
+    if (pane == Pane.Folder && model.focus != Pane.Folder) {
+        refreshFolder(model);
+    }
+    model.focus = pane;
+}
+
+void nextPane(model : Model, step : int) {
+    if (!isSplit(model)) {
+        focusOn(model, if (model.focus == Pane.Folder) { yield Pane.Source; }
+                       else { yield Pane.Folder; });
+        return;
+    }
+    let number : int = (model.focus as int + step + 3) % 3;
+    focusOn(model, Pane.from(number) ?? Pane.Folder);
+}
+
+// Left on an open folder closes it, otherwise goes to the folder above.
+void goLeft(model : Model) {
+    if (model.focus == Pane.Symbols) {
+        focusOn(model, Pane.Folder);
+    } else if (model.focus == Pane.Source) {
+        focusOn(model, if (isSplit(model)) { yield Pane.Symbols; } else { yield Pane.Folder; });
+    } else {
+        let node : Node = model.entries[model.entry];
+        if (node.kind == NodeKind.Directory && node.open && node.depth > 0) {
+            toggle(node);
+            model.entries = visibleRows(model.root);
+            selectEntry(model, model.entry);
+            return;
+        }
+        for (let i : int = model.entry - 1; i >= 0; i -= 1) {
+            if (model.entries[i].depth < node.depth) {
+                selectEntry(model, i);
+                return;
+            }
+        }
+    }
+}
+
+void goRight(model : Model, events : channel<Event>) {
+    if (model.focus == Pane.Folder) {
+        let node : Node = model.entries[model.entry];
+        if (node.kind == NodeKind.Directory && !node.open) {
+            activate(model, events);
+        } else {
+            model.focus = if (isSplit(model)) { yield Pane.Symbols; } else { yield Pane.Source; };
+        }
+    } else {
+        model.focus = Pane.Source;
+    }
+}
+
+void open(model : Model, events : channel<Event>) {
+    if (onResult(model)) {
+        openResult(model, events, false);
+    } else if (model.focus == Pane.Folder) {
+        activate(model, events);
+    } else if (model.focus == Pane.Symbols) {
+        selectSymbol(model, model.symbol);
+        model.focus = Pane.Source;
+    } else if (inConsole(model)) {
+        jumpTo(model, events, model.chosen);
+    }
+}
+
+export void showConsole(model : Model, tab : Tab) {
+    let job : Job = model.job else {
+        model.message = "nothing has been run yet";
+        return;
+    };
+    model.console = true;
+    model.focus = Pane.Source;
+    model.tabChosen = true;
+    if (job.command == Command.Bench) {
+        model.consoleTop = 0;
+        model.chosen = -1;
+        model.follow = false;
+    }
+    model.tab = if (job.command == Command.Run || job.command == Command.Bench) { yield tab; }
+                else { yield Tab.Output; };
+    followOutput(model);
+}
+
+void hideConsole(model : Model) {
+    model.console = false;
+    model.focus = Pane.Folder;
+}
+
+export void runAction(model : Model, events : channel<Event>, action : string) {
+    switch (action) {
+        case "quit": model.quit = true;
+        case "down": moveBy(model, 1);
+        case "open": open(model, events);
+        case "panel": nextPane(model, 1);
+        case "run": startCommand(model, events, Command.Run);
+        case "build": startCommand(model, events, Command.Build);
+        case "bench": startCommand(model, events, Command.Bench);
+        case "check": startCommand(model, events, Command.Check);
+        case "stop": stopCommand(model);
+        case "why": startCommand(model, events, Command.Why);
+        case "compare": {
+            if (onResult(model)) {
+                compare(model, events);
+            }
+        }
+        case "editor": {
+            if (onResult(model)) {
+                openResult(model, events, true);
+            }
+        }
+        case "monitor": showConsole(model, Tab.Monitor);
+        case "output": showConsole(model, Tab.Output);
+        case "console": {
+            if (model.console) {
+                hideConsole(model);
+            } else {
+                showConsole(model, model.tab);
+            }
+        }
+    }
+}
+
+string actionOfKey(letter : string) {
+    switch (letter) {
+        case "q": return "quit";
+        case "r": return "run";
+        case "b": return "build";
+        case "n": return "bench";
+        case "c": return "check";
+        case "s": return "stop";
+        case "m": return "monitor";
+        case "o": return "output";
+        case "e": return "editor";
+        case "t": return "compare";
+        case "y": return "why";
+        default: return "";
+    }
+    return "";
+}
+
+export void projectInput(model : Model, events : channel<Event>, input : InputEvent) {
+    switch (input.key) {
+        case Key.Up: moveBy(model, -1);
+        case Key.Down: moveBy(model, 1);
+        case Key.PageUp: moveBy(model, -bodyHeight(model));
+        case Key.PageDown: moveBy(model, bodyHeight(model));
+        case Key.Home: moveBy(model, -1000000);
+        case Key.End: moveBy(model, 1000000);
+        case Key.Left: goLeft(model);
+        case Key.Right: goRight(model, events);
+        case Key.Enter: open(model, events);
+        case Key.Tab: nextPane(model, 1);
+        case Key.BackTab: nextPane(model, -1);
+        case Key.Escape: {
+            if (model.console) {
+                hideConsole(model);
+            } else if (model.back != Screen.Menu) {
+                model.screen = model.back;
+                model.console = model.back == Screen.Running;
+                model.back = Screen.Menu;
+            } else {
+                model.screen = Screen.Menu;
+            }
+        }
+        case Key.Mouse: mouse(model, events, input);
+        case Key.FocusIn: refreshFolder(model);
+        case Key.Letter: runAction(model, events, actionOfKey(input.letter));
+        case Key.Backspace, Key.Delete, Key.Interrupt, Key.Suspend: {}
+    }
+}

@@ -1,0 +1,274 @@
+// One live picture of `saqut lab --live` (docs/research/lab-live.md). A field the file does not
+// have stays missing (-1, "" or null); nothing is made up.
+import { parseJson, newJsonObject, Json } from "json";
+
+export const MISSING : double = -1.0;
+const VERSION : int = 2;
+
+// The time windows of a channel, in this order.
+export const WINDOW_NAMES : string[] = ["1s", "10s", "60s"];
+
+export struct CallNode {
+    depth : int;
+    name : string;
+    place : string;
+    calls : double;
+    total : double;
+    own : double;
+    waited : double;
+}
+
+// A line that waited on a channel.
+export struct PlaceWait {
+    place : string;
+    waits : double;
+    ms : double;
+}
+
+// What a channel held in one window, or in the whole run.
+export struct Held {
+    senderWaits : double;
+    senderMs : double;
+    receiverWaits : double;
+    receiverMs : double;
+}
+
+export struct ChannelRow {
+    number : int;
+    created : string;
+    capacity : double;
+    values : double;
+    mostHeld : double;
+    total : Held;
+    // As many as WINDOW_NAMES.
+    windows : Held[];
+    // Threads waiting at this moment.
+    sendersWaiting : double;
+    receiversWaiting : double;
+    senderPlaces : PlaceWait[];
+    receiverPlaces : PlaceWait[];
+}
+
+// The channels that did not make the list, added up.
+export struct OtherChannels {
+    count : double;
+    total : Held;
+    windows : Held[];
+}
+
+export struct ExternTotal {
+    name : string;
+    calls : double;
+    ms : double;
+    longest : double;
+}
+
+export struct KindWait {
+    window : string;
+    kind : string;
+    waits : double;
+    ms : double;
+}
+
+export struct WorkerRow {
+    index : int;
+    running : double;
+    idle : double;
+    idleReady : double;
+    mainsOwn : bool;
+}
+
+export struct ExternRow {
+    at : double;
+    ms : double;
+    name : string;
+    place : string;
+}
+
+export struct LabPicture {
+    sequence : int;
+    ms : double;
+    ended : bool;
+    threads : double;
+    nodes : CallNode[];
+    channels : ChannelRow[];
+    windows : KindWait[];
+    workers : WorkerRow[];
+    readyShare : double;
+    externs : ExternRow[];
+    externTotals : ExternTotal[];
+    others : opt<OtherChannels>;
+    allocations : double;
+    bytes : double;
+    resident : double;
+}
+
+double number(object : Json, name : string) {
+    if (!object.has(name)) {
+        return MISSING;
+    }
+    let value : Json = object.get(name) catch e { return MISSING; };
+    return value.asDouble() catch e {
+        yield MISSING;
+    };
+}
+
+int whole(object : Json, name : string) {
+    return number(object, name) as int;
+}
+
+string text(object : Json, name : string) {
+    if (!object.has(name)) {
+        return "";
+    }
+    return object.getString(name) catch e {
+        yield "";
+    };
+}
+
+bool flag(object : Json, name : string) {
+    if (!object.has(name)) {
+        return false;
+    }
+    return object.getBool(name) catch e {
+        yield false;
+    };
+}
+
+// The members of an array field; empty when there is none.
+Json[] list(object : Json, name : string) {
+    let none : Json[] = [];
+    if (!object.has(name)) {
+        return none;
+    }
+    let value : Json = object.get(name) catch e { return none; };
+    return value.items() catch e {
+        yield none;
+    };
+}
+
+Json member(object : Json, name : string) {
+    if (object.has(name)) {
+        return object.get(name) catch e { yield object; };
+    }
+    return object;
+}
+
+Held heldOf(object : Json) {
+    return {senderWaits = number(object, "senderWaits"), senderMs = number(object, "senderMs"),
+            receiverWaits = number(object, "receiverWaits"),
+            receiverMs = number(object, "receiverMs")};
+}
+
+Held[] windowsOf(channel : Json) {
+    let windows : Json = member(channel, "windows");
+    let result : Held[] = [];
+    for (const name : string in WINDOW_NAMES) {
+        let one : Json = if (channel.has("windows") && windows.has(name)) {
+                             yield member(windows, name);
+                         } else { yield newJsonObject(); };
+        result.push(heldOf(one));
+    }
+    return result;
+}
+
+PlaceWait[] placesOf(channel : Json, name : string) {
+    let result : PlaceWait[] = [];
+    for (const one : Json in list(channel, name)) {
+        result.push({place = text(one, "place"), waits = number(one, "waits"),
+                     ms = number(one, "ms")});
+    }
+    return result;
+}
+
+void readRows(picture : LabPicture, root : Json) {
+    for (const one : Json in list(root, "tree")) {
+        picture.nodes.push({depth = whole(one, "depth"), name = text(one, "name"),
+                            place = text(one, "place"), calls = number(one, "calls"),
+                            total = number(one, "totalMs"), own = number(one, "selfMs"),
+                            waited = number(one, "waitedMs")});
+    }
+    for (const one : Json in list(root, "channels")) {
+        picture.channels.push({number = whole(one, "number"), created = text(one, "created"),
+                               capacity = number(one, "capacity"), values = number(one, "values"),
+                               mostHeld = number(one, "mostHeld"), total = heldOf(one),
+                               windows = windowsOf(one),
+                               sendersWaiting = number(one, "sendersWaiting"),
+                               receiversWaiting = number(one, "receiversWaiting"),
+                               senderPlaces = placesOf(one, "senderPlaces"),
+                               receiverPlaces = placesOf(one, "receiverPlaces")});
+    }
+    for (const one : Json in list(root, "externTotals")) {
+        picture.externTotals.push({name = text(one, "name"), calls = number(one, "calls"),
+                                   ms = number(one, "ms"), longest = number(one, "longestMs")});
+    }
+    for (const one : Json in list(root, "workers")) {
+        picture.workers.push({index = whole(one, "index"), running = number(one, "runningMs"),
+                              idle = number(one, "idleMs"),
+                              idleReady = number(one, "idleWhileReadyMs"),
+                              mainsOwn = flag(one, "mainsOwn")});
+    }
+    for (const one : Json in list(root, "externs")) {
+        picture.externs.push({at = number(one, "atMs"), ms = number(one, "ms"),
+                              name = text(one, "name"), place = text(one, "place")});
+    }
+}
+
+void readWindows(picture : LabPicture, root : Json) {
+    if (!root.has("windows")) {
+        return;
+    }
+    let windows : Json = member(root, "windows");
+    for (const window : string in WINDOW_NAMES) {
+        if (!windows.has(window)) {
+            continue;
+        }
+        let kinds : Json = member(windows, window);
+        for (const kind : string in ["channel send", "channel receive", "mutex", "sleep", "input",
+                                     "socket", "process", "file", "join"]) {
+            if (kinds.has(kind)) {
+                let one : Json = member(kinds, kind);
+                picture.windows.push({window = window, kind = kind, waits = number(one, "waits"),
+                                      ms = number(one, "ms")});
+            }
+        }
+    }
+}
+
+export Result<LabPicture> parsePicture(source : string) {
+    let root : Json = parseJson(source)?;
+    if (!root.isObject() || !root.has("version")) {
+        return Error("not a lab picture");
+    }
+    let version : int = whole(root, "version");
+    if (version != VERSION) {
+        return Error("this screen reads version " + VERSION.toString() + ", the file says " +
+                     version.toString());
+    }
+    let nodes : CallNode[] = [];
+    let channels : ChannelRow[] = [];
+    let windows : KindWait[] = [];
+    let workers : WorkerRow[] = [];
+    let externs : ExternRow[] = [];
+    let externTotals : ExternTotal[] = [];
+    let others : opt<OtherChannels> = null;
+    if (root.has("otherChannels")) {
+        let found : Json = member(root, "otherChannels");
+        if (number(found, "count") > 0.0) {
+            others = {count = number(found, "count"), total = heldOf(found),
+                      windows = windowsOf(found)};
+        }
+    }
+    let memory : Json = member(root, "memory");
+    let scheduler : Json = member(root, "scheduler");
+    let picture : LabPicture = {sequence = whole(root, "sequence"), ms = number(root, "ms"),
+        ended = flag(root, "ended"), threads = number(root, "threads"), nodes = nodes,
+        channels = channels, windows = windows, workers = workers,
+        readyShare = number(scheduler, "readyShare"), externs = externs,
+        externTotals = externTotals, others = others,
+        allocations = number(memory, "allocations"), bytes = number(memory, "bytes"),
+        resident = number(memory, "residentBytes")};
+    readRows(picture, root);
+    readWindows(picture, root);
+    return picture;
+}

@@ -1,0 +1,78 @@
+// Keys on a command started from the menu: its output and measurements fill the screen.
+import { InputEvent, Key } from "../input/event.sqt";
+import { Tab } from "../views/console.sqt";
+import { Model } from "model.sqt";
+import { Event } from "event.sqt";
+import { Screen } from "screens.sqt";
+import { isRunning } from "queries.sqt";
+import { stopCommand } from "commands.sqt";
+import { mouse } from "pointer.sqt";
+import { onResult, moveResult, openResult, compare } from "bench_actions.sqt";
+import { outputHeight, moveInOutput, scrollOutput, jumpTo, showConsole } from "actions.sqt";
+
+// Back to the options; a command that still runs is not left out of sight.
+void leaveRunning(model : Model) {
+    if (isRunning(model)) {
+        model.message = "still running: s stops it, q quits";
+        return;
+    }
+    model.console = false;
+    model.screen = Screen.Options;
+}
+
+// A command started from the menu: its output and measurements fill the screen.
+export void runningInput(model : Model, events : channel<Event>, input : InputEvent) {
+    let page : int = outputHeight(model);
+    let result : bool = onResult(model);
+    switch (input.key) {
+        case Key.Up: {
+            if (result) {
+                moveResult(model, -1);
+            } else {
+                moveInOutput(model, -1);
+            }
+        }
+        case Key.Down: {
+            if (result) {
+                moveResult(model, 1);
+            } else {
+                moveInOutput(model, 1);
+            }
+        }
+        case Key.PageUp: scrollOutput(model, -page);
+        case Key.PageDown: scrollOutput(model, page);
+        case Key.Home: scrollOutput(model, -1000000);
+        case Key.End: scrollOutput(model, 1000000);
+        case Key.Enter: {
+            if (result && model.chosen >= 0) {
+                openResult(model, events, false);
+            } else if (!result && model.chosen >= 0) {
+                jumpTo(model, events, model.chosen);
+            } else {
+                leaveRunning(model);
+            }
+        }
+        case Key.Escape, Key.Backspace, Key.Left: leaveRunning(model);
+        case Key.Mouse: mouse(model, events, input);
+        case Key.Letter: {
+            switch (input.letter) {
+                case "q": model.quit = true;
+                case "s": stopCommand(model);
+                case "m": showConsole(model, Tab.Monitor);
+                case "t": {
+                    if (result) {
+                        compare(model, events);
+                    }
+                }
+                case "e": {
+                    if (result) {
+                        openResult(model, events, true);
+                    }
+                }
+                case "o": showConsole(model, Tab.Output);
+            }
+        }
+        case Key.Right, Key.Tab, Key.BackTab, Key.Delete, Key.Interrupt, Key.Suspend,
+             Key.FocusIn: {}
+    }
+}

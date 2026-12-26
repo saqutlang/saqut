@@ -1,0 +1,37 @@
+// Everything that can happen arrives in one channel as one of these; only the main loop changes
+// the state.
+
+export enum EventKind {
+    Input,
+    InputClosed,
+    Signal,
+    // Nothing more arrived after an unfinished escape sequence.
+    EscapeTimeout,
+    Tick,
+    // What the language server wrote, and that it ended.
+    ServerData,
+    ServerClosed,
+    // A command wrote (`data`), one of its outputs closed, it ended (`code`); `number`: which.
+    JobData,
+    JobStreamEnd,
+    JobExit,
+    // `data`: the path that changed in the watched folder; `number`: which watch.
+    FileChanged
+}
+
+// `data`: input bytes. `number`: the signal, or which timer or command this is.
+export struct Event {
+    kind : EventKind;
+    data : byte[];
+    number : int;
+    code : int;
+}
+
+export Event event(kind : EventKind, data : byte[], number : int) {
+    return {kind = kind, data = data, number = number, code = 0};
+}
+
+export Event event(kind : EventKind, number : int) {
+    let nothing : byte[] = [];
+    return {kind = kind, data = nothing, number = number, code = 0};
+}

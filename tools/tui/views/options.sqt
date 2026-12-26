@@ -1,0 +1,186 @@
+// The options of one command, the command they make, and the list to choose its file from.
+import { Frame, fill, drawText, drawClipped, paint } from "../screen/frame.sqt";
+import { TEXT, DIM, BACKGROUND, SURFACE, SELECTION, ACCENT, WARNING, STYLE_BOLD, STYLE_SELECTED,
+         STYLE_UNDERLINE } from "../screen/color.sqt";
+import { lettersOf, Letter } from "../screen/text.sqt";
+import { levelNote } from "../data/host_level.sqt";
+import { Form, FormRow, RowKind, Task, rowsOf, taskName, cpuDescription, requestOf }
+    from "../data/form.sqt";
+import { commandText, CPU_NAMES } from "../data/request.sqt";
+import { Sources } from "../data/find_sources.sqt";
+import { Picker } from "../app/screens.sqt";
+import { Box } from "layout.sqt";
+import { Spot } from "spot.sqt";
+
+// Where values start, after the labels.
+const VALUE : int = 16;
+
+export Box optionsBox(columns : int, rows : int) {
+    return {row = 2, column = 0, height = rows - 3, width = columns};
+}
+
+// The rows of the file list below its title.
+export int pickerHeight(box : Box) {
+    return box.height - 2;
+}
+
+void drawPicker(frame : Frame, box : Box, form : Form, picker : Picker, sources : Sources,
+                spots : Spot[]) {
+    let right : int = box.column + box.width;
+    drawText(frame, box.row, 2, right, taskName(form.task) + ": choose a file",
+             paint(ACCENT, BACKGROUND, STYLE_BOLD));
+    if (sources.files.isEmpty()) {
+        drawClipped(frame, box.row + 2, 2, right, "there is no .sqt file in this folder",
+                    paint(WARNING, BACKGROUND));
+        drawClipped(frame, box.row + 3, 2, right, "esc goes back to the menu",
+                    paint(DIM, BACKGROUND));
+        return;
+    }
+    for (let i : int = 0; i < pickerHeight(box) && picker.top + i < sources.files.length; i += 1) {
+        let index : int = picker.top + i;
+        let row : int = box.row + 2 + i;
+        let ground : int = BACKGROUND;
+        let style : int = 0;
+        if (index == picker.chosen) {
+            ground = SELECTION;
+            style = STYLE_SELECTED;
+            fill(frame, row, 1, 1, box.width - 2, paint(TEXT, ground, style));
+            drawText(frame, row, 1, right, "▌", paint(ACCENT, ground));
+        }
+        drawClipped(frame, row, 3, right - 1, sources.files[index], paint(TEXT, ground, style));
+        spots.push({row = row, first = 0, last = right - 1, action = "pick:" + index.toString()});
+    }
+}
+
+string labelOf(row : FormRow) {
+    switch (row.kind) {
+        case RowKind.File: return "File";
+        case RowKind.Cpu:
+            return if (row.choice == 0) { yield "Processor"; } else { yield ""; };
+        case RowKind.Level: return "Optimization";
+        case RowKind.Output: return "Output name";
+        case RowKind.Profile: return "Profile";
+        case RowKind.Start: return "";
+    }
+    return "";
+}
+
+void drawLevels(frame : Frame, row : int, right : int, form : Form, ground : int, style : int,
+                spots : Spot[]) {
+    let column : int = VALUE;
+    for (let level : int = 0; level <= 3; level += 1) {
+        let chosen : bool = level == form.level;
+        let label : string = if (chosen) { yield "[-O" + level.toString() + "]"; }
+                             else { yield " -O" + level.toString() + " "; };
+        let next : int = drawText(frame, row, column, right, label,
+                                  paint(if (chosen) { yield ACCENT; } else { yield DIM; }, ground,
+                                        style));
+        spots.push({row = row, first = column, last = next - 1,
+                    action = "level:" + level.toString()});
+        column = next + 1;
+    }
+}
+
+void drawValue(frame : Frame, row : int, right : int, form : Form, line : FormRow, ground : int,
+               style : int, onIt : bool, spots : Spot[]) {
+    switch (line.kind) {
+        case RowKind.File: {
+            let name : string = if (form.file == "") { yield "none chosen"; }
+                                else { yield form.file; };
+            let next : int = drawClipped(frame, row, VALUE, right - 10, name,
+                                         paint(TEXT, ground, style | STYLE_BOLD));
+            drawText(frame, row, next + 2, right, "⏎ change", paint(DIM, ground, style));
+        }
+        case RowKind.Cpu: {
+            let name : string = CPU_NAMES[line.choice];
+            let chosen : bool = name == form.cpu;
+            drawText(frame, row, VALUE, right, if (chosen) { yield "●"; } else { yield "○"; },
+                     paint(if (chosen) { yield ACCENT; } else { yield DIM; }, ground, style));
+            drawText(frame, row, VALUE + 2, right, name, paint(TEXT, ground, style));
+            drawClipped(frame, row, VALUE + 9, right, cpuDescription(name),
+                        paint(DIM, ground, style));
+        }
+        case RowKind.Level: drawLevels(frame, row, right, form, ground, style, spots);
+        case RowKind.Output: {
+            let next : int = drawClipped(frame, row, VALUE, right - 1, form.output,
+                                         paint(TEXT, ground, style | STYLE_UNDERLINE));
+            if (onIt) {
+                drawText(frame, row, next, right, "▏", paint(ACCENT, ground));
+            }
+        }
+        case RowKind.Profile: {
+            drawText(frame, row, VALUE, right, if (form.profile) { yield "[on]  off"; }
+                                               else { yield " on  [off]"; },
+                     paint(TEXT, ground, style));
+            drawText(frame, row, VALUE + 12, right, "where the time goes", paint(DIM, ground, style));
+        }
+        case RowKind.Start: {
+            drawText(frame, row, VALUE, right, "  ▶ Start  ",
+                     paint(TEXT, if (onIt) { yield ACCENT; } else { yield SURFACE; },
+                           STYLE_BOLD | (if (onIt) { yield STYLE_SELECTED; } else { yield 0; })));
+        }
+    }
+}
+
+// The command on its own lines, cut into pieces as wide as the screen: none of it is hidden.
+void drawCommand(frame : Frame, first : int, lines : int, width : int, text : string) {
+    let letters : Letter[] = lettersOf("$ " + text);
+    let at : int = 0;
+    for (let row : int = first; row < first + lines; row += 1) {
+        fill(frame, row, 1, 1, width - 2, paint(TEXT, SURFACE));
+        let column : int = 2;
+        while (at < letters.length && column + letters[at].width <= width - 2) {
+            column = drawText(frame, row, column, width - 2, letters[at].text,
+                              paint(TEXT, SURFACE, STYLE_BOLD));
+            at += 1;
+        }
+    }
+}
+
+export void drawOptions(frame : Frame, box : Box, form : Form, picker : Picker, sources : Sources,
+                        hostLevel : int, spots : Spot[]) {
+    if (picker.open) {
+        drawPicker(frame, box, form, picker, sources, spots);
+        return;
+    }
+    let right : int = box.column + box.width;
+    drawText(frame, box.row, 2, right, taskName(form.task), paint(ACCENT, BACKGROUND, STYLE_BOLD));
+    let rows : FormRow[] = rowsOf(form.task);
+    let row : int = box.row + 2;
+    for (let i : int = 0; i < rows.length; i += 1) {
+        let line : FormRow = rows[i];
+        // a gap before the button, when there is room for it
+        if (line.kind == RowKind.Start && box.height > 13) {
+            row += 1;
+        }
+        let onIt : bool = i == form.cursor;
+        let ground : int = BACKGROUND;
+        let style : int = 0;
+        if (onIt && line.kind != RowKind.Start) {
+            ground = SELECTION;
+            style = STYLE_SELECTED;
+            fill(frame, row, 1, 1, box.width - 2, paint(TEXT, ground, style));
+        }
+        if (onIt) {
+            drawText(frame, row, 1, right, "▌", paint(ACCENT, ground));
+        }
+        drawText(frame, row, 2, right, labelOf(line), paint(DIM, ground, style));
+        // the whole row first: a more exact place (a level) is drawn after and wins
+        spots.push({row = row, first = 0, last = right - 1, action = "row:" + i.toString()});
+        drawValue(frame, row, right - 1, form, line, ground, style, onIt, spots);
+        if (line.kind == RowKind.Start && form.task == Task.Build) {
+            drawClipped(frame, row, VALUE + 13, right - 1, levelNote(form.cpu, hostLevel),
+                        paint(DIM, BACKGROUND));
+        }
+        row += 1;
+    }
+    // at the bottom: the command, as it will run
+    let lines : int = box.row + box.height - row - 1;
+    if (lines > 3) {
+        lines = 3;
+    }
+    if (lines > 0 && form.file != "") {
+        drawCommand(frame, box.row + box.height - lines, lines, box.width,
+                    commandText(requestOf(form)));
+    }
+}

@@ -1,0 +1,16 @@
+// The project screen at a line of a file, from a result.
+import { SourcePlace } from "../data/source_place.sqt";
+import { Pane } from "../views/layout.sqt";
+import { Model } from "model.sqt";
+import { Event } from "event.sqt";
+import { Screen } from "screens.sqt";
+import { openFile } from "open_file.sqt";
+import { showLine } from "actions.sqt";
+
+export void showPlace(model : Model, events : channel<Event>, place : SourcePlace) {
+    model.back = model.screen;
+    model.screen = Screen.Project;
+    openFile(model, events, place.path);
+    showLine(model, place.line);
+    model.focus = Pane.Source;
+}

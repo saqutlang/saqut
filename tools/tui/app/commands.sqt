@@ -1,0 +1,370 @@
+// Run, Build, Bench and Check: starting, stopping, finishing. One command at a time.
+import { existsFile, readFile, removeFile, createFile, createTempDirectory } from "fs";
+import { dirname, join, relative } from "path";
+import { pid, Process } from "process";
+import { monotonicNanos } from "time";
+import { startJob, signalJob } from "../data/job.sqt";
+import { Job, Phase, newJob } from "../data/job_state.sqt";
+import { Command, Request, commandName, argumentsOf, newRequest, DEFAULT_LEVEL }
+    from "../data/request.sqt";
+import { defaultOutput } from "../data/form.sqt";
+import { addLine, appendOutput, finishOutput, lineCount } from "../data/output_log.sqt";
+import { sampleProcess, record, Sample } from "../data/metrics.sqt";
+import { SCRATCH_PREFIXES } from "../data/tree.sqt";
+import { Tab } from "../views/console.sqt";
+import { Pane } from "../views/layout.sqt";
+import { Model } from "model.sqt";
+import { Event, EventKind } from "event.sqt";
+import { forwardOutput, waitForJob } from "sources.sqt";
+import { isRunning, targetFile } from "queries.sqt";
+import { Screen } from "screens.sqt";
+import { DEFAULT_CPU } from "../data/request.sqt";
+import { fileSize } from "fs";
+import { LabTab } from "../data/lab_state.sqt";
+import { BenchRow, BenchKind } from "../data/bench_report.sqt";
+import { resultRows, hasFirstTab, hasRows } from "../data/result.sqt";
+import { COMPARE_BUILD, COMPARE_BENCH, COMPARE_BENCH_RUNS } from "../data/compare.sqt";
+import { askRuns } from "question.sqt";
+import { prepareLab, clearLab, livePath, reportPath, labTick, finishLab } from "lab_job.sqt";
+
+const SECOND : long = 1000000000;
+const SAMPLE_EVERY : long = 250000000;
+// Before this the started shell may not yet have become the program.
+const SETTLE : long = 30000000;
+
+string[] labFiles(model : Model) {
+    let files : string[] = ["-o", reportPath(model), "--live", livePath(model)];
+    return files;
+}
+
+// The command line of the phase the job is in. Except for `run`, it is the one the screen writes.
+string[] commandLine(model : Model, job : Job) {
+    let line : string[] = [model.compiler];
+    if (job.command == Command.Run && job.phase == Phase.Compiling) {
+        // built first, so that only the program is measured
+        line = [model.compiler, "build", job.file, "-o", job.scratch, "--cpu", "native"];
+        if (job.request.level != DEFAULT_LEVEL) {
+            line.push("-O" + job.request.level.toString());
+        }
+    } else if (job.command == Command.Run) {
+        // `print` is held back when the output is a pipe: a line at a time, or a program that
+        // is stopped would have shown nothing
+        line = ["stdbuf", "-oL", job.scratch];
+    } else if (job.command == Command.Check) {
+        // the full path: the diagnostics then say where each file is
+        line = [model.compiler, "check", job.file];
+    } else if (job.command == Command.Lab) {
+        // the two files are how the screen reads; the user's own line needs neither
+        line = ["stdbuf", "-oL", model.compiler];
+        line = line.concat(argumentsOf(job.request));
+        line = line.concat(labFiles(model));
+    } else if (job.command == Command.CompareBuild || job.command == Command.CompareBench) {
+        let script : string = if (job.command == Command.CompareBuild) { yield COMPARE_BUILD; }
+                              else if (job.request.runs > 0) { yield COMPARE_BENCH_RUNS; }
+                              else { yield COMPARE_BENCH; };
+        line = ["sh", "-c", script, "sh", model.compiler, job.file, job.request.runs.toString()];
+    } else {
+        line = line.concat(argumentsOf(job.request));
+        if (job.command == Command.Bench) {
+            // asks for one line per timed run, for the bars
+            line = ["env", "SAQUT_BENCH_RUNS=1"].concat(line);
+        }
+    }
+    return line;
+}
+
+Result<void> startPhase(model : Model, events : channel<Event>, job : Job) {
+    let process : Process = startJob(commandLine(model, job), model.root.path,
+                                    if (job.command == Command.Lab) { yield model.lab.folder; }
+                                    else { yield job.scratch; },
+                                    job.command == Command.Run && job.phase == Phase.Running)?;
+    model.jobNumber += 1;
+    job.number = model.jobNumber;
+    job.pid = process.pid();
+    job.openStreams = 2;
+    job.exited = false;
+    job.process = process;
+    spawn forwardOutput(process.output, events, model.taken, job.number);
+    spawn forwardOutput(process.errorOutput, events, model.taken, job.number);
+    spawn waitForJob(copy process, events, job.number);
+    return;
+}
+
+// Beside the source when the folder can be written, so that libraries beside it are found as with
+// `saqut run`.
+Result<string> scratchPath(model : Model, file : string) {
+    let name : string = SCRATCH_PREFIXES[0] + pid().toString() + "-" + model.jobNumber.toString();
+    let beside : string = join([dirname(file), name]);
+    createFile(beside) catch e {
+        let folder : string = createTempDirectory("saqut-tui-")?;
+        return join([folder, name]);
+    };
+    removeFile(beside)?;
+    return beside;
+}
+
+// A file of the name asked for that is not a program is someone's own.
+bool wouldOverwrite(target : string) {
+    if (!existsFile(target)) {
+        return false;
+    }
+    let head : byte[] = readFile(target, 0, 4) catch e {
+        return true;
+    };
+    let magic : byte[] = [127, 69, 76, 70];
+    return (head as string) != (magic as string);
+}
+
+void begin(model : Model, events : channel<Event>, job : Job) {
+    model.job = job;
+    model.console = true;
+    model.focus = Pane.Source;
+    model.consoleTop = 0;
+    // a result is read from its top, plain output follows its end
+    model.follow = !hasRows(job.command);
+    model.chosen = -1;
+    model.tab = if (hasFirstTab(job.command)) { yield Tab.Monitor; }
+                else { yield Tab.Output; };
+    model.tabChosen = false;
+    startPhase(model, events, job) catch e {
+        job.phase = Phase.Done;
+        job.code = 127;
+        job.ended = monotonicNanos();
+        model.tab = Tab.Output;
+        addLine(job.log, "cannot start: " + e.message);
+    };
+}
+
+// Starts what `request` says, in the folder. False when it was refused; the message says why.
+export bool startRequest(model : Model, events : channel<Event>, request : Request) {
+    if (isRunning(model)) {
+        let running : Job = model.job else { return false; };
+        model.message = commandName(running.command) + " is still running: press s to stop it first";
+        return false;
+    }
+    let file : string = join([model.root.path, request.file]);
+    if (request.command == Command.Build) {
+        if (request.output == "") {
+            model.message = "give the output a name first";
+            return false;
+        }
+        if (wouldOverwrite(join([model.root.path, request.output]))) {
+            model.message = "not built: " + request.output + " is there already and is not a program";
+            return false;
+        }
+    }
+    // the program is never run several times unasked
+    if ((request.command == Command.Bench || request.command == Command.CompareBench) &&
+        request.runs == 0) {
+        askRuns(model, request);
+        return false;
+    }
+    let job : Job = newJob(request, file, model.jobNumber, monotonicNanos());
+    job.lab = model.features.lab;
+    job.phase = if (request.command == Command.Run) { yield Phase.Compiling; }
+                else { yield Phase.Running; };
+    if (request.command == Command.Run) {
+        job.scratch = scratchPath(model, file) catch e {
+            model.message = "cannot run: " + e.message;
+            return false;
+        };
+    }
+    if (request.command == Command.Lab) {
+        prepareLab(model) catch e {
+            model.message = "cannot measure: " + e.message;
+            return false;
+        };
+    }
+    begin(model, events, job);
+    return true;
+}
+
+// The commands of the project screen: the file in the preview, the default options.
+export void startCommand(model : Model, events : channel<Event>, command : Command) {
+    let file : string = targetFile(model);
+    if (file == "" && !isRunning(model)) {
+        model.message = "choose a .sqt file first";
+        model.focus = Pane.Folder;
+        return;
+    }
+    let name : string = relative(model.root.path, file) ?? file;
+    let request : Request = newRequest(command, name);
+    if (command == Command.Build) {
+        request.output = defaultOutput(name);
+    }
+    startRequest(model, events, request);
+}
+
+export void stopCommand(model : Model) {
+    if (!isRunning(model)) {
+        model.message = "nothing is running";
+        return;
+    }
+    let job : Job = model.job else { return; };
+    job.stopped = true;
+    job.stoppedAt = monotonicNanos();
+    signalJob(job.pid, "TERM");
+}
+
+void removeScratch(job : Job) {
+    if (job.scratch != "" && existsFile(job.scratch)) {
+        removeFile(job.scratch) catch e {
+            addLine(job.log, "left behind: " + e.message);
+        };
+    }
+}
+
+bool timed(job : Job) {
+    for (const row : BenchRow in resultRows(job)) {
+        if (row.kind == BenchKind.Time) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// What went wrong, or all a program too short to measure has to show, is in its output. A tab the
+// user chose stays.
+void showFailure(model : Model, job : Job) {
+    if (model.tabChosen || job.stopped) {
+        return;
+    }
+    let unmeasured : bool = job.command == Command.Run && job.metrics.memory.isEmpty();
+    if (job.command == Command.Build && job.code == 0) {
+        return;
+    }
+    // a bench that printed its times has something to show even when the profile failed
+    if (job.command == Command.Bench && timed(job)) {
+        return;
+    }
+    if (job.code != 0 || unmeasured) {
+        model.tab = Tab.Output;
+        if (job.command == Command.Lab) {
+            model.lab.tab = LabTab.Output;
+        }
+    }
+}
+
+// What the build made, beside what the compiler said about it.
+string[] buildFacts(model : Model, request : Request) {
+    let facts : string[] = [];
+    let size : long = fileSize(join([model.root.path, request.output])) catch e {
+        return facts;
+    };
+    facts.push("file        " + request.output + "  " + size.toString() + " bytes");
+    let level : string = if (request.cpu == DEFAULT_CPU) { yield " (default)"; } else { yield ""; };
+    facts.push("processor   " + request.cpu + level + " · -O" + request.level.toString());
+    return facts;
+}
+
+// The process has ended and its output is read: the next phase, or the end.
+void finishPhase(model : Model, events : channel<Event>, job : Job) {
+    finishOutput(job.log);
+    if (job.command == Command.Run && job.phase == Phase.Compiling && job.code == 0 &&
+        !job.stopped) {
+        job.phase = Phase.Running;
+        job.compiled = monotonicNanos();
+        startPhase(model, events, job) catch e {
+            job.phase = Phase.Done;
+            job.code = 127;
+            addLine(job.log, "cannot start: " + e.message);
+            removeScratch(job);
+        };
+        return;
+    }
+    job.phase = Phase.Done;
+    removeScratch(job);
+    if (job.command == Command.Build && job.code == 0 && !job.stopped) {
+        job.facts = buildFacts(model, job.request);
+    }
+    if (job.command == Command.Lab) {
+        finishLab(model);
+    }
+    showFailure(model, job);
+}
+
+// The job an event belongs to; null for a late event of an earlier one.
+opt<Job> jobOf(model : Model, number : int) {
+    let job : Job = model.job else {
+        return null;
+    };
+    if (job.number != number || job.phase == Phase.Done) {
+        return null;
+    }
+    return job;
+}
+
+export void jobData(model : Model, number : int, data : byte[]) {
+    let found : opt<Job> = jobOf(model, number);
+    if (found != null) {
+        let job : Job = found else { return; };
+        appendOutput(job.log, data);
+    }
+    model.taken.send(true);
+}
+
+export void jobStreamEnd(model : Model, events : channel<Event>, number : int) {
+    let job : Job = jobOf(model, number) else {
+        return;
+    };
+    job.openStreams -= 1;
+    if (job.openStreams == 0 && job.exited) {
+        finishPhase(model, events, job);
+    }
+}
+
+export void jobExit(model : Model, events : channel<Event>, number : int, code : int) {
+    let job : Job = jobOf(model, number) else {
+        return;
+    };
+    job.exited = true;
+    job.code = code;
+    job.ended = monotonicNanos();
+    // what the command left running goes too
+    signalJob(job.pid, "KILL");
+    if (job.openStreams == 0) {
+        finishPhase(model, events, job);
+    }
+}
+
+// Called on every tick while a command runs.
+export void jobTick(model : Model, events : channel<Event>) {
+    if (!isRunning(model)) {
+        return;
+    }
+    let job : Job = model.job else { return; };
+    let now : long = monotonicNanos();
+    if (job.exited) {
+        // something outside the session still holds the output: not waited for
+        if (now - job.ended > SECOND) {
+            finishPhase(model, events, job);
+        }
+        return;
+    }
+    // a measured program writes its report after the signal to stop
+    let grace : long = if (job.command == Command.Lab) { yield 3 * SECOND; } else { yield SECOND; };
+    if (job.stopped && now - job.stoppedAt > grace) {
+        signalJob(job.pid, "KILL");
+    }
+    if (job.command == Command.Lab) {
+        labTick(model);
+    }
+    if (job.command == Command.Run && job.phase == Phase.Running && now - job.compiled > SETTLE &&
+        now - job.metrics.takenAt >= SAMPLE_EVERY) {
+        let found : opt<Sample> = sampleProcess(job.pid);
+        if (found != null) {
+            let sample : Sample = found else { return; };
+            record(job.metrics, sample, now);
+        }
+    }
+}
+
+// The screen closes: nothing it started stays.
+export void endJob(model : Model) {
+    if (isRunning(model)) {
+        let job : Job = model.job else { return; };
+        signalJob(job.pid, "KILL");
+        removeScratch(job);
+    }
+    clearLab(model);
+}

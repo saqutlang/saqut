@@ -1,0 +1,47 @@
+// A key or a mouse action goes to the screen that is shown.
+import { InputEvent, Key, MouseAction } from "../input/event.sqt";
+import { isTooSmall } from "../views/too_small.sqt";
+import { newFrame } from "../screen/frame.sqt";
+import { Model } from "model.sqt";
+import { Event } from "event.sqt";
+import { Screen } from "screens.sqt";
+import { projectInput } from "actions.sqt";
+import { runningInput } from "running_actions.sqt";
+import { menuInput, optionsInput } from "menu_actions.sqt";
+import { docsInput } from "docs_actions.sqt";
+import { questionInput } from "question.sqt";
+import { labInput } from "lab_actions.sqt";
+
+export void handleInput(model : Model, events : channel<Event>, input : InputEvent) {
+    // a message stays until the next key or click
+    if (input.key != Key.Mouse || input.mouse == MouseAction.Press) {
+        model.message = "";
+    }
+    if (input.key == Key.Interrupt) {
+        model.quit = true;
+        return;
+    }
+    if (input.key == Key.Suspend) {
+        model.suspend = true;
+        return;
+    }
+    // nothing is shown to act on: `q` still leaves
+    if (isTooSmall(newFrame(model.columns, model.rows))) {
+        if (input.key == Key.Letter && input.letter == "q") {
+            model.quit = true;
+        }
+        return;
+    }
+    if (model.question != null) {
+        questionInput(model, events, input);
+        return;
+    }
+    switch (model.screen) {
+        case Screen.Menu: menuInput(model, events, input);
+        case Screen.Project: projectInput(model, events, input);
+        case Screen.Options: optionsInput(model, events, input);
+        case Screen.Running: runningInput(model, events, input);
+        case Screen.Lab: labInput(model, events, input);
+        case Screen.Docs: docsInput(model, input);
+    }
+}

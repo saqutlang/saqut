@@ -1,0 +1,169 @@
+import { layoutFor, scrolledTo, Layout, Pane, Box } from "../../tools/tui/views/layout.sqt";
+import { Node, NodeKind, newNode, readDirectory, toggle, visibleRows, isQuiet, ENTRY_LIMIT }
+    from "../../tools/tui/data/tree.sqt";
+import { findSources, Sources } from "../../tools/tui/data/find_sources.sqt";
+import { newMessageBuffer, takeMessages, fileUri, symbolsOf, diagnosisOf, Symbol, MessageBuffer,
+         Diagnosis } from "../../tools/tui/data/lsp_messages.sqt";
+import { highlight, Highlighted, Token } from "../../tools/tui/data/highlight.sqt";
+import { loadDocument, Document, SIZE_LIMIT } from "../../tools/tui/data/document.sqt";
+import { lettersOf } from "../../tools/tui/screen/text.sqt";
+import { check, finish } from "check.sqt";
+import { newOutputLog, appendOutput, finishOutput, lineCount, lineAt, OutputLog, LINE_LIMIT,
+         LINE_BYTES } from "../../tools/tui/data/output_log.sqt";
+import { diagnosticOf, Diagnostic } from "../../tools/tui/data/diagnostic.sqt";
+import { newMetrics, record, sampleProcess, Metrics, Sample, HISTORY }
+    from "../../tools/tui/data/metrics.sqt";
+import { pid } from "process";
+import { parseJson, Json } from "json";
+import { mkdir, writeFile, createTempDirectory, removeAll, setPermissions } from "fs";
+
+void layouts() {
+    let wide : Layout = layoutFor(120, 36, Pane.Folder, true);
+    check("three panes when wide", wide.folder != null && wide.symbols != null && wide.source != null);
+    let source : Box = wide.source else { return; };
+    check("panes fill the width", source.column + source.width == 120);
+    let medium : Layout = layoutFor(90, 24, Pane.Source, true);
+    check("two panes, the focused one shown", medium.folder != null && medium.source != null && medium.symbols == null);
+    let narrow : Layout = layoutFor(60, 18, Pane.Symbols, true);
+    check("one pane when narrow", narrow.folder == null && narrow.symbols != null && narrow.source == null);
+    let one : Layout = layoutFor(120, 36, Pane.Source, false);
+    check("welcome and console take one area", one.symbols == null && one.source != null && one.folder != null);
+    check("scroll follows the selection down", scrolledTo(0, 15, 10, 30) == 6);
+    check("scroll follows the selection up", scrolledTo(12, 3, 10, 30) == 3);
+    check("no scroll past the end", scrolledTo(99, -1, 10, 30) == 20);
+    check("short list stays on top", scrolledTo(5, -1, 10, 3) == 0);
+}
+
+Result<void> trees() {
+    let top : string = createTempDirectory("tui-tree-")?;
+    mkdir(top + "/sub")?;
+    mkdir(top + "/sub/inner")?;
+    mkdir(top + "/closed")?;
+    writeFile(top + "/a.sqt", [])?;
+    writeFile(top + "/closed/secret", [])?;
+    mkdir(top + "/many")?;
+    for (let i : int = 0; i < ENTRY_LIMIT + 7; i += 1) {
+        writeFile(top + "/many/f" + i.toString(), [])?;
+    }
+    let root : Node = newNode("top", top, NodeKind.Directory, 0);
+    readDirectory(root);
+    writeFile(top + "/b.txt", [])?;
+    mkdir(top + "/.cache")?;
+    writeFile(top + "/.saqut-tui-1-2", [])?;
+    writeFile(top + "/.saqut-build-abc", [])?;
+    mkdir(top + "/build")?;
+    readDirectory(root);
+    check("folders, .sqt files, other files, then quiet ones", root.children[2].name == "sub" && root.children[3].name == "a.sqt" && root.children[4].name == "b.txt" && root.children[5].name == ".cache" && root.children[6].name == "build");
+    let counted : Sources = findSources(top);
+    check("counted .sqt files", counted.files.length == 1 && counted.more == false);
+    check("nothing below is read before it is opened", root.children[1].children.isEmpty());
+    let many : Node = root.children[1];
+    toggle(many);
+    check("a big folder is cut", many.children.length == ENTRY_LIMIT + 1 && many.children[ENTRY_LIMIT].name.contains("7 more"));
+    let sub : Node = root.children[2];
+    toggle(sub);
+    toggle(sub.children[0]);
+    readDirectory(root);
+    check("open folders stay open after reading again", visibleRows(root).length == 1 + 7 + ENTRY_LIMIT + 1 + 1);
+    setPermissions(top + "/closed", 0)?;
+    let closed : Node = root.children[0];
+    toggle(closed);
+    check("no permission is a line, not a failure", closed.children.length == 1 && closed.children[0].kind == NodeKind.Note);
+    setPermissions(top + "/closed", 448)?;
+    let gone : Node = newNode("gone", top + "/gone", NodeKind.Directory, 0);
+    readDirectory(gone);
+    check("a removed folder is a line", gone.children[0].kind == NodeKind.Note);
+    check("quiet names", isQuiet(".git") && isQuiet("build") && !isQuiet("src"));
+
+    writeFile(top + "/bad.sqt", [255 as byte, 10, 47, 42, 10, 120, 10, 42, 47])?;
+    let bad : Document = loadDocument(top + "/bad.sqt");
+    check("broken UTF-8 opens", bad.lines.length == 4 && bad.commented[2] && !bad.commented[1]);
+    writeFile(top + "/binary", [1, 0, 2])?;
+    check("binary file", loadDocument(top + "/binary").note == "not a text file");
+    writeFile(top + "/large", byte.create(SIZE_LIMIT + 10, 65))?;
+    check("large file is cut", loadDocument(top + "/large").text.byteLength == SIZE_LIMIT);
+    check("missing file", loadDocument(top + "/nothing").note.startsWith("cannot be read"));
+    check("a folder is not read", loadDocument(top).note.startsWith("cannot be read"));
+    removeAll(top)?;
+    return;
+}
+
+Result<void> protocol() {
+    let buffer : MessageBuffer = newMessageBuffer();
+    let text : byte[] = "Content-Length: 2\r\n\r\n{{}}Content-Length: 4\r\n\r\nnu" as byte[];
+    check("one whole, one half", takeMessages(buffer, text.slice(0, 5)).isEmpty() && takeMessages(buffer, text.slice(5, text.length)).length == 1);
+    check("the rest completes", takeMessages(buffer, "ll" as byte[])[0] == "null");
+    check("uri is percent encoded", fileUri("/a b/ü.sqt") == "file:///a%20b/%C3%BC.sqt");
+    let answer : Json = parseJson("[{{\"name\": \"A\", \"kind\": 5, \"selectionRange\": {{\"start\": {{\"line\": 3}}}}, \"children\": [{{\"name\": \"x\", \"kind\": 8, \"detail\": \"A.x : int\", \"selectionRange\": {{\"start\": {{\"line\": 4}}}}}}]}}]")?;
+    let symbols : Symbol[] = symbolsOf(answer)?;
+    check("symbols flattened with depth", symbols.length == 2 && symbols[1].depth == 1 && symbols[1].line == 4);
+    let report : Json = parseJson("{{\"uri\": \"u\", \"diagnostics\": [{{\"severity\": 2, \"message\": \"w\", \"range\": {{\"start\": {{\"line\": 0}}}}}}, {{\"severity\": 1, \"message\": \"e\", \"range\": {{\"start\": {{\"line\": 7}}}}}}]}}")?;
+    let found : Diagnosis = diagnosisOf(report)?;
+    check("warnings are not errors", found.errors == 1 && found.first == "e" && found.line == 7);
+    return;
+}
+
+void colors() {
+    let line : Highlighted = highlight(lettersOf("let x = f(\"a\\\"b\") + 12; // c"), false);
+    check("keyword, call, string, number, comment", line.tokens[0] == Token.Keyword && line.tokens[8] == Token.Call && line.tokens[13] == Token.Text && line.tokens[20] == Token.Number && line.tokens[line.tokens.length - 1] == Token.Comment);
+    check("unfinished string", highlight(lettersOf("\"abc"), false).tokens.length == 4);
+    check("comment stays open", highlight(lettersOf("a /* b"), false).inComment);
+    check("comment closes", !highlight(lettersOf("b */ a"), true).inComment);
+}
+
+void output() {
+    let log : OutputLog = newOutputLog();
+    appendOutput(log, "a\r\n\x1b[31mred\x1b[0m\x1b]0;title\x07!\n10%\r20%\npart" as byte[]);
+    check("colors and titles are taken out", lineAt(log, 0) == "a" && lineAt(log, 1) == "red!");
+    check("a carriage return rewrites the line", lineAt(log, 2) == "20%");
+    check("an unfinished line shows", lineCount(log) == 4 && lineAt(log, 3) == "part");
+    appendOutput(log, "\x1b[3" as byte[]);
+    appendOutput(log, "1mial\n" as byte[]);
+    check("a sequence cut in two", lineAt(log, 3) == "partial");
+    appendOutput(log, byte.create(100000, 65));
+    finishOutput(log);
+    check("a long line is cut", lineAt(log, 4).byteLength == LINE_BYTES);
+    for (let i : int = 0; i < LINE_LIMIT * 5; i += 1) {
+        appendOutput(log, "x\n" as byte[]);
+    }
+    check("old lines are dropped", log.lines.length < LINE_LIMIT * 2 && log.dropped > 0);
+}
+
+void diagnostics() {
+    let found : opt<Diagnostic> = diagnosticOf("/a:b/c.sqt:12:5: warning: unused");
+    let one : Diagnostic = found else { check("diagnostic", false); return; };
+    check("place of a diagnostic", one.path == "/a:b/c.sqt" && one.line == 11 && one.warning);
+    check("plain lines are not", diagnosticOf("total: error: none") == null && diagnosticOf("hint: x") == null);
+}
+
+void measurements() {
+    let metrics : Metrics = newMetrics();
+    let first : Sample = {memory = 10, peak = 12, threads = 1, ticks = 100};
+    let second : Sample = {memory = 20, peak = 22, threads = 2, ticks = 150};
+    record(metrics, first, 1000000000);
+    record(metrics, second, 2000000000);
+    check("half a second of processor in a second", metrics.processor[1] == 50);
+    for (let i : int = 0; i < HISTORY + 5; i += 1) {
+        record(metrics, second, 3000000000 + i as long);
+    }
+    check("history is bounded", metrics.memory.length == HISTORY);
+    let own : opt<Sample> = sampleProcess(pid());
+    let here : Sample = own else { check("sample", false); return; };
+    check("this process is measured", here.memory > 0 && here.threads >= 1);
+    check("a gone process is not", sampleProcess(999999999) == null);
+}
+
+int main() {
+    output();
+    diagnostics();
+    measurements();
+    layouts();
+    trees() catch e {
+        check("tree: " + e.message, false);
+    };
+    protocol() catch e {
+        check("protocol: " + e.message, false);
+    };
+    colors();
+    return finish("model");
+}

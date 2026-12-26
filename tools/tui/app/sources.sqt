@@ -1,0 +1,54 @@
+// The threads that feed the event channel. They only send; they never touch the state.
+import { sleep } from "thread";
+import { FileChange } from "fs";
+import { Process } from "process";
+import { Event, EventKind, event } from "event.sqt";
+
+export void forwardSignals(received : channel<int>, events : channel<Event>) {
+    for (const number : int in received) {
+        events.send(event(EventKind.Signal, number));
+    }
+}
+
+// One shot: a timer that is not running costs nothing.
+export void after(events : channel<Event>, milliseconds : int, kind : EventKind, number : int) {
+    sleep(milliseconds);
+    events.send(event(kind, number));
+}
+
+export void forwardBytes(parts : channel<byte[]>, events : channel<Event>, kind : EventKind,
+                         ended : EventKind) {
+    for (const part : byte[] in parts) {
+        events.send(event(kind, part.slice(0, part.length), 0));
+    }
+    events.send(event(ended, 0));
+}
+
+// Reads what nobody wants, so that a full pipe never stops the writer.
+export void discard(parts : channel<byte[]>) {
+    for (const part : byte[] in parts) {
+    }
+}
+
+export void forwardChanges(changes : channel<FileChange>, events : channel<Event>, number : int) {
+    for (const change : FileChange in changes) {
+        events.send(event(EventKind.FileChanged, change.path as byte[], number));
+    }
+}
+
+// One piece at a time: the next is read only after the main loop took this one, so a program that
+// writes without end waits instead of filling the queue ahead of the keys.
+export void forwardOutput(parts : channel<byte[]>, events : channel<Event>, taken : channel<bool>,
+                          number : int) {
+    for (const part : byte[] in parts) {
+        events.send(event(EventKind.JobData, part.slice(0, part.length), number));
+        taken.receive();
+    }
+    events.send(event(EventKind.JobStreamEnd, number));
+}
+
+export void waitForJob(process : Process, events : channel<Event>, number : int) {
+    let ended : Event = event(EventKind.JobExit, number);
+    ended.code = process.wait() ?? -1;
+    events.send(ended);
+}

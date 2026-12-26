@@ -1,0 +1,8 @@
+// A place on the screen that can be clicked. Views return them while drawing.
+
+export struct Spot {
+    row : int;
+    first : int;
+    last : int;
+    action : string;
+}

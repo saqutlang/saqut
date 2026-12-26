@@ -1,0 +1,55 @@
+// What `saqut build --trace` prints, as rows: a line with a time and a share gets a bar, the others
+// stay as they are.
+import { BenchRow, BenchKind } from "bench_report.sqt";
+
+// "  LLVM optimize    136.2 ms  37.5%  ███"; in the list of functions the name is followed by
+// its place, "std" for the standard library.
+opt<BenchRow> timed(line : string) {
+    if (!line.startsWith("  ")) {
+        return null;
+    }
+    let words : string[] = line.words();
+    let at : int = -1;
+    for (let i : int = 2; i < words.length; i += 1) {
+        if (words[i].endsWith("%") && words[i - 1] == "ms") {
+            at = i;
+            break;
+        }
+    }
+    if (at < 3) {
+        return null;
+    }
+    let share : double = double.parse(words[at].slice(0, words[at].length - 1)) catch e {
+        return null;
+    };
+    let name : string[] = words.slice(0, at - 2);
+    let place : string = "";
+    if (name.length > 1 && name[name.length - 1].contains(".sqt:")) {
+        place = name.pop() ?? "";
+    }
+    let text : string = name.join(" ").padEnd(28, " ") + " " +
+                        (words[at - 2] + " ms").padStart(10, " ");
+    let row : BenchRow = {kind = BenchKind.Share, text = text,
+                          percent = (share + 0.5) as<truncate> int, place = place};
+    return row;
+}
+
+export BenchRow[] buildRows(lines : string[]) {
+    let rows : BenchRow[] = [];
+    for (const line : string in lines) {
+        let words : string = line.trim();
+        if (words == "") {
+            continue;
+        }
+        let found : opt<BenchRow> = timed(line);
+        if (found != null) {
+            let row : BenchRow = found else { continue; };
+            rows.push(row);
+            continue;
+        }
+        let heading : bool = words == "stages" || words.startsWith("slowest ");
+        rows.push({kind = if (heading) { yield BenchKind.Heading; } else { yield BenchKind.Plain; },
+                   text = line, percent = 0, place = ""});
+    }
+    return rows;
+}

@@ -1,0 +1,94 @@
+// What /proc says about a running program: memory, processor time, threads.
+import { readFile } from "fs";
+
+// Linux gives processor time in hundredths of a second.
+const TICKS_PER_SECOND : int = 100;
+export const HISTORY : int = 300;
+
+export struct Sample {
+    // Resident memory and its highest value, in KiB.
+    memory : long;
+    peak : long;
+    threads : int;
+    // Processor time used so far, in ticks.
+    ticks : long;
+}
+
+export struct Metrics {
+    memory : long[];
+    processor : int[];
+    threads : int[];
+    peak : long;
+    ticks : long;
+    takenAt : long;
+}
+
+export Metrics newMetrics() {
+    let memory : long[] = [];
+    let processor : int[] = [];
+    let threads : int[] = [];
+    return {memory = memory, processor = processor, threads = threads, peak = 0, ticks = 0,
+            takenAt = 0};
+}
+
+long numberAfter(text : string, name : string) {
+    let at : int = text.indexOf(name) ?? -1;
+    if (at < 0) {
+        return 0;
+    }
+    let rest : string = text.slice(at + name.length, text.length);
+    let end : int = rest.indexOf("\n") ?? rest.length;
+    let words : string[] = rest.slice(0, end).words();
+    if (words.isEmpty()) {
+        return 0;
+    }
+    return long.parse(words[0]) ?? 0;
+}
+
+// Null when the process is gone (or has ended and waits to be collected: it has no memory then).
+export opt<Sample> sampleProcess(pid : int) {
+    let base : string = "/proc/" + pid.toString();
+    let status : byte[] = readFile(base + "/status") catch e {
+        return null;
+    };
+    let stat : byte[] = readFile(base + "/stat") catch e {
+        return null;
+    };
+    let text : string = status as string;
+    let memory : long = numberAfter(text, "VmRSS:");
+    if (memory == 0) {
+        return null;
+    }
+    // the fields after the name, which may itself hold spaces and brackets
+    let line : string = stat as string;
+    let close : int = line.lastIndexOf(")") ?? -1;
+    let fields : string[] = line.slice(close + 2, line.length).words();
+    if (fields.length < 13) {
+        return null;
+    }
+    let ticks : long = (long.parse(fields[11]) ?? 0) + (long.parse(fields[12]) ?? 0);
+    return {memory = memory, peak = numberAfter(text, "VmHWM:"),
+            threads = numberAfter(text, "Threads:") as int, ticks = ticks};
+}
+
+void keep<T>(values : T[], value : T) {
+    values.push(value);
+    if (values.length > HISTORY) {
+        values.removeAt(0);
+    }
+}
+
+// `now` in nanoseconds. Percent of one processor: two busy threads give 200.
+export void record(metrics : Metrics, sample : Sample, now : long) {
+    let percent : long = 0;
+    if (metrics.takenAt > 0 && now > metrics.takenAt) {
+        percent = (sample.ticks - metrics.ticks) * 1000000000 * 100 /
+                  ((now - metrics.takenAt) * (TICKS_PER_SECOND as long));
+    }
+    metrics.ticks = sample.ticks;
+    metrics.takenAt = now;
+    metrics.peak = sample.peak;
+    keep(metrics.memory, sample.memory);
+    keep(metrics.processor, percent as<clamp> int);
+    keep(metrics.threads, sample.threads);
+}

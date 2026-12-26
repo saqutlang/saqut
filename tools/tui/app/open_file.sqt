@@ -1,0 +1,90 @@
+// Choosing a file: read it, ask for its symbols, watch its folder.
+import { watch, FileChange } from "fs";
+import { dirname } from "path";
+import { loadDocument, Document } from "../data/document.sqt";
+import { emptyOutline, askOutline, startServer } from "../data/lsp.sqt";
+import { Process } from "process";
+import { Model } from "model.sqt";
+import { Event, EventKind } from "event.sqt";
+import { forwardChanges, forwardBytes, discard } from "sources.sqt";
+
+const SLIDE : int = 8;
+
+Result<void> ensureServer(model : Model, events : channel<Event>) {
+    if (model.server.process != null) {
+        return;
+    }
+    let started : Process = startServer(model.server, model.compiler)?;
+    spawn forwardBytes(started.output, events, EventKind.ServerData, EventKind.ServerClosed);
+    spawn discard(started.errorOutput);
+    return;
+}
+
+void askSymbols(model : Model, events : channel<Event>, document : Document) {
+    if (!document.path.endsWith(".sqt") || document.lines.isEmpty()) {
+        model.outline = emptyOutline();
+        return;
+    }
+    ensureServer(model, events) catch e {
+        model.outline.problem = "no language server: " + e.message;
+        return;
+    };
+    askOutline(model.server, document.path, document.text) catch e {
+        model.outline.problem = "no language server: " + e.message;
+        return;
+    };
+    model.outline.waiting = true;
+    model.outline.problem = "";
+    model.waitedTicks = 0;
+}
+
+void stopWatching(model : Model) {
+    let old : channel<FileChange> = model.changes else {
+        return;
+    };
+    old.close();
+    model.changes = null;
+}
+
+void watchFolder(model : Model, events : channel<Event>, path : string) {
+    stopWatching(model);
+    model.watchNumber += 1;
+    let changes : channel<FileChange> = watch(dirname(path)) catch e {
+        return; // no refresh for this folder, the preview works
+    };
+    spawn forwardChanges(changes, events, model.watchNumber);
+    model.changes = changes;
+}
+
+export void openFile(model : Model, events : channel<Event>, path : string) {
+    let document : Document = loadDocument(path);
+    model.document = document;
+    model.console = false;
+    model.sourceTop = 0;
+    model.marked = -1;
+    model.symbol = 0;
+    model.symbolTop = 0;
+    model.outline = emptyOutline();
+    model.slide = SLIDE;
+    askSymbols(model, events, document);
+    watchFolder(model, events, path);
+}
+
+// The file changed on disk: read again, the view stays where it was.
+export void reloadFile(model : Model, events : channel<Event>) {
+    let old : Document = model.document else {
+        return;
+    };
+    let document : Document = loadDocument(old.path);
+    if (document.text == old.text && document.note == old.note) {
+        return;
+    }
+    model.document = document;
+    if (model.sourceTop >= document.lines.length) {
+        model.sourceTop = 0;
+    }
+    if (model.marked >= document.lines.length) {
+        model.marked = -1;
+    }
+    askSymbols(model, events, document);
+}

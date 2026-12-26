@@ -1,0 +1,38 @@
+// What the source area of the project shows before a file is chosen.
+import { Frame, drawClipped, paint } from "../screen/frame.sqt";
+import { TEXT, DIM, BACKGROUND, WARNING } from "../screen/color.sqt";
+import { widthOf } from "../screen/text.sqt";
+import { Box } from "layout.sqt";
+
+export struct Welcome {
+    versions : string;
+    files : string;
+    // The file the commands would work on, "" for none.
+    target : string;
+}
+
+void centered(frame : Frame, body : Box, row : int, text : string, color : int) {
+    if (row >= body.row + body.height) {
+        return;
+    }
+    let column : int = body.column + (body.width - widthOf(text)) / 2;
+    if (column < body.column + 1) {
+        column = body.column + 1;
+    }
+    drawClipped(frame, row, column, body.column + body.width, text, paint(color, BACKGROUND));
+}
+
+export void drawWelcome(frame : Frame, body : Box, welcome : Welcome) {
+    let row : int = body.row + (body.height - 8) / 2;
+    if (row < body.row) {
+        row = body.row;
+    }
+    centered(frame, body, row, welcome.versions, DIM);
+    centered(frame, body, row + 1, welcome.files, TEXT);
+    let target : string = if (welcome.target == "") { yield "choose a .sqt file in the folder"; }
+                          else { yield "commands work on " + welcome.target; };
+    centered(frame, body, row + 3, target, if (welcome.target == "") { yield WARNING; }
+                                           else { yield TEXT; });
+    centered(frame, body, row + 5, "↑↓ choose · ⏎ open · tab next pane", DIM);
+    centered(frame, body, row + 6, "o output · esc menu · q quit", DIM);
+}

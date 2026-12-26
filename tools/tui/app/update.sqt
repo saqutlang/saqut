@@ -1,0 +1,188 @@
+// One event changes the state. Timers it needs are started here.
+import { SIGHUP, SIGINT, SIGTERM, SIGCONT, SIGWINCH } from "process";
+import { size, Size } from "terminal";
+import { decode, giveUp, isWaiting } from "../input/decoder.sqt";
+import { InputEvent } from "../input/event.sqt";
+import { Model } from "model.sqt";
+import { Event, EventKind } from "event.sqt";
+import { after } from "sources.sqt";
+import { handleInput } from "input.sqt";
+import { reloadFile } from "open_file.sqt";
+import { jobData, jobStreamEnd, jobExit, jobTick } from "commands.sqt";
+import { isRunning, layoutOf } from "queries.sqt";
+import { followOutput, refreshFolder } from "actions.sqt";
+import { SWEEP_TICKS, NO_SWEEP } from "../views/logo.sqt";
+import { receive } from "../data/lsp.sqt";
+import { readDirectory, visibleRows, Node, NodeKind } from "../data/tree.sqt";
+import { Document } from "../data/document.sqt";
+import { dirname } from "path";
+import { Screen } from "screens.sqt";
+import { monotonicNanos } from "time";
+import { scrolledTo, bodyRows } from "../views/layout.sqt";
+
+const ESCAPE_WAIT : int = 40;
+const TICK : int = 35;
+const JOB_TICK : int = 100;
+// About eight seconds of ticks: a server that does not answer stops the spinner.
+const ANSWER_TICKS : int = 230;
+
+// Ticks only while something moves: an idle screen runs no timer.
+export void keepTicking(model : Model, events : channel<Event>) {
+    // the logo is only on the menu: a sweep nobody sees would wake the program for a second
+    if (model.screen != Screen.Menu) {
+        model.sweep = NO_SWEEP;
+    }
+    if (!model.ticking && (model.grown < 100 || model.slide > 0 || model.outline.waiting ||
+                           model.sweep != NO_SWEEP || isRunning(model))) {
+        model.ticking = true;
+        // a running command alone needs fewer frames than a movement
+        let moving : bool = model.grown < 100 || model.slide > 0 || model.outline.waiting ||
+                            model.sweep != NO_SWEEP;
+        spawn after(events, if (moving) { yield TICK; } else { yield JOB_TICK; }, EventKind.Tick,
+                    0);
+    }
+}
+
+void tick(model : Model, events : channel<Event>) {
+    model.ticking = false;
+    if (model.sweep != NO_SWEEP) {
+        model.sweep += 1;
+        if (model.sweep > SWEEP_TICKS) {
+            model.sweep = NO_SWEEP;
+        }
+    }
+    if (isRunning(model)) {
+        model.spinner += 1;
+        jobTick(model, events);
+        followOutput(model);
+    }
+    if (model.grown < 100) {
+        model.grown += 10;
+    }
+    model.slide = model.slide * 2 / 3;
+    if (model.outline.waiting) {
+        model.spinner += 1;
+        model.waitedTicks += 1;
+        if (model.waitedTicks > ANSWER_TICKS) {
+            model.outline.waiting = false;
+            model.outline.problem = "the language server does not answer";
+        }
+    }
+}
+
+// Something changed in the folder of the file in the preview.
+void changed(model : Model, events : channel<Event>, path : string) {
+    let folder : string = dirname(path);
+    for (const node : Node in model.entries) {
+        if (node.kind == NodeKind.Directory && node.open && node.path == folder) {
+            readDirectory(node);
+            model.entries = visibleRows(model.root);
+            if (model.entry >= model.entries.length) {
+                model.entry = model.entries.length - 1;
+            }
+            model.folderTop = scrolledTo(model.folderTop, -1, bodyRows(model.rows),
+                                         model.entries.length);
+            break;
+        }
+    }
+    let document : Document = model.document else {
+        return;
+    };
+    if (document.path == path) {
+        reloadFile(model, events);
+    }
+}
+
+void measure(model : Model) {
+    let now : Size = size() catch e {
+        return; // keep the last size
+    };
+    model.columns = now.columns;
+    model.rows = now.rows;
+    model.folderTop = scrolledTo(model.folderTop, model.entry, bodyRows(model.rows),
+                                 model.entries.length);
+}
+
+void applyInput(model : Model, events : channel<Event>, inputs : InputEvent[]) {
+    for (const input : InputEvent in inputs) {
+        handleInput(model, events, input);
+        if (model.quit) {
+            return;
+        }
+    }
+}
+
+void signal(model : Model, number : int) {
+    if (number == SIGWINCH || number == SIGCONT) {
+        measure(model);
+    } else if (number == SIGINT && monotonicNanos() < model.quietUntil) {
+        return; // meant for the editor
+    } else if (number == SIGHUP || number == SIGINT || number == SIGTERM) {
+        model.quit = true;
+        model.exitCode = 128 + number;
+    }
+}
+
+export void update(model : Model, events : channel<Event>, next : Event) {
+    switch (next.kind) {
+        case EventKind.Input: {
+            if (next.number != model.inputNumber) {
+                return;
+            }
+            applyInput(model, events, decode(model.decoder, next.data));
+            model.escapeTimer += 1;
+            if (isWaiting(model.decoder)) {
+                spawn after(events, ESCAPE_WAIT, EventKind.EscapeTimeout, model.escapeTimer);
+            }
+        }
+        case EventKind.InputClosed: {
+            model.quit = next.number == model.inputNumber;
+        }
+        case EventKind.EscapeTimeout: {
+            if (next.number == model.escapeTimer) {
+                applyInput(model, events, giveUp(model.decoder));
+            }
+        }
+        case EventKind.Signal: {
+            signal(model, next.number);
+        }
+        case EventKind.Tick: {
+            tick(model, events);
+        }
+        case EventKind.ServerData: {
+            receive(model.server, model.outline, next.data);
+            // a new reading may be shorter than the one scrolled through
+            if (model.symbol >= model.outline.symbols.length) {
+                model.symbol = 0;
+            }
+            if (model.symbolTop >= model.outline.symbols.length) {
+                model.symbolTop = 0;
+            }
+        }
+        case EventKind.ServerClosed: {
+            model.server.process = null;
+            model.server.uri = "";
+            model.outline.waiting = false;
+            model.outline.problem = "the language server stopped";
+        }
+        case EventKind.JobData: {
+            jobData(model, next.number, next.data);
+        }
+        case EventKind.JobStreamEnd: {
+            jobStreamEnd(model, events, next.number);
+            followOutput(model);
+        }
+        case EventKind.JobExit: {
+            jobExit(model, events, next.number, next.code);
+            followOutput(model);
+            // a build may have added a file
+            refreshFolder(model);
+        }
+        case EventKind.FileChanged: {
+            if (next.number == model.watchNumber) {
+                changed(model, events, next.data as string);
+            }
+        }
+    }
+    keepTicking(model, events);
+}

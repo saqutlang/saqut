@@ -1,0 +1,123 @@
+// The options of one command: which rows there are and what a choice does. No drawing here.
+import { Command, Request, newRequest, CPU_NAMES, DEFAULT_CPU, DEFAULT_LEVEL } from "request.sqt";
+import { dirname, stem, join } from "path";
+
+// What the menu starts that has a file and options.
+export enum Task {
+    Run,
+    Build,
+    Bench,
+    Profile
+}
+
+export enum RowKind {
+    File,
+    Cpu,
+    Level,
+    Output,
+    Profile,
+    Start
+}
+
+// `choice`: which processor for a Cpu row.
+export struct FormRow {
+    kind : RowKind;
+    choice : int;
+}
+
+export struct Form {
+    task : Task;
+    // Relative to the folder, "" while none is chosen.
+    file : string;
+    cpu : string;
+    level : int;
+    // Bench only.
+    profile : bool;
+    output : string;
+    // The user wrote the name: choosing another file keeps it.
+    renamed : bool;
+    cursor : int;
+}
+
+export string defaultOutput(file : string) {
+    if (file == "") {
+        return "";
+    }
+    let folder : string = dirname(file);
+    return if (folder == "." || folder == "") { yield stem(file); }
+           else { yield join([folder, stem(file)]); };
+}
+
+export Form newForm(task : Task, file : string) {
+    return {task = task, file = file, cpu = DEFAULT_CPU, level = DEFAULT_LEVEL, profile = true,
+            output = defaultOutput(file), renamed = false, cursor = 0};
+}
+
+export void chooseFile(form : Form, file : string) {
+    form.file = file;
+    if (!form.renamed) {
+        form.output = defaultOutput(file);
+    }
+}
+
+export FormRow[] rowsOf(task : Task) {
+    let rows : FormRow[] = [{kind = RowKind.File, choice = 0}];
+    if (task == Task.Build) {
+        for (let i : int = 0; i < CPU_NAMES.length; i += 1) {
+            rows.push({kind = RowKind.Cpu, choice = i});
+        }
+    }
+    if (task != Task.Profile) {
+        rows.push({kind = RowKind.Level, choice = 0});
+    }
+    if (task == Task.Build) {
+        rows.push({kind = RowKind.Output, choice = 0});
+    }
+    if (task == Task.Bench) {
+        rows.push({kind = RowKind.Profile, choice = 0});
+    }
+    rows.push({kind = RowKind.Start, choice = 0});
+    return rows;
+}
+
+export string taskName(task : Task) {
+    switch (task) {
+        case Task.Run: return "Run";
+        case Task.Build: return "Build";
+        case Task.Bench: return "Bench";
+        case Task.Profile: return "Profiling";
+    }
+    return "";
+}
+
+// Consistent with `saqut --help` and the cli page of the documentation.
+export string cpuDescription(name : string) {
+    switch (name) {
+        case "v1": return "every x86-64 computer (default)";
+        case "v2": return "newer level; not older computers";
+        case "v3": return "more instructions than v2";
+        case "v4": return "more than v3; needs AVX-512";
+        case "native": return "for computers like this one";
+        default: return "";
+    }
+    return "";
+}
+
+export Request requestOf(form : Form) {
+    let command : Command = switch (form.task) {
+        case Task.Run: yield Command.Run;
+        case Task.Build: yield Command.Build;
+        case Task.Bench: yield Command.Bench;
+        case Task.Profile: yield Command.Lab;
+    };
+    let request : Request = newRequest(command, form.file);
+    if (form.task != Task.Profile) {
+        request.level = form.level;
+    }
+    request.profile = form.task == Task.Bench && form.profile;
+    if (form.task == Task.Build) {
+        request.cpu = form.cpu;
+        request.output = form.output;
+    }
+    return request;
+}

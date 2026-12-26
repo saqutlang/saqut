@@ -1,0 +1,109 @@
+// The one event loop: wait, change the state, draw, and give the terminal back at the end.
+import { exec, signals, SIGHUP, SIGINT, SIGTERM, SIGCONT, SIGWINCH } from "process";
+import { size, Size } from "terminal";
+import { basename, join } from "path";
+import { openFile } from "open_file.sqt";
+import { Screen } from "screens.sqt";
+import { TerminalScreen, enterScreen, leaveScreen, present } from "../screen/terminal_screen.sqt";
+import { Model, newModel } from "model.sqt";
+import { forwardSignals } from "sources.sqt";
+import { startKeyboard, stopKeyboard } from "keyboard.sqt";
+import { runEditor } from "editor.sqt";
+import { SourcePlace } from "../data/source_place.sqt";
+import { update, keepTicking } from "update.sqt";
+import { stopServer } from "../data/lsp.sqt";
+import { endJob } from "commands.sqt";
+import { selectEntry } from "actions.sqt";
+import { Event, EventKind } from "event.sqt";
+import { render } from "render.sqt";
+
+const BATCH : int = 64;
+
+// Stops the whole process group, as Ctrl+Z does outside raw mode; goes on after `fg`.
+Result<void> suspend(model : Model, screen : TerminalScreen) {
+    leaveScreen(screen)?;
+    exec("kill", ["-s", "STOP", "0"])?;
+    enterScreen(screen)?;
+    model.suspend = false;
+    return;
+}
+
+Result<void> loop(model : Model, screen : TerminalScreen, events : channel<Event>) {
+    present(screen, render(model))?;
+    while (!model.quit) {
+        let next : Event = events.receive() else {
+            break;
+        };
+        update(model, events, next);
+        // command output alone does not draw: the next tick does, a few times a second is enough
+        let visible : bool = next.kind != EventKind.JobData;
+        // what is already waiting is handled before drawing: one frame for a fast wheel
+        for (let taken : int = 0; taken < BATCH && events.length > 0 && !model.quit; taken += 1) {
+            let more : Event = events.receive() else {
+                break;
+            };
+            update(model, events, more);
+            visible = visible || more.kind != EventKind.JobData;
+        }
+        if (model.suspend) {
+            suspend(model, screen)?;
+        }
+        if (model.edit != null && !model.quit) {
+            let place : SourcePlace = model.edit else { continue; };
+            model.edit = null;
+            runEditor(model, screen, events, place)?;
+            // the window may have changed size under the editor
+            let now : Size = size()?;
+            model.columns = now.columns;
+            model.rows = now.rows;
+            visible = true;
+        }
+        if (!model.quit && visible) {
+            present(screen, render(model))?;
+        }
+    }
+    return;
+}
+
+// The tree's selection goes to the file.
+export void selectFile(model : Model, path : string) {
+    for (let i : int = 0; i < model.entries.length; i += 1) {
+        if (model.entries[i].path == path) {
+            selectEntry(model, i);
+        }
+    }
+}
+
+// Returns the exit code. The threads that read input are still waiting: the caller ends the
+// program with `exit`.
+export Result<int> runScreen(screen : TerminalScreen, versions : string[], compiler : string,
+                             directory : string, file : string) {
+    let events : channel<Event> = channel<Event>(256);
+    let received : channel<int> = signals([SIGHUP, SIGINT, SIGTERM, SIGCONT, SIGWINCH])?;
+    enterScreen(screen)?;
+    let now : Size = size()?;
+    let model : Model = newModel(now.columns, now.rows, versions, compiler, directory,
+                                 basename(directory));
+    startKeyboard(model, events)?;
+    spawn forwardSignals(received, events);
+    // started on a file: the project, with that file
+    if (file != "") {
+        model.screen = Screen.Project;
+        model.lastFile = file;
+        openFile(model, events, join([directory, file]));
+        selectFile(model, join([directory, file]));
+    }
+    keepTicking(model, events);
+    loop(model, screen, events) catch e {
+        stopKeyboard(model);
+        endJob(model);
+        stopServer(model.server);
+        leaveScreen(screen)?;
+        return Error("tui: " + e.message, e);
+    };
+    stopKeyboard(model);
+    endJob(model);
+    stopServer(model.server);
+    leaveScreen(screen)?;
+    return model.exitCode;
+}

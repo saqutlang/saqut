@@ -1,0 +1,65 @@
+// What only the text report of `saqut lab -o` says, written when the program has ended or was
+// stopped: the waits of the whole run by kind, and who allocates.
+
+export struct ReportRow {
+    first : string;
+    second : string;
+    name : string;
+}
+
+export struct LabReport {
+    // waits, total ms, kind
+    kinds : ReportRow[];
+    // allocations, bytes, function
+    allocators : ReportRow[];
+}
+
+string[] wordsOf(line : string) {
+    let words : string[] = [];
+    for (const word : string in line.trim().split(" ")) {
+        if (word != "") {
+            words.push(word);
+        }
+    }
+    return words;
+}
+
+bool isNumber(word : string) {
+    double.parse(word) catch e {
+        return false;
+    };
+    return true;
+}
+
+// The rows under a table header: `numbers` numbers, then the name. Lines that are not rows
+// (notes under a row) are passed over; a line that is not indented ends the table.
+ReportRow[] tableAt(lines : string[], start : int, numbers : int) {
+    let rows : ReportRow[] = [];
+    for (let i : int = start; i < lines.length; i += 1) {
+        if (!lines[i].startsWith("  ")) {
+            break;
+        }
+        let words : string[] = wordsOf(lines[i]);
+        if (words.length <= numbers || !isNumber(words[0]) || !isNumber(words[1])) {
+            continue;
+        }
+        rows.push({first = words[0], second = words[1],
+                   name = words.slice(numbers, words.length).join(" ")});
+    }
+    return rows;
+}
+
+export LabReport parseReport(source : string) {
+    let lines : string[] = source.split("\n");
+    let kinds : ReportRow[] = [];
+    let allocators : ReportRow[] = [];
+    let report : LabReport = {kinds = kinds, allocators = allocators};
+    for (let i : int = 0; i < lines.length; i += 1) {
+        if (lines[i].startsWith("waiting (a wait")) {
+            report.kinds = tableAt(lines, i + 2, 2);
+        } else if (lines[i].startsWith("allocations:")) {
+            report.allocators = tableAt(lines, i + 2, 2);
+        }
+    }
+    return report;
+}

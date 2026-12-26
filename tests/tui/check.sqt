@@ -1,0 +1,22 @@
+// The smallest test helper: names what failed, exit code 1 when anything did.
+
+struct Tally {
+    passed : int;
+    failed : int;
+}
+
+let tally : Tally = {passed = 0, failed = 0};
+
+export void check(name : string, ok : bool) {
+    if (ok) {
+        tally.passed += 1;
+    } else {
+        tally.failed += 1;
+        print("FAIL: " + name);
+    }
+}
+
+export int finish(suite : string) {
+    print(suite + ": " + tally.passed.toString() + " passed, " + tally.failed.toString() + " failed");
+    return if (tally.failed == 0) { yield 0; } else { yield 1; };
+}

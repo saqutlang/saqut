@@ -1,0 +1,20 @@
+// One row of a list of the laboratory: the ground of the chosen one, and where a click lands.
+import { Frame, fill, drawText, paint } from "../screen/frame.sqt";
+import { TEXT, BACKGROUND, SELECTION, ACCENT, STYLE_SELECTED } from "../screen/color.sqt";
+import { Spot } from "spot.sqt";
+
+export struct RowLook {
+    ground : int;
+    style : int;
+}
+
+export RowLook listRow(frame : Frame, row : int, chosen : bool, action : string, spots : Spot[]) {
+    let look : RowLook = {ground = BACKGROUND, style = 0};
+    if (chosen) {
+        look = {ground = SELECTION, style = STYLE_SELECTED};
+        fill(frame, row, 0, 1, frame.columns, paint(TEXT, SELECTION, STYLE_SELECTED));
+        drawText(frame, row, 0, frame.columns, "▌", paint(ACCENT, SELECTION));
+    }
+    spots.push({row = row, first = 0, last = frame.columns - 1, action = action});
+    return look;
+}

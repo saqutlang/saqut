@@ -1,0 +1,13 @@
+// Stands in for a screen with a bug: enters the screen with the real code, then panics.
+import { TerminalScreen, enterScreen } from "../../tools/tui/screen/terminal_screen.sqt";
+import { ColorMode } from "../../tools/tui/screen/color.sqt";
+
+int main() {
+    let screen : TerminalScreen = {mode = ColorMode.Truecolor, shown = null};
+    enterScreen(screen) catch e {
+        return 2;
+    };
+    let nothing : int[] = [];
+    print(nothing[0]);
+    return 0;
+}

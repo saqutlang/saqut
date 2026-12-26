@@ -1,0 +1,34 @@
+// Opens a place in the user's editor and takes the screen back afterwards.
+import { env } from "sys";
+import { exec, ExecResult } from "process";
+import { monotonicNanos } from "time";
+import { TerminalScreen, enterScreen, leaveScreen } from "../screen/terminal_screen.sqt";
+import { SourcePlace } from "../data/source_place.sqt";
+import { Model } from "model.sqt";
+import { Event } from "event.sqt";
+import { startKeyboard, stopKeyboard } from "keyboard.sqt";
+
+// Ctrl+C typed in an editor reaches the screen too: a moment's worth of it is not ours.
+const AFTER : long = 300000000;
+
+export bool hasEditor() {
+    return (env("EDITOR") ?? "") != "";
+}
+
+// `$EDITOR +line file`, as vi, nano and emacs take it. The editor's words are split like a shell
+// splits them.
+export Result<void> runEditor(model : Model, screen : TerminalScreen, events : channel<Event>,
+                              place : SourcePlace) {
+    stopKeyboard(model);
+    leaveScreen(screen)?;
+    let line : string = "+" + (place.line + 1).toString();
+    let ran : ExecResult = exec("sh", ["-c", "exec $EDITOR \"$@\" </dev/tty >/dev/tty 2>&1", "sh",
+                                       line, place.path])?;
+    enterScreen(screen)?;
+    if (ran.code != 0) {
+        model.message = "the editor ended with exit " + ran.code.toString();
+    }
+    model.quietUntil = monotonicNanos() + AFTER;
+    startKeyboard(model, events)?;
+    return;
+}

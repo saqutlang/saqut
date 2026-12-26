@@ -1,0 +1,51 @@
+// The screen itself; `main.sqt` and `saqut-tui` start it.
+import { exec, exit, ExecResult } from "process";
+import { isTTY } from "terminal";
+import { write } from "stdout";
+import { args } from "sys";
+import { realPath, isDirectory, isFile } from "fs";
+import { basename, dirname } from "path";
+import { TerminalScreen } from "screen/terminal_screen.sqt";
+import { detectColorMode } from "screen/color.sqt";
+import { compilerPath, compilerVersion, systemName } from "data/versions.sqt";
+import { runScreen } from "app/loop.sqt";
+
+// What `saqut` alone does when there is no terminal: the help, exit code 2.
+Result<void> printHelp(compiler : string) {
+    let help : ExecResult = exec(compiler, ["help"])?;
+    write(help.output as string)?;
+    return;
+}
+
+int main() {
+    let compiler : string = compilerPath();
+    if (!isTTY()) {
+        printHelp(compiler) catch e {
+            print(e.message);
+        };
+        return 2;
+    }
+    let screen : TerminalScreen = {mode = detectColorMode(), shown = null};
+    let versions : string[] = [compilerVersion(compiler), systemName()];
+    let arguments : string[] = args();
+    let asked : string = if (arguments.isEmpty()) { yield "."; } else { yield arguments[0]; };
+    let path : string = realPath(asked) catch e {
+        print(e.message);
+        return 2;
+    };
+    let directory : string = path;
+    let file : string = "";
+    if (path.endsWith(".sqt") && isFile(path)) {
+        directory = dirname(path);
+        file = basename(path);
+    } else if (!isDirectory(path)) {
+        print("not a directory or a .sqt file: " + asked);
+        return 2;
+    }
+    let code : int = runScreen(screen, versions, compiler, directory, file) catch e {
+        print(e.message);
+        yield 2;
+    };
+    exit(code);
+    return code;
+}

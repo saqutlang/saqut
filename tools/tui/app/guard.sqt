@@ -1,0 +1,54 @@
+// A program cannot give the terminal back after its own panic, so the screen runs below the
+// script `saqut-tui`, which does, and this process only waits for it.
+import { startProcess, signals, exec, Process, SIGHUP, SIGINT, SIGTERM } from "process";
+import { readFile, isFile } from "fs";
+import { dirname, join } from "path";
+import { args } from "sys";
+
+// The folder of the `main.sqt` this process was started with, "" for a compiled screen.
+string screenFolder() {
+    let line : byte[] = readFile("/proc/self/cmdline") catch e {
+        return "";
+    };
+    // the words end with a zero byte each, which a string cannot hold
+    let start : int = 0;
+    for (let i : int = 0; i < line.length; i += 1) {
+        if ((line[i] as int) != 0) {
+            continue;
+        }
+        let word : string = line.slice(start, i) as string;
+        start = i + 1;
+        if (word == "--") {
+            break;
+        }
+        if (word.endsWith("main.sqt")) {
+            return dirname(word);
+        }
+    }
+    return "";
+}
+
+void forward(received : channel<int>, pid : int) {
+    for (const number : int in received) {
+        exec("kill", ["-s", number.toString(), pid.toString()]) catch e {
+            return;
+        };
+    }
+}
+
+// The exit code of the screen.
+export Result<int> handOver(compiler : string) {
+    let folder : string = screenFolder();
+    let script : string = join([folder, "saqut-tui"]);
+    if (folder == "" || !isFile(script)) {
+        return Error("saqut-tui is not beside main.sqt: run `saqut <folder>/main.sqt`");
+    }
+    // the shell takes the terminal itself: the pipes it is started with stay empty
+    let line : string[] = ["-c", "SAQUT=$1; export SAQUT; shift; exec sh \"$@\" </dev/tty >/dev/tty 2>&1",
+                           "sh", compiler, script];
+    let received : channel<int> = signals([SIGHUP, SIGINT, SIGTERM])?;
+    let screen : Process = startProcess("sh", line.concat(args()))?;
+    spawn forward(received, screen.pid());
+    screen.input.close();
+    return screen.wait()?;
+}

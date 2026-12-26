@@ -1,0 +1,36 @@
+// Puts frames on the real terminal and gives the terminal back.
+import { write } from "stdout";
+import { setRaw } from "terminal";
+import { Frame } from "frame.sqt";
+import { ColorMode } from "color.sqt";
+import { frameDifference } from "diff.sqt";
+import { ENTER_SCREEN, LEAVE_SCREEN } from "modes.sqt";
+
+export struct TerminalScreen {
+    mode : ColorMode;
+    shown : opt<Frame>;
+}
+
+// Raw mode first: it fails when the input is not a terminal, before anything is written.
+export Result<void> enterScreen(screen : TerminalScreen) {
+    setRaw(true)?;
+    write(ENTER_SCREEN)?;
+    screen.shown = null; // the next frame is written whole
+    return;
+}
+
+export Result<void> leaveScreen(screen : TerminalScreen) {
+    write(LEAVE_SCREEN)?;
+    setRaw(false)?;
+    screen.shown = null;
+    return;
+}
+
+export Result<void> present(screen : TerminalScreen, frame : Frame) {
+    let changes : string = frameDifference(screen.shown, frame, screen.mode);
+    if (changes != "") {
+        write(changes)?;
+    }
+    screen.shown = frame;
+    return;
+}

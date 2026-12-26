@@ -1,0 +1,58 @@
+// "How many times may the program run?": a box over the screen, asked before a bench starts.
+import { Frame, fill, drawText, drawClipped, paint } from "../screen/frame.sqt";
+import { TEXT, DIM, SURFACE, SELECTION, ACCENT, STYLE_BOLD, STYLE_SELECTED }
+    from "../screen/color.sqt";
+import { Spot } from "spot.sqt";
+
+export const RUN_CHOICES : int[] = [1, 10, 1000];
+
+string labelOf(runs : int) {
+    return if (runs == 1) { yield "once"; } else { yield runs.toString() + " times"; };
+}
+
+// `command`: what will be run with the chosen answer. `levels`: how many builds run that often.
+// `fixed`: "" to choose, else the number of runs there is no choice about.
+export void drawQuestion(frame : Frame, chosen : int, command : string, levels : int,
+                         fixed : string, spots : Spot[]) {
+    let width : int = if (frame.columns < 76) { yield frame.columns - 2; } else { yield 74; };
+    let height : int = 11;
+    let left : int = (frame.columns - width) / 2;
+    let top : int = if (frame.rows > height + 2) { yield (frame.rows - height) / 2; }
+                    else { yield 1; };
+    fill(frame, top, left, height, width, paint(TEXT, SURFACE));
+    let column : int = left + 2;
+    let right : int = left + width - 1;
+    drawClipped(frame, top + 1, column, right,
+                if (fixed == "") { yield "How many times may the program run?"; }
+                else { yield "This runs your program several times."; },
+                paint(TEXT, SURFACE, STYLE_BOLD));
+    if (fixed != "") {
+        fill(frame, top + 3, left, 1, width, paint(TEXT, SELECTION, STYLE_SELECTED));
+        drawText(frame, top + 3, left, right, "▌", paint(ACCENT, SELECTION));
+        drawClipped(frame, top + 3, column, right, fixed + " · Enter runs it",
+                    paint(TEXT, SELECTION, STYLE_SELECTED));
+        spots.push({row = top + 3, first = left, last = right, action = "runs:0"});
+    }
+    for (let i : int = 0; fixed == "" && i < RUN_CHOICES.length; i += 1) {
+        let row : int = top + 3 + i;
+        let ground : int = SURFACE;
+        let style : int = 0;
+        if (i == chosen) {
+            ground = SELECTION;
+            style = STYLE_SELECTED;
+            fill(frame, row, left, 1, width, paint(TEXT, ground, style));
+            drawText(frame, row, left, right, "▌", paint(ACCENT, ground));
+        }
+        drawClipped(frame, row, column, right, labelOf(RUN_CHOICES[i]),
+                    paint(TEXT, ground, style));
+        spots.push({row = row, first = left, last = right, action = "runs:" + i.toString()});
+    }
+    drawClipped(frame, top + 7, column, right,
+                "whatever it does (files, network) happens that many times",
+                paint(DIM, SURFACE));
+    if (levels > 1 && fixed == "") {
+        drawClipped(frame, top + 8, column, right,
+                    "-O0 and -O3 each run it that often: twice that in all", paint(DIM, SURFACE));
+    }
+    drawClipped(frame, top + 9, column, right, command, paint(ACCENT, SURFACE));
+}

@@ -1,0 +1,248 @@
+// State to frame. No terminal is needed.
+import { monotonicNanos } from "time";
+import { basename } from "path";
+import { Frame, newFrame } from "../screen/frame.sqt";
+import { drawHeader } from "../views/header.sqt";
+import { drawFooter, Hint } from "../views/footer.sqt";
+import { drawToolbar } from "../views/toolbar.sqt";
+import { isTooSmall, drawTooSmall } from "../views/too_small.sqt";
+import { Layout, Box, Pane } from "../views/layout.sqt";
+import { drawTitle, bodyOf } from "../views/panel.sqt";
+import { drawFolder } from "../views/folder_view.sqt";
+import { drawSymbols } from "../views/symbols_view.sqt";
+import { drawSource } from "../views/source_view.sqt";
+import { drawWelcome, Welcome } from "../views/welcome.sqt";
+import { drawConsole, jobStatus } from "../views/console.sqt";
+import { Spot } from "../views/spot.sqt";
+import { Document } from "../data/document.sqt";
+import { Job, Phase } from "../data/job_state.sqt";
+import { commandName } from "../data/request.sqt";
+import { Model } from "model.sqt";
+import { layoutOf, isRunning, targetFile, consoleBox } from "queries.sqt";
+import { Screen } from "screens.sqt";
+import { Command } from "../data/request.sqt";
+import { hasRows } from "../data/result.sqt";
+import { onResult } from "bench_actions.sqt";
+import { drawMenu, menuBox } from "../views/menu.sqt";
+import { drawOptions, optionsBox } from "../views/options.sqt";
+import { drawDocs, docsBox } from "../views/docs.sqt";
+import { drawLab } from "../views/lab_view.sqt";
+import { commandText, fixedRuns, Request } from "../data/request.sqt";
+import { drawQuestion, RUN_CHOICES } from "../views/question.sqt";
+import { rowsOf, RowKind } from "../data/form.sqt";
+
+export const SPINNER : string[] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+
+// A pane that is sliding in starts further right and is cut at its own right edge.
+Box slid(box : Box, offset : int) {
+    if (offset >= box.width) {
+        return {row = box.row, column = box.column + box.width, height = box.height, width = 0};
+    }
+    return {row = box.row, column = box.column + offset, height = box.height,
+            width = box.width - offset};
+}
+
+void drawWelcomeArea(frame : Frame, model : Model, box : Box) {
+    let count : string = model.sources.files.length.toString() +
+                         (if (model.sources.more) { yield "+"; } else { yield ""; });
+    let files : string = count + (if (model.sources.files.length == 1) { yield " .sqt file"; }
+                                  else { yield " .sqt files"; }) + " in this folder";
+    let target : string = targetFile(model);
+    if (target != "") {
+        target = basename(target);
+    }
+    let welcome : Welcome = {versions = model.versions.join(" · "), files = files,
+                             target = target};
+    drawWelcome(frame, box, welcome);
+}
+
+void drawMain(frame : Frame, model : Model, layout : Layout) {
+    let box : Box = layout.source else {
+        return;
+    };
+    if (model.console && model.job != null) {
+        let job : Job = model.job else { return; };
+        drawConsole(frame, box, job, model.tab, model.consoleTop, model.chosen,
+                    model.focus == Pane.Source, monotonicNanos(),
+                    SPINNER[model.spinner % SPINNER.length], model.spots);
+    } else if (model.document != null) {
+        let document : Document = model.document else { return; };
+        let shown : Box = slid(box, model.slide);
+        drawTitle(frame, shown, basename(document.path), model.focus == Pane.Source);
+        drawSource(frame, bodyOf(shown), document, model.sourceTop, model.marked);
+    } else {
+        drawWelcomeArea(frame, model, box);
+    }
+}
+
+void drawPanes(frame : Frame, model : Model) {
+    let layout : Layout = layoutOf(model);
+    if (layout.folder != null) {
+        let box : Box = layout.folder else { return; };
+        drawTitle(frame, box, model.root.name, model.focus == Pane.Folder);
+        drawFolder(frame, bodyOf(box), model.entries, model.folderTop, model.entry);
+    }
+    if (layout.symbols != null) {
+        let box : Box = slid(layout.symbols else { return; }, model.slide);
+        drawTitle(frame, box, "symbols", model.focus == Pane.Symbols);
+        drawSymbols(frame, bodyOf(box), model.outline, model.symbolTop, model.symbol,
+                    SPINNER[model.spinner % SPINNER.length]);
+    }
+    drawMain(frame, model, layout);
+}
+
+string statusOf(model : Model) {
+    let job : Job = model.job else {
+        return "";
+    };
+    return commandName(job.command) + ": " + jobStatus(job, monotonicNanos());
+}
+
+Hint hint(keys : string, label : string, action : string) {
+    return {keys = keys, label = label, action = action};
+}
+
+// The first tab of a command from the menu.
+string resultName(model : Model) {
+    let job : Job = model.job else {
+        return "monitor";
+    };
+    return if (hasRows(job.command)) { yield "result"; } else { yield "monitor"; };
+}
+
+// The keys of the screen shown, on the bottom line.
+Hint[] hintsOf(model : Model) {
+    switch (model.screen) {
+        case Screen.Menu:
+            return [hint("↑↓", "move", ""), hint("⏎", "open", ""), hint("q", "quit", "quit")];
+        case Screen.Project:
+            return [hint("↑↓", "move", "down"), hint("⏎", "open", "open"),
+                    hint("tab", "panel", "panel"), hint("o", "output", "console"),
+                    hint("esc", "menu", "menu"), hint("q", "quit", "quit")];
+        case Screen.Options:
+            if (model.picker.open) {
+                return [hint("↑↓", "move", ""), hint("⏎", "choose", ""), hint("esc", "back", "back"),
+                        hint("q", "quit", "quit")];
+            }
+            // on the output name `q` is a letter of it
+            if (rowsOf(model.form.task)[model.form.cursor].kind == RowKind.Output) {
+                return [hint("type", "the name", ""), hint("⏎", "done", ""),
+                        hint("esc", "menu", "back"), hint("ctrl+c", "quit", "quit")];
+            }
+            return [hint("↑↓", "move", ""), hint("←→", "change", ""), hint("⏎", "choose", ""),
+                    hint("esc", "menu", "back"), hint("q", "quit", "quit")];
+        case Screen.Running: {
+            let first : Hint = if (isRunning(model)) { yield hint("s", "STOP", "stop"); }
+                               else { yield hint("esc", "back to the options", "back"); };
+            if (onResult(model)) {
+                return [first, hint("t", "compare", "compare"), hint("⏎", "show line", ""),
+                        hint("e", "editor", "editor"), hint("o", "output", "output"),
+                        hint("m", "result", "monitor"), hint("q", "quit", "quit")];
+            }
+            return [first, hint("o", "output", "output"), hint("m", resultName(model), "monitor"),
+                    hint("q", "quit", "quit")];
+        }
+        case Screen.Lab: {
+            if (model.lab.asking) {
+                return [hint("⏎", "write", ""), hint("esc", "cancel", "")];
+            }
+            let first : Hint = if (isRunning(model)) { yield hint("s", "STOP", "stop"); }
+                               else { yield hint("esc", "back", "back"); };
+            return [first, hint("⏎", "show line", ""), hint("e", "editor", ""),
+                    hint("/", "search", ""), hint("k", "sort", ""), hint("w", "write", "write"),
+                    hint("q", "quit", "quit")];
+        }
+        case Screen.Docs:
+            if (model.docs.searching) {
+                return [hint("⏎", "search", ""), hint("esc", "cancel", "back")];
+            }
+            return [hint("↑↓", "move", ""), hint("⏎", "read", ""), hint("/", "search", "search"),
+                    hint("esc", "back", "back"), hint("q", "quit", "quit")];
+    }
+    return [hint("q", "quit", "quit")];
+}
+
+void drawLabScreen(frame : Frame, model : Model) {
+    let job : Job = model.job else {
+        return;
+    };
+    let running : bool = job.phase != Phase.Done;
+    drawLab(frame, model.lab, job.log, jobStatus(job, monotonicNanos()), commandText(job.request),
+            running, !running && job.code != 0, model.spots);
+}
+
+// The question of `w` in place of a message.
+string messageOf(model : Model) {
+    if (model.screen == Screen.Lab && model.lab.asking) {
+        if (model.lab.replace) {
+            return model.lab.name + " is there already: press y to write over it";
+        }
+        return "write the report to: " + model.lab.name + "▏";
+    }
+    return model.message;
+}
+
+void drawScreen(frame : Frame, model : Model) {
+    switch (model.screen) {
+        case Screen.Menu:
+            drawMenu(frame, menuBox(frame.columns, frame.rows), model.menuChoice, model.sweep,
+                     model.features.lab, model.spots);
+        case Screen.Project: {
+            drawToolbar(frame, 2, isRunning(model), statusOf(model), model.spots);
+            drawPanes(frame, model);
+        }
+        case Screen.Options:
+            drawOptions(frame, optionsBox(frame.columns, frame.rows), model.form, model.picker,
+                        model.sources, model.hostLevel, model.spots);
+        case Screen.Running:
+            if (model.job != null) {
+                let job : Job = model.job else { return; };
+                drawConsole(frame, consoleBox(model), job, model.tab, model.consoleTop,
+                            model.chosen, true, monotonicNanos(),
+                            SPINNER[model.spinner % SPINNER.length], model.spots);
+            }
+        case Screen.Lab:
+            drawLabScreen(frame, model);
+        case Screen.Docs:
+            drawDocs(frame, docsBox(frame.columns, frame.rows), model.docs, model.spots);
+    }
+}
+
+Hint[] askedHints() {
+    return [hint("↑↓", "choose", ""), hint("⏎", "run", ""), hint("esc", "do not run", "")];
+}
+
+// The question lies over the screen, and only it can be clicked.
+void drawAsked(frame : Frame, model : Model) {
+    let request : Request = model.question else { return; };
+    let fixed : string = "";
+    if (model.features.runs) {
+        request.runs = RUN_CHOICES[model.runsChoice];
+    } else {
+        request.runs = 0;
+        fixed = fixedRuns(request);
+    }
+    let spots : Spot[] = [];
+    model.spots = spots;
+    let levels : int = if (request.command == Command.CompareBench) { yield 2; }
+                       else { yield 1; };
+    drawQuestion(frame, model.runsChoice, commandText(request), levels, fixed, model.spots);
+}
+
+export Frame render(model : Model) {
+    let frame : Frame = newFrame(model.columns, model.rows);
+    let spots : Spot[] = [];
+    model.spots = spots;
+    if (isTooSmall(frame)) {
+        drawTooSmall(frame);
+        return frame;
+    }
+    drawHeader(frame, model.versions, model.grown);
+    drawScreen(frame, model);
+    if (model.question != null) {
+        drawAsked(frame, model);
+    }
+    drawFooter(frame, if (model.question != null) { yield askedHints(); }
+                      else { yield hintsOf(model); }, messageOf(model), model.spots);
+    return frame;
+}

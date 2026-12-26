@@ -1,0 +1,8 @@
+#!/bin/sh
+# Stands for an editor: writes its arguments down, then needs a line typed on the terminal to end,
+# so the test sees that the terminal is its own.
+echo "$@" > "$EDITOR_NOTES"
+printf 'FAKE EDITOR\r\n'
+stty -g >/dev/null
+IFS= read -r typed
+echo "$typed" >> "$EDITOR_NOTES"

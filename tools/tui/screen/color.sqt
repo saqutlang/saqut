@@ -1,0 +1,146 @@
+// The palette of the site and how a color is written for the terminal at hand (docs/PLAN.md,
+// terminal screen). A color is 0xRRGGBB; DEFAULT_COLOR leaves the terminal's own.
+import { env } from "sys";
+
+export const DEFAULT_COLOR : int = -1;
+
+// Every color of the screen has its name here. Close to the dark theme of VS Code: gray grounds,
+// light gray text, one blue accent; red only for errors, yellow only for warnings.
+export const BACKGROUND : int = 1973790; // #1e1e1e
+export const SURFACE : int = 2434342; // #252526, bars and titles
+export const SELECTION : int = 3618621; // #37373d, the selected row
+export const BORDER : int = 3947580; // #3c3c3c
+export const TEXT : int = 13421772; // #cccccc
+export const DIM : int = 8750469; // #858585
+export const ACCENT : int = 3642623; // #3794ff
+export const ACCENT_LIGHT : int = 10280190; // #9cdcfe, the second tone of the logo
+export const ERROR : int = 16025457; // #f48771
+export const WARNING : int = 13412096; // #cca700
+
+// Source code, as VS Code Dark+ colors it.
+export const SYNTAX_PLAIN : int = 13948116; // #d4d4d4
+export const SYNTAX_KEYWORD : int = 5676246; // #569cd6
+export const SYNTAX_TYPE : int = 5163440; // #4ec9b0
+export const SYNTAX_CALL : int = 14474410; // #dcdcaa
+export const SYNTAX_TEXT : int = 13537656; // #ce9178
+export const SYNTAX_NUMBER : int = 11914920; // #b5cea8
+export const SYNTAX_COMMENT : int = 6986069; // #6a9955
+
+export enum ColorMode {
+    None,
+    Palette,
+    Truecolor
+}
+
+export ColorMode colorModeOf(noColor : opt<string>, colorTerm : opt<string>) {
+    if (noColor != null && (noColor ?? "") != "") {
+        return ColorMode.None;
+    }
+    let term : string = colorTerm ?? "";
+    if (term == "truecolor" || term == "24bit") {
+        return ColorMode.Truecolor;
+    }
+    return ColorMode.Palette;
+}
+
+export ColorMode detectColorMode() {
+    return colorModeOf(env("NO_COLOR"), env("COLORTERM"));
+}
+
+export int mix(from_ : int, to : int, step : int, steps : int) {
+    if (steps <= 0) {
+        return from_;
+    }
+    let result : int = 0;
+    for (let shift = 16; shift >= 0; shift -= 8) {
+        let a : int = (from_ >> shift) & 255;
+        let b : int = (to >> shift) & 255;
+        result = result | ((a + (b - a) * step / steps) << shift);
+    }
+    return result;
+}
+
+int cubeStep(value : int) {
+    if (value < 48) {
+        return 0;
+    }
+    if (value < 115) {
+        return 1;
+    }
+    return (value - 35) / 40;
+}
+
+int cubeValue(step : int) {
+    if (step == 0) {
+        return 0;
+    }
+    return 55 + step * 40;
+}
+
+int distance(red : int, green : int, blue : int, r : int, g : int, b : int) {
+    return (red - r) * (red - r) + (green - g) * (green - g) + (blue - b) * (blue - b);
+}
+
+// The nearest of the 256 colors: the 6x6x6 cube or the gray ramp.
+export int paletteIndex(color : int) {
+    let red : int = (color >> 16) & 255;
+    let green : int = (color >> 8) & 255;
+    let blue : int = color & 255;
+    let r : int = cubeStep(red);
+    let g : int = cubeStep(green);
+    let b : int = cubeStep(blue);
+    let average : int = (red + green + blue) / 3;
+    let gray : int = (average - 3) / 10;
+    if (gray > 23) {
+        gray = 23;
+    }
+    if (gray < 0) {
+        gray = 0;
+    }
+    let level : int = 8 + gray * 10;
+    if (distance(red, green, blue, level, level, level) <
+        distance(red, green, blue, cubeValue(r), cubeValue(g), cubeValue(b))) {
+        return 232 + gray;
+    }
+    return 16 + 36 * r + 6 * g + b;
+}
+
+string colorParameters(mode : ColorMode, color : int, base : string) {
+    if (color == DEFAULT_COLOR) {
+        return "";
+    }
+    if (mode == ColorMode.Truecolor) {
+        return ";" + base + ";2;" + ((color >> 16) & 255).toString() + ";" +
+               ((color >> 8) & 255).toString() + ";" + (color & 255).toString();
+    }
+    return ";" + base + ";5;" + paletteIndex(color).toString();
+}
+
+export const STYLE_BOLD : int = 1;
+export const STYLE_DIM : int = 2;
+export const STYLE_UNDERLINE : int = 4;
+export const STYLE_REVERSE : int = 8;
+// The row the cursor is on: shown by color, and by reverse video when there is no color.
+export const STYLE_SELECTED : int = 16;
+
+// The whole SGR sequence: it starts from a reset, so nothing is left over from the cell before.
+export string sgr(mode : ColorMode, foreground : int, background : int, style : int) {
+    let parameters : string = "0";
+    if ((style & STYLE_BOLD) != 0) {
+        parameters += ";1";
+    }
+    if ((style & STYLE_DIM) != 0) {
+        parameters += ";2";
+    }
+    if ((style & STYLE_UNDERLINE) != 0) {
+        parameters += ";4";
+    }
+    if ((style & STYLE_REVERSE) != 0 || ((style & STYLE_SELECTED) != 0 && mode == ColorMode.None)) {
+        parameters += ";7";
+    }
+    if (mode != ColorMode.None) {
+        parameters += colorParameters(mode, foreground, "38");
+        parameters += colorParameters(mode, background, "48");
+    }
+    return "\x1b[" + parameters + "m";
+}

@@ -1,0 +1,44 @@
+// Writes only the cells that changed since the frame on the screen, as one piece.
+import { Frame } from "frame.sqt";
+import { ColorMode, sgr } from "color.sqt";
+
+bool sameCell(a : Frame, b : Frame, at : int) {
+    return a.letters[at] == b.letters[at] && a.foreground[at] == b.foreground[at] &&
+           a.background[at] == b.background[at] && a.style[at] == b.style[at];
+}
+
+// Without a previous frame of the same size the screen is cleared and every cell is written.
+// An empty string means nothing changed.
+export string frameDifference(previous : opt<Frame>, next : Frame, mode : ColorMode) {
+    let old : Frame = previous ?? next;
+    let full : bool = previous == null || old.columns != next.columns || old.rows != next.rows;
+    let pieces : string[] = [];
+    let style : string = "";
+    for (let row : int = 0; row < next.rows; row += 1) {
+        let cursor : int = -1; // the column the terminal's cursor is known to be at
+        for (let column : int = 0; column < next.columns; column += 1) {
+            let at : int = row * next.columns + column;
+            let letter : string = next.letters[at];
+            if (letter == "" || (!full && sameCell(old, next, at))) {
+                continue;
+            }
+            if (cursor != column) {
+                pieces.push("\x1b[" + (row + 1).toString() + ";" + (column + 1).toString() + "H");
+            }
+            let wanted : string = sgr(mode, next.foreground[at], next.background[at],
+                                      next.style[at]);
+            if (wanted != style) {
+                pieces.push(wanted);
+                style = wanted;
+            }
+            pieces.push(letter);
+            // after anything but plain ASCII the terminal may disagree about the width
+            cursor = if (letter.byteLength == 1) { yield column + 1; } else { yield -1; };
+        }
+    }
+    if (pieces.isEmpty()) {
+        return "";
+    }
+    let clear : string = if (full) { yield "\x1b[0m\x1b[2J"; } else { yield ""; };
+    return "\x1b[?2026h" + clear + pieces.join("") + "\x1b[0m\x1b[?2026l";
+}

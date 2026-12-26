@@ -1,0 +1,67 @@
+// What the laboratory screen knows: the last picture, the report once there is one, and what the
+// user chose to look at.
+import { Map } from "map";
+import { LabPicture } from "lab_picture.sqt";
+import { LabReport } from "lab_report.sqt";
+import { Column } from "call_tree.sqt";
+
+export enum LabTab {
+    Calls,
+    Channels,
+    Threads,
+    CCalls,
+    Memory,
+    Output
+}
+
+export const TAB_COUNT : int = 6;
+// Memory samples kept for the graph, four a second.
+export const MEMORY_HISTORY : int = 400;
+
+export struct Cursor {
+    chosen : int;
+    top : int;
+}
+
+export struct LabState {
+    // The temporary folder with the live picture and the report, "" for none.
+    folder : string;
+    picture : opt<LabPicture>;
+    report : opt<LabReport>;
+    // The report as written, for `w`.
+    reportText : string;
+    // Why there is no picture, or what is wrong with the last one.
+    problem : string;
+    tab : LabTab;
+    cursors : Cursor[];
+    memory : long[];
+    // When each was taken, milliseconds of the run.
+    memoryAt : double[];
+    // The rows of the tree that are open. Follows the busiest path until the user opens or closes.
+    open : Map<string, bool>;
+    manual : bool;
+    sort : Column;
+    search : string;
+    // The row of the tree that is chosen, by its key: rows move when a new picture comes.
+    picked : string;
+    searching : bool;
+    // 0: one second, 1: ten, 2: a minute, 3: the whole run.
+    window : int;
+    // The name being asked for `w`, and whether an existing file waits for a yes.
+    asking : bool;
+    name : string;
+    replace : bool;
+}
+
+export LabState newLabState() {
+    let cursors : Cursor[] = [];
+    for (let i : int = 0; i < TAB_COUNT; i += 1) {
+        cursors.push({chosen = 0, top = 0});
+    }
+    let memory : long[] = [];
+    let memoryAt : double[] = [];
+    return {folder = "", picture = null, report = null, reportText = "", problem = "",
+            tab = LabTab.Calls, cursors = cursors, memory = memory, memoryAt = memoryAt,
+            open = new Map<string, bool>(), manual = false, sort = Column.Total, search = "", picked = "",
+            searching = false, window = 2, asking = false, name = "", replace = false};
+}

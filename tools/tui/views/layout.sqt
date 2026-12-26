@@ -1,0 +1,106 @@
+// Where the panes are for a screen of this size. Pure: drawing and mouse use the same answer.
+
+export enum Pane {
+    Folder,
+    Symbols,
+    Source
+}
+
+export struct Box {
+    row : int;
+    column : int;
+    height : int;
+    width : int;
+}
+
+// A pane that does not fit is null.
+export struct Layout {
+    folder : opt<Box>;
+    symbols : opt<Box>;
+    source : opt<Box>;
+}
+
+// Header, rule and toolbar.
+export const TOP : int = 3;
+// Rows of a pane below its title.
+export int bodyRows(rows : int) {
+    return rows - TOP - 2;
+}
+
+const WIDE : int = 100;
+const MEDIUM : int = 80;
+
+int limit(value : int, low : int, high : int) {
+    if (value < low) {
+        return low;
+    }
+    if (value > high) {
+        return high;
+    }
+    return value;
+}
+
+// Three panes side by side; two below 100 columns (the folder and the pane in focus), one below 80.
+// Without `split` the symbols and source panes are one area (`source`): welcome and console.
+export Layout layoutFor(columns : int, rows : int, focus : Pane, split : bool) {
+    let top : int = TOP;
+    let height : int = rows - top - 1;
+    let layout : Layout = {};
+    let whole : Box = {row = top, column = 0, height = height, width = columns};
+    if (!split && columns >= MEDIUM) {
+        let folder : int = limit(columns * 23 / 100, 24, 36);
+        layout.folder = {row = top, column = 0, height = height, width = folder};
+        layout.source = {row = top, column = folder + 1, height = height,
+                         width = columns - folder - 1};
+    } else if (columns >= WIDE) {
+        let folder : int = limit(columns * 23 / 100, 24, 36);
+        let symbols : int = limit(columns * 30 / 100, 30, 46);
+        layout.folder = {row = top, column = 0, height = height, width = folder};
+        layout.symbols = {row = top, column = folder + 1, height = height, width = symbols};
+        layout.source = {row = top, column = folder + symbols + 2, height = height,
+                         width = columns - folder - symbols - 2};
+    } else if (columns >= MEDIUM) {
+        let folder : int = 28;
+        let other : Box = {row = top, column = folder + 1, height = height,
+                           width = columns - folder - 1};
+        layout.folder = {row = top, column = 0, height = height, width = folder};
+        if (focus == Pane.Source) {
+            layout.source = other;
+        } else {
+            layout.symbols = other;
+        }
+    } else if (focus == Pane.Folder) {
+        layout.folder = whole;
+    } else if (focus == Pane.Symbols && split) {
+        layout.symbols = whole;
+    } else {
+        layout.source = whole;
+    }
+    return layout;
+}
+
+export bool isInside(box : opt<Box>, column : int, row : int) {
+    let found : Box = box else {
+        return false;
+    };
+    return column >= found.column && column < found.column + found.width && row >= found.row &&
+           row < found.row + found.height;
+}
+
+// The first row shown so that the whole list is used and, with `selected` >= 0, it is in sight.
+export int scrolledTo(top : int, selected : int, height : int, count : int) {
+    let first : int = top;
+    if (selected >= 0 && selected < first) {
+        first = selected;
+    }
+    if (selected >= first + height) {
+        first = selected - height + 1;
+    }
+    if (first > count - height) {
+        first = count - height;
+    }
+    if (first < 0) {
+        first = 0;
+    }
+    return first;
+}

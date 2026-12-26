@@ -1,0 +1,54 @@
+// The .sqt files below a folder, hidden and tool folders aside. It gives up after a bounded number
+// of entries, then `more` is true.
+import { list, linkInfo, FileInfo, FileKind } from "fs";
+import { childPath, isQuiet } from "tree.sqt";
+
+const LOOK_LIMIT : int = 3000;
+
+export struct Sources {
+    // Relative to the folder, the ones higher up first.
+    files : string[];
+    more : bool;
+}
+
+// A link to a folder is not followed: it may lead back up.
+bool isRealDirectory(path : string) {
+    let info : FileInfo = linkInfo(path) catch e {
+        return false;
+    };
+    return info.kind == FileKind.Directory;
+}
+
+export Sources findSources(directory : string) {
+    let files : string[] = [];
+    let found : Sources = {files = files, more = false};
+    let pending : string[] = [""];
+    let looked : int = 0;
+    for (let next : int = 0; next < pending.length; next += 1) {
+        let below : string = pending[next];
+        let folder : string = if (below == "") { yield directory; }
+                              else { yield childPath(directory, below); };
+        let names : string[] = list(folder) catch e {
+            continue;
+        };
+        names.sort();
+        for (const name : string in names) {
+            looked += 1;
+            if (looked > LOOK_LIMIT) {
+                found.more = true;
+                return found;
+            }
+            if (isQuiet(name)) {
+                continue;
+            }
+            let relative : string = if (below == "") { yield name; }
+                                    else { yield childPath(below, name); };
+            if (name.endsWith(".sqt")) {
+                found.files.push(relative);
+            } else if (isRealDirectory(childPath(folder, name))) {
+                pending.push(relative);
+            }
+        }
+    }
+    return found;
+}

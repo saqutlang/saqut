@@ -1,0 +1,14 @@
+// What the screen reads from `saqut --help`.
+import { check, finish } from "check.sqt";
+import { featuresOf, Features } from "../../tools/tui/data/features.sqt";
+
+int main() {
+    let old : Features = featuresOf("  bench <file.sqt>   run\n  --profile     where (bench)\n");
+    check("an older compiler", !old.lab && !old.runs);
+    let full : Features = featuresOf("  lab <file.sqt>   measure\n  --runs <n>    how many\n");
+    check("both", full.lab && full.runs);
+    let words : Features = featuresOf("  docs   the lab, --runs\n");
+    check("a word in another line is not the command", !words.lab && !words.runs);
+    check("no help", !featuresOf("").lab && !featuresOf("").runs);
+    return finish("features");
+}

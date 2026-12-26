@@ -1,0 +1,35 @@
+// The keys come from a process that reads the terminal, not from a thread of this one: a read that
+// waits cannot be taken back, and an editor has to have the terminal to itself.
+import { startProcess, Process } from "process";
+import { Model } from "model.sqt";
+import { Event, EventKind, event } from "event.sqt";
+
+// The second `cat` holds the pipe from the screen: when that closes, or the screen dies, the reader
+// of the terminal is stopped.
+const READER : string = "exec 3<&0; cat </dev/tty 3<&- & reader=$!; cat <&3 >/dev/null; kill $reader";
+
+void forwardKeys(parts : channel<byte[]>, events : channel<Event>, number : int) {
+    for (const part : byte[] in parts) {
+        events.send(event(EventKind.Input, part.slice(0, part.length), number));
+    }
+    events.send(event(EventKind.InputClosed, number));
+}
+
+export Result<void> startKeyboard(model : Model, events : channel<Event>) {
+    let started : Process = startProcess("sh", ["-c", READER])?;
+    model.inputNumber += 1;
+    spawn forwardKeys(started.output, events, model.inputNumber);
+    model.keyboard = started;
+    return;
+}
+
+// Nothing reads the terminal when this returns. What was read and not yet handled is dropped.
+export void stopKeyboard(model : Model) {
+    let running : Process = model.keyboard else {
+        return;
+    };
+    model.inputNumber += 1;
+    running.input.close();
+    running.wait() ?? 0;
+    model.keyboard = null;
+}

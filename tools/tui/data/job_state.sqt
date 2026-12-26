@@ -1,0 +1,50 @@
+// What the screen knows about the command it runs or ran last.
+import { Process } from "process";
+import { OutputLog, newOutputLog } from "output_log.sqt";
+import { Metrics, newMetrics } from "metrics.sqt";
+import { Command, Request } from "request.sqt";
+
+export enum Phase {
+    // `run` is being compiled; nothing is measured yet.
+    Compiling,
+    Running,
+    Done
+}
+
+export struct Job {
+    command : Command;
+    request : Request;
+    phase : Phase;
+    // The source file the command works on.
+    file : string;
+    // The program `run` compiled, "" for the other commands; removed afterwards.
+    scratch : string;
+    process : opt<Process>;
+    pid : int;
+    // Tells events of this job from those of an earlier one.
+    number : int;
+    openStreams : int;
+    exited : bool;
+    code : int;
+    // Stopped by the user.
+    stopped : bool;
+    // Nanoseconds of the monotonic clock.
+    started : long;
+    ended : long;
+    stoppedAt : long;
+    compiled : long;
+    log : OutputLog;
+    metrics : Metrics;
+    // What the screen knows of a finished command beside its output.
+    facts : string[];
+    // Whether results may point to the laboratory.
+    lab : bool;
+}
+
+// `file` is the full path of `request.file`.
+export Job newJob(request : Request, file : string, number : int, now : long) {
+    return {command = request.command, request = request, phase = Phase.Done, file = file, scratch = "", pid = 0,
+            number = number, openStreams = 0, exited = false, code = 0, stopped = false,
+            started = now, ended = 0, stoppedAt = 0, compiled = 0, log = newOutputLog(),
+            metrics = newMetrics(), facts = [], lab = false};
+}

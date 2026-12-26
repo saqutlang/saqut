@@ -1,0 +1,65 @@
+// Reading what `saqut bench --profile` prints: known lines become rows, the others stay.
+import { check, finish } from "check.sqt";
+import { benchRows, placedRows, BenchRow, BenchKind } from "../../tools/tui/data/bench_report.sqt";
+import { buildRows } from "../../tools/tui/data/build_report.sqt";
+
+const REPORT : string = "big.sqt: 10 runs at -O3\n  min     2.04 s\n  median  2.08 s\n  max     2.40 s\n\n  compile 173.2 ms\n    read and parse            2.4 ms\n    functions compiled         32   (3 yours)\n\n  only 40 samples: the percentages are rough\n\n  where the time goes\n    threads and locks     2%\n    your code            98%\n\n  functions, of your code\n    crunch               98%   big.sqt:3\n    close of MdCtx        1%   openssl.sqt:24\n    something new here\nsaqut: the profiled program left no samples";
+
+int countOf(rows : BenchRow[], kind : BenchKind) {
+    let found : int = 0;
+    for (const row : BenchRow in rows) {
+        if (row.kind == kind) {
+            found += 1;
+        }
+    }
+    return found;
+}
+
+string texts(rows : BenchRow[]) {
+    let words : string[] = [];
+    for (const row : BenchRow in rows) {
+        words.push(row.text);
+    }
+    return words.join("|");
+}
+
+int main() {
+    let rows : BenchRow[] = benchRows(REPORT.split("\n"));
+    check("three times", countOf(rows, BenchKind.Time) == 3);
+    check("shares of kinds and functions", countOf(rows, BenchKind.Share) == 4);
+    let placed : int[] = placedRows(rows);
+    check("functions lead somewhere", placed.length == 2 && rows[placed[0]].place == "big.sqt:3" &&
+          rows[placed[0]].text == "crunch" && rows[placed[0]].percent == 98);
+    check("a name with spaces", rows[placed[1]].text == "close of MdCtx");
+    let all : string = texts(rows);
+    check("unknown lines stay", all.contains("something new here") &&
+          all.contains("left no samples") && all.contains("big.sqt: 10 runs") &&
+          all.contains("percentages are rough") && all.contains("functions compiled"));
+    check("the compile stages come last", rows[rows.length - 1].text.contains("functions compiled"));
+    let lines : int = 0;
+    for (const line : string in REPORT.split("\n")) {
+        if (line.trim() != "") {
+            lines += 1;
+        }
+    }
+    check("no line is lost", rows.length == lines);
+    check("nothing printed, no rows", benchRows([""]).isEmpty());
+    let odd : BenchRow[] = benchRows(["  where the time goes", "    half %", "    x y%", "  min soon"]);
+    check("odd lines are not read as shares", countOf(odd, BenchKind.Share) == 0 && odd.length == 4);
+    let runs : BenchRow[] = benchRows(["  run     500 us", "  run     1.0 ms", "  run     2.00 s",
+                                       "  run     soon ms"]);
+    check("runs are bars of the slowest", countOf(runs, BenchKind.Run) == 3 &&
+          runs[runs.length - 1].percent == 100 && runs[1].percent == 0 && runs.length == 4);
+    let ordered : BenchRow[] = benchRows(["  run     1.0 ms", "  min     1.0 ms", "  max     1.0 ms"]);
+    check("the runs come after the times", ordered.length == 3 &&
+          ordered[2].kind == BenchKind.Run);
+    let built : BenchRow[] = buildRows(["compile time 363.2 ms; percentages are of this", "",
+        "stages", "  LLVM optimize          136.2 ms  37.5%  x", "  to LLVM IR     7.1 ms   2.0%",
+        "  main                     big.sqt:11            39.8 ms  10.9%", "  odd line %"]);
+    check("stages are shares", countOf(built, BenchKind.Share) == 3 && built[2].percent == 38 &&
+          built[2].text.startsWith("LLVM optimize") && built[3].percent == 2);
+    check("a function has its place", built[4].place == "big.sqt:11" && built[4].percent == 11);
+    check("other lines of the build stay", built.length == 6 && built[0].kind == BenchKind.Plain &&
+          built[1].kind == BenchKind.Heading && built[5].text.contains("odd line"));
+    return finish("bench");
+}

@@ -1,0 +1,62 @@
+import { newFrame, drawText, fill, rowText, paint, Frame } from "../../tools/tui/screen/frame.sqt";
+import { frameDifference } from "../../tools/tui/screen/diff.sqt";
+import { ColorMode, colorModeOf, paletteIndex, sgr, STYLE_SELECTED, TEXT, BACKGROUND } from "../../tools/tui/screen/color.sqt";
+import { widthOf, lettersOf, REPLACEMENT } from "../../tools/tui/screen/text.sqt";
+import { check, finish } from "check.sqt";
+
+void cells() {
+    let frame : Frame = newFrame(6, 2);
+    check("plain text", drawText(frame, 0, 0, 6, "abc", paint(TEXT, BACKGROUND)) == 3 && rowText(frame, 0) == "abc   ");
+    check("wide letter takes two cells", drawText(frame, 0, 0, 6, "漢x", paint(TEXT, BACKGROUND)) == 3 && rowText(frame, 0) == "漢x   ");
+    drawText(frame, 0, 1, 6, "y", paint(TEXT, BACKGROUND));
+    check("overwriting half of a wide letter clears the other", rowText(frame, 0) == " yx   ");
+    drawText(frame, 1, 4, 6, "a漢", paint(TEXT, BACKGROUND));
+    check("wide letter does not stick out", rowText(frame, 1) == "    a ");
+    drawText(frame, 1, 0, 6, "é", paint(TEXT, BACKGROUND));
+    check("combining mark stays with its letter", rowText(frame, 1) == "é   a ");
+    drawText(frame, 9, 0, 6, "x", paint(TEXT, BACKGROUND));
+    drawText(frame, 0, -2, 6, "abcd", paint(TEXT, BACKGROUND));
+    check("outside is dropped", rowText(frame, 0) == "cdx   ");
+    let one : Frame = newFrame(1, 1);
+    drawText(one, 0, 0, 1, "漢", paint(TEXT, BACKGROUND));
+    fill(one, -3, -3, 10, 10, paint(TEXT, BACKGROUND));
+    check("1x1 frame", rowText(one, 0) == " ");
+    check("empty frame", newFrame(0, 0).letters.length == 0);
+}
+
+void hostileText() {
+    let bad : byte[] = [255 as byte, 65, 226 as byte, 130 as byte];
+    check("broken UTF-8 is replaced", lettersOf(bad).length == 4 && lettersOf(bad)[1].text == "A");
+    let frame : Frame = newFrame(10, 1);
+    drawText(frame, 0, 0, 10, "a\x1b[2J\rb", paint(TEXT, BACKGROUND));
+    check("control characters never reach a cell", rowText(frame, 0) == "a" + REPLACEMENT + "[2J" + REPLACEMENT + "b   ");
+    check("tab widens to the stop", widthOf("a\tb") == 5);
+}
+
+void difference() {
+    let a : Frame = newFrame(10, 3);
+    check("first frame is whole", frameDifference(null, a, ColorMode.Truecolor).contains("\x1b[2J"));
+    let b : Frame = newFrame(10, 3);
+    check("same frame writes nothing", frameDifference(a, b, ColorMode.Truecolor) == "");
+    drawText(b, 1, 4, 10, "Z", paint(TEXT, BACKGROUND));
+    let out : string = frameDifference(a, b, ColorMode.None);
+    check("only the changed cell", out == "\x1b[?2026h\x1b[2;5H\x1b[0mZ\x1b[0m\x1b[?2026l");
+    check("new size redraws all", frameDifference(a, newFrame(4, 1), ColorMode.None).contains("\x1b[2J"));
+}
+
+void colors() {
+    check("NO_COLOR wins", colorModeOf("1", "truecolor") == ColorMode.None);
+    check("empty NO_COLOR is unset", colorModeOf("", "24bit") == ColorMode.Truecolor);
+    check("else 256", colorModeOf(null, null) == ColorMode.Palette);
+    check("palette corners", paletteIndex(0) == 16 && paletteIndex(16777215) == 231);
+    check("selection without color is reverse", sgr(ColorMode.None, TEXT, BACKGROUND, STYLE_SELECTED) == "\x1b[0;7m");
+    check("selection with color is not", !sgr(ColorMode.Palette, TEXT, BACKGROUND, STYLE_SELECTED).contains(";7"));
+}
+
+int main() {
+    cells();
+    hostileText();
+    difference();
+    colors();
+    return finish("screen");
+}

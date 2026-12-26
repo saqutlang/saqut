@@ -1,0 +1,134 @@
+// A command the user asked for, as the argument list saQut is started with. What the screen writes
+// and what it runs come from the same list.
+
+export enum Command {
+    Run,
+    Build,
+    Bench,
+    Check,
+    Lab,
+    // `ir --why`: what was optimized, by source line.
+    Why,
+    // Several builds or benches in a row, to compare them.
+    CompareBuild,
+    CompareBench
+}
+
+export const CPU_NAMES : string[] = ["v1", "v2", "v3", "v4", "native"];
+// `build` without --cpu and every command without -O.
+export const DEFAULT_CPU : string = "v1";
+export const DEFAULT_LEVEL : int = 3;
+
+export struct Request {
+    command : Command;
+    file : string;
+    // Build only.
+    output : string;
+    cpu : string;
+    level : int;
+    // Bench only.
+    profile : bool;
+    // Bench only: how often the program runs. 0: not yet asked; -1: agreed to, with a compiler
+    // that cannot be told a number.
+    runs : int;
+}
+
+export Request newRequest(command : Command, file : string) {
+    return {command = command, file = file, output = "", cpu = DEFAULT_CPU, level = DEFAULT_LEVEL,
+            profile = command == Command.Bench, runs = 0};
+}
+
+export string commandName(command : Command) {
+    switch (command) {
+        case Command.Run: return "run";
+        case Command.Build: return "build";
+        case Command.Bench: return "bench";
+        case Command.Check: return "check";
+        case Command.Lab: return "lab";
+        case Command.Why: return "ir";
+        case Command.CompareBuild: return "build";
+        case Command.CompareBench: return "bench";
+    }
+    return "";
+}
+
+// A name that begins with `-` would be read as a flag.
+export string asArgument(path : string) {
+    return if (path.startsWith("-")) { yield "./" + path; } else { yield path; };
+}
+
+// What the question says when the compiler cannot be told a number: ten timed runs, and with
+// `--profile` one to ten sampled ones (BenchProfile.cpp).
+export string fixedRuns(request : Request) {
+    if (request.command == Command.CompareBench) {
+        return "the program runs 20 times";
+    }
+    return if (request.profile) { yield "the program runs 11 to 20 times"; }
+           else { yield "the program runs 10 times"; };
+}
+
+// What follows `saqut`. Flags that only repeat a default are left out.
+export string[] argumentsOf(request : Request) {
+    let line : string[] = [commandName(request.command), asArgument(request.file)];
+    if (request.command == Command.Build) {
+        line.push("-o");
+        line.push(asArgument(request.output));
+        if (request.cpu != DEFAULT_CPU) {
+            line.push("--cpu");
+            line.push(request.cpu);
+        }
+    }
+    if (request.command == Command.Build) {
+        line.push("--trace");
+    }
+    if (request.command == Command.Why) {
+        line.push("--why");
+    }
+    if ((request.command == Command.Run || request.command == Command.Build ||
+         request.command == Command.Bench) && request.level != DEFAULT_LEVEL) {
+        line.push("-O" + request.level.toString());
+    }
+    if (request.profile) {
+        line.push("--profile");
+    }
+    if (request.runs > 0) {
+        line.push("--runs");
+        line.push(request.runs.toString());
+    }
+    return line;
+}
+
+bool isPlain(text : string) {
+    for (const b : byte in text as byte[]) {
+        let c : int = b as int;
+        if (!((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 46 ||
+              c == 47 || c == 95 || c == 45 || c == 43 || c == 61)) {
+            return false;
+        }
+    }
+    return text != "";
+}
+
+// As a POSIX shell reads it back: single quotes, and a quote of its own as '\''.
+export string shellQuote(text : string) {
+    if (isPlain(text)) {
+        return text;
+    }
+    return "'" + text.replace("'", "'\\''") + "'";
+}
+
+export string commandText(request : Request) {
+    if (request.command == Command.CompareBuild) {
+        return "saqut build " + shellQuote(request.file) + " --trace, v1 v2 v3 at -O0 and -O3";
+    }
+    if (request.command == Command.CompareBench) {
+        let runs : string = if (request.runs > 0) { yield " --runs " + request.runs.toString(); }
+                            else { yield ""; };
+        return "saqut bench " + shellQuote(request.file) + runs + ", -O0 then -O3";
+    }
+    let words : string[] = ["saqut"];
+    for (const argument : string in argumentsOf(request)) {
+        words.push(shellQuote(argument));
+    }
+    return words.join(" ");
+}

@@ -1,0 +1,16 @@
+// Shown instead of everything on a terminal below 60 x 18.
+import { Frame, drawText, paint } from "../screen/frame.sqt";
+import { TEXT, DIM, BACKGROUND } from "../screen/color.sqt";
+
+export const MINIMUM_COLUMNS : int = 60;
+export const MINIMUM_ROWS : int = 18;
+
+export bool isTooSmall(frame : Frame) {
+    return frame.columns < MINIMUM_COLUMNS || frame.rows < MINIMUM_ROWS;
+}
+
+export void drawTooSmall(frame : Frame) {
+    let row : int = frame.rows / 2;
+    drawText(frame, row, 0, frame.columns, "terminal too small", paint(TEXT, BACKGROUND));
+    drawText(frame, row + 1, 0, frame.columns, "need 60x18, q quits", paint(DIM, BACKGROUND));
+}

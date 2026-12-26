@@ -1,0 +1,115 @@
+// Colors one line of saQut source. Only what a preview needs: words, strings, numbers, comments.
+import { Letter } from "../screen/text.sqt";
+
+export enum Token {
+    Plain,
+    Keyword,
+    Type,
+    Call,
+    Text,
+    Number,
+    Comment
+}
+
+const keywords : string = " import from export let const if else while for return break continue switch case default yield class struct enum interface extends implements public private protected virtual override new this super spawn lock catch null true false as in extern handle out copy share move ";
+const types : string = " byte int uint long ulong double decimal bool string void opt Result Error channel mutex atomic shared weak ";
+
+bool isWordLetter(text : string) {
+    if (text.byteLength != 1) {
+        return true;
+    }
+    let c : int = (text as byte[])[0] as int;
+    return c == 95 || (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+}
+
+bool isDigitLetter(text : string) {
+    if (text.byteLength != 1) {
+        return false;
+    }
+    let c : int = (text as byte[])[0] as int;
+    return c >= 48 && c <= 57;
+}
+
+Token wordToken(word : string, first : string, next : string) {
+    if (isDigitLetter(first)) {
+        return Token.Number;
+    }
+    if (keywords.contains(" " + word + " ")) {
+        return Token.Keyword;
+    }
+    if (types.contains(" " + word + " ")) {
+        return Token.Type;
+    }
+    if (next == "(") {
+        return Token.Call;
+    }
+    let c : int = (first as byte[])[0] as int;
+    return if (c >= 65 && c <= 90) { yield Token.Type; } else { yield Token.Plain; };
+}
+
+// The index after the string literal that starts at `at`.
+int stringEnd(letters : Letter[], at : int) {
+    let quote : string = letters[at].text;
+    let i : int = at + 1;
+    while (i < letters.length) {
+        if (letters[i].text == "\\") {
+            i += 2;
+            continue;
+        }
+        if (letters[i].text == quote) {
+            return i + 1;
+        }
+        i += 1;
+    }
+    return letters.length;
+}
+
+// One token per letter, and whether a `/* */` comment is still open after the line.
+export struct Highlighted {
+    tokens : Token[];
+    inComment : bool;
+}
+
+export Highlighted highlight(letters : Letter[], inComment : bool) {
+    let tokens : Token[] = [];
+    let open : bool = inComment;
+    let i : int = 0;
+    while (i < letters.length) {
+        let text : string = letters[i].text;
+        let next : string = if (i + 1 < letters.length) { yield letters[i + 1].text; }
+                            else { yield ""; };
+        let stop : int = i + 1;
+        let token : Token = Token.Plain;
+        if (open) {
+            token = Token.Comment;
+            if (text == "*" && next == "/") {
+                open = false;
+                stop = i + 2;
+            }
+        } else if (text == "/" && next == "/") {
+            token = Token.Comment;
+            stop = letters.length;
+        } else if (text == "/" && next == "*") {
+            token = Token.Comment;
+            open = true;
+            stop = i + 2;
+        } else if (text == "\"") {
+            token = Token.Text;
+            stop = stringEnd(letters, i);
+        } else if (isWordLetter(text)) {
+            let word : string = text;
+            while (stop < letters.length && isWordLetter(letters[stop].text)) {
+                word += letters[stop].text;
+                stop += 1;
+            }
+            let after : string = if (stop < letters.length) { yield letters[stop].text; }
+                                 else { yield ""; };
+            token = wordToken(word, text, after);
+        }
+        while (i < stop && i < letters.length) {
+            tokens.push(token);
+            i += 1;
+        }
+    }
+    return {tokens = tokens, inComment = open};
+}

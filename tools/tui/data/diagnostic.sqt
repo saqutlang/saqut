@@ -1,0 +1,30 @@
+// A line of compiler output that points at a place: `path:line:column: error: message`.
+
+export struct Diagnostic {
+    path : string;
+    // From 0.
+    line : int;
+    warning : bool;
+}
+
+export opt<Diagnostic> diagnosticOf(text : string) {
+    let warning : bool = false;
+    let at : int = text.indexOf(": error: ") ?? -1;
+    if (at < 0) {
+        at = text.indexOf(": warning: ") ?? -1;
+        warning = true;
+    }
+    if (at < 0) {
+        return null;
+    }
+    let place : string[] = text.slice(0, at).split(":");
+    if (place.length < 3) {
+        return null;
+    }
+    let line : int = int.parse(place[place.length - 2]) ?? 0;
+    if (line < 1) {
+        return null;
+    }
+    let path : string = place.slice(0, place.length - 2).join(":");
+    return {path = path, line = line - 1, warning = warning};
+}
