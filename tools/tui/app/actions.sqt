@@ -1,18 +1,13 @@
 // What a key or a click does.
 import { InputEvent, Key, MouseAction } from "../input/event.sqt";
-import { Spot } from "../views/spot.sqt";
 import { Tab } from "../views/console.sqt";
-import { logoBox } from "../views/welcome.sqt";
-import { NO_SWEEP } from "../views/logo.sqt";
 import { isFile } from "fs";
 import { Job, Command } from "../data/job_state.sqt";
 import { lineCount, lineAt } from "../data/output_log.sqt";
 import { diagnosticOf, Diagnostic } from "../data/diagnostic.sqt";
 import { startCommand, stopCommand } from "commands.sqt";
-import { layoutOf, isSplit } from "queries.sqt";
-import { scrolledTo, isInside, bodyRows, Layout, Box, Pane } from "../views/layout.sqt";
-import { bodyOf } from "../views/panel.sqt";
-import { symbolRows } from "../views/symbols_view.sqt";
+import { isSplit } from "queries.sqt";
+import { scrolledTo, bodyRows, Pane } from "../views/layout.sqt";
 import { isTooSmall } from "../views/too_small.sqt";
 import { newFrame } from "../screen/frame.sqt";
 import { Node, NodeKind, toggle, visibleRows, readDirectory, countSources }
@@ -21,8 +16,7 @@ import { Document } from "../data/document.sqt";
 import { Model } from "model.sqt";
 import { Event } from "event.sqt";
 import { openFile } from "open_file.sqt";
-
-const WHEEL_ROWS : int = 3;
+import { mouse } from "pointer.sqt";
 
 int clamp(value : int, count : int) {
     if (value >= count) {
@@ -34,7 +28,7 @@ int clamp(value : int, count : int) {
     return value;
 }
 
-int bodyHeight(model : Model) {
+export int bodyHeight(model : Model) {
     return bodyRows(model.rows);
 }
 
@@ -63,14 +57,14 @@ export void refreshFolder(model : Model) {
     model.folderTop = scrolledTo(model.folderTop, -1, bodyHeight(model), model.entries.length);
 }
 
-void selectEntry(model : Model, index : int) {
+export void selectEntry(model : Model, index : int) {
     model.entry = clamp(index, model.entries.length);
     model.folderTop = scrolledTo(model.folderTop, model.entry, bodyHeight(model),
                                  model.entries.length);
 }
 
 // Opens or closes a folder, or shows a file.
-void activate(model : Model, events : channel<Event>) {
+export void activate(model : Model, events : channel<Event>) {
     let node : Node = model.entries[model.entry];
     if (node.kind == NodeKind.Directory) {
         toggle(node);
@@ -90,7 +84,7 @@ export void showLine(model : Model, line : int) {
     model.sourceTop = scrolledTo(model.marked - 3, -1, bodyHeight(model), document.lines.length);
 }
 
-void selectSymbol(model : Model, index : int) {
+export void selectSymbol(model : Model, index : int) {
     if (model.outline.symbols.isEmpty()) {
         return;
     }
@@ -104,7 +98,7 @@ void selectSymbol(model : Model, index : int) {
     showLine(model, model.outline.symbols[model.symbol].line);
 }
 
-void scrollSource(model : Model, amount : int) {
+export void scrollSource(model : Model, amount : int) {
     let document : Document = model.document else {
         return;
     };
@@ -112,12 +106,12 @@ void scrollSource(model : Model, amount : int) {
                                  document.lines.length);
 }
 
-bool inConsole(model : Model) {
+export bool inConsole(model : Model) {
     return model.console && model.focus == Pane.Source && model.job != null &&
            model.tab == Tab.Output;
 }
 
-void scrollOutput(model : Model, amount : int) {
+export void scrollOutput(model : Model, amount : int) {
     let job : Job = model.job else {
         return;
     };
@@ -149,7 +143,7 @@ void moveInOutput(model : Model, amount : int) {
 }
 
 // Shows the place a diagnostic line points at.
-void jumpTo(model : Model, events : channel<Event>, index : int) {
+export void jumpTo(model : Model, events : channel<Event>, index : int) {
     let job : Job = model.job else {
         return;
     };
@@ -186,7 +180,7 @@ void moveBy(model : Model, amount : int) {
     }
 }
 
-void focusOn(model : Model, pane : Pane) {
+export void focusOn(model : Model, pane : Pane) {
     if (pane == Pane.Folder && model.focus != Pane.Folder) {
         refreshFolder(model);
     }
@@ -302,112 +296,6 @@ string actionOfKey(letter : string) {
         default: return "";
     }
     return "";
-}
-
-// The row of a pane's body under the pointer, or -1.
-int rowIn(box : opt<Box>, input : InputEvent) {
-    let found : Box = box else {
-        return -1;
-    };
-    if (!isInside(found, input.column, input.row)) {
-        return -1;
-    }
-    return input.row - bodyOf(found).row;
-}
-
-void press(model : Model, events : channel<Event>, input : InputEvent) {
-    for (const spot : Spot in model.spots) {
-        if (input.row == spot.row && input.column >= spot.first && input.column <= spot.last) {
-            runAction(model, events, spot.action);
-            return;
-        }
-    }
-    let layout : Layout = layoutOf(model);
-    if (isInside(layout.folder, input.column, input.row)) {
-        focusOn(model, Pane.Folder);
-        let at : int = model.folderTop + rowIn(layout.folder, input);
-        if (at >= model.folderTop && at < model.entries.length) {
-            model.entry = at;
-            activate(model, events);
-        }
-    } else if (isInside(layout.symbols, input.column, input.row)) {
-        model.focus = Pane.Symbols;
-        let box : Box = layout.symbols else { return; };
-        let height : int = symbolRows(bodyOf(box), model.outline);
-        let at : int = rowIn(box, input);
-        if (at >= height && model.outline.errors > 0) {
-            showLine(model, model.outline.errorLine);
-        } else if (at >= 0 && at < height &&
-                   model.symbolTop + at < model.outline.symbols.length) {
-            selectSymbol(model, model.symbolTop + at);
-        }
-    } else if (isInside(layout.source, input.column, input.row)) {
-        model.focus = Pane.Source;
-        let box : Box = layout.source else { return; };
-        // two status lines sit between the tabs and the output
-        if (inConsole(model) && rowIn(box, input) >= 2) {
-            jumpTo(model, events, model.consoleTop + rowIn(box, input) - 2);
-        } else {
-            hoverLogo(model, input, true);
-        }
-    }
-}
-
-// The band crosses the logo again when the pointer comes onto it or clicks it.
-void hoverLogo(model : Model, input : InputEvent, clicked : bool) {
-    if (model.console || model.document != null) {
-        return;
-    }
-    let box : Box = layoutOf(model).source else {
-        return;
-    };
-    let logo : opt<Box> = logoBox(box);
-    let inside : bool = isInside(logo, input.column, input.row);
-    if (inside && (clicked || !model.onLogo) && model.sweep == NO_SWEEP) {
-        model.sweep = 0;
-    }
-    model.onLogo = inside;
-}
-
-// Dragging over the symbols moves the selection with the pointer.
-void drag(model : Model, input : InputEvent) {
-    let layout : Layout = layoutOf(model);
-    let at : int = rowIn(layout.symbols, input);
-    if (at >= 0 && model.symbolTop + at < model.outline.symbols.length) {
-        selectSymbol(model, model.symbolTop + at);
-    }
-}
-
-// The wheel scrolls the pane under the pointer and selects nothing.
-void wheel(model : Model, input : InputEvent, amount : int) {
-    let layout : Layout = layoutOf(model);
-    if (isInside(layout.folder, input.column, input.row)) {
-        model.folderTop = scrolledTo(model.folderTop + amount, -1, bodyHeight(model),
-                                     model.entries.length);
-    } else if (isInside(layout.symbols, input.column, input.row)) {
-        model.symbolTop = scrolledTo(model.symbolTop + amount, -1, bodyHeight(model),
-                                     model.outline.symbols.length);
-    } else if (isInside(layout.source, input.column, input.row)) {
-        if (model.console) {
-            scrollOutput(model, amount);
-        } else {
-            scrollSource(model, amount);
-        }
-    }
-}
-
-void mouse(model : Model, events : channel<Event>, input : InputEvent) {
-    if (input.mouse == MouseAction.WheelUp) {
-        wheel(model, input, -WHEEL_ROWS);
-    } else if (input.mouse == MouseAction.WheelDown) {
-        wheel(model, input, WHEEL_ROWS);
-    } else if (input.mouse == MouseAction.Press && input.button == 0) {
-        press(model, events, input);
-    } else if (input.mouse == MouseAction.Drag && input.button == 0) {
-        drag(model, input);
-    } else if (input.mouse == MouseAction.Move) {
-        hoverLogo(model, input, false);
-    }
 }
 
 export void handleInput(model : Model, events : channel<Event>, input : InputEvent) {
