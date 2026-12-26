@@ -1,0 +1,149 @@
+// The language server's protocol: framing, and what is read from its answers. No process here.
+import { Json, newJsonObject } from "json";
+
+export struct Symbol {
+    name : string;
+    detail : string;
+    // The protocol's SymbolKind.
+    kind : int;
+    depth : int;
+    // From 0.
+    line : int;
+}
+
+export struct MessageBuffer {
+    pending : byte[];
+}
+
+export MessageBuffer newMessageBuffer() {
+    let nothing : byte[] = [];
+    return {pending = nothing};
+}
+
+opt<int> headerEnd(data : byte[]) {
+    for (let i : int = 0; i + 3 < data.length; i += 1) {
+        if ((data[i] as int) == 13 && (data[i + 1] as int) == 10 && (data[i + 2] as int) == 13 &&
+            (data[i + 3] as int) == 10) {
+            return i + 4;
+        }
+    }
+    return null;
+}
+
+int contentLength(header : string) {
+    for (const line : string in header.split("\r\n")) {
+        if (line.startsWith("Content-Length:")) {
+            return int.parse(line.removePrefix("Content-Length:").trim()) ?? -1;
+        }
+    }
+    return -1;
+}
+
+// The bodies that are complete now; the rest waits.
+export string[] takeMessages(buffer : MessageBuffer, part : byte[]) {
+    let data : byte[] = buffer.pending.concat(part);
+    let messages : string[] = [];
+    while (true) {
+        let body : int = headerEnd(data) ?? -1;
+        if (body < 0) {
+            break;
+        }
+        let length : int = contentLength(data.slice(0, body) as string);
+        if (length < 0) {
+            data = data.slice(body, data.length);
+            continue;
+        }
+        if (body + length > data.length) {
+            break;
+        }
+        messages.push(data.slice(body, body + length) as string);
+        data = data.slice(body + length, data.length);
+    }
+    buffer.pending = data;
+    return messages;
+}
+
+export byte[] frameMessage(message : Json) {
+    let text : string = message.toString() catch e {
+        let nothing : byte[] = [];
+        return nothing;
+    };
+    let head : string = "Content-Length: " + text.byteLength.toString() + "\r\n\r\n";
+    return (head + text) as byte[];
+}
+
+export Json request(method : string, parameters : Json) {
+    let message : Json = newJsonObject();
+    message.set("jsonrpc", "2.0");
+    message.set("method", method);
+    message.set("params", parameters);
+    return message;
+}
+
+export Json request(id : int, method : string, parameters : Json) {
+    let message : Json = request(method, parameters);
+    message.set("id", id);
+    return message;
+}
+
+// `file://` with every byte that is not plain percent encoded.
+export string fileUri(path : string) {
+    let digits : string = "0123456789ABCDEF";
+    let parts : string[] = ["file://"];
+    for (const b : byte in path as byte[]) {
+        let c : int = b as int;
+        if ((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 47 ||
+            c == 46 || c == 45 || c == 95) {
+            let one : byte[] = [b];
+            parts.push(one as string);
+        } else {
+            parts.push("%" + digits.at(c / 16) + digits.at(c % 16));
+        }
+    }
+    return parts.join("");
+}
+
+Result<void> addSymbols(list : Json, depth : int, into : Symbol[]) {
+    for (const entry : Json in list.items()?) {
+        let start : Json = entry.get("selectionRange")?.get("start")?;
+        let detail : string = if (entry.has("detail")) { yield entry.getString("detail")?; }
+                              else { yield ""; };
+        into.push({name = entry.getString("name")?, detail = detail, kind = entry.getInt("kind")?,
+                   depth = depth, line = start.getInt("line")?});
+        if (entry.has("children")) {
+            addSymbols(entry.get("children")?, depth + 1, into)?;
+        }
+    }
+    return;
+}
+
+// The answer to documentSymbol, flattened in source order.
+export Result<Symbol[]> symbolsOf(result : Json) {
+    let symbols : Symbol[] = [];
+    addSymbols(result, 0, symbols)?;
+    return symbols;
+}
+
+export struct Diagnosis {
+    uri : string;
+    errors : int;
+    // The first error, "" when there is none; `line` from 0.
+    first : string;
+    line : int;
+}
+
+// The parameters of publishDiagnostics: how many errors (severity 1) and the first of them.
+export Result<Diagnosis> diagnosisOf(parameters : Json) {
+    let found : Diagnosis = {uri = parameters.getString("uri")?, errors = 0, first = "", line = 0};
+    for (const entry : Json in parameters.get("diagnostics")?.items()?) {
+        if (entry.getInt("severity")? != 1) {
+            continue;
+        }
+        if (found.errors == 0) {
+            found.first = entry.getString("message")?;
+            found.line = entry.get("range")?.get("start")?.getInt("line")?;
+        }
+        found.errors += 1;
+    }
+    return found;
+}

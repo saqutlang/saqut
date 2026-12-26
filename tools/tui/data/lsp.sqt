@@ -1,0 +1,156 @@
+// The one `saqut lsp` process: started once, asked about the file in the preview, stopped when the
+// screen closes.
+import { startProcess, Process } from "process";
+import { Json, parseJson, newJsonObject, newJsonArray } from "json";
+import { Symbol, MessageBuffer, Diagnosis, newMessageBuffer, takeMessages, frameMessage, request,
+         fileUri, symbolsOf, diagnosisOf } from "lsp_messages.sqt";
+
+const FIRST_REQUEST : int = 100;
+
+export struct Outline {
+    symbols : Symbol[];
+    errors : int;
+    firstError : string;
+    errorLine : int;
+    // An answer is still expected.
+    waiting : bool;
+    // Why there is no outline, "" otherwise.
+    problem : string;
+}
+
+export Outline emptyOutline() {
+    let symbols : Symbol[] = [];
+    return {symbols = symbols, errors = 0, firstError = "", errorLine = 0, waiting = false,
+            problem = ""};
+}
+
+export struct LanguageServer {
+    process : opt<Process>;
+    buffer : MessageBuffer;
+    uri : string;
+    version : int;
+    // The id of the newest documentSymbol request; older answers are stale.
+    asked : int;
+}
+
+export LanguageServer newLanguageServer() {
+    return {process = null, buffer = newMessageBuffer(), uri = "", version = 0,
+            asked = FIRST_REQUEST};
+}
+
+Result<void> send(server : LanguageServer, message : Json) {
+    let running : Process = server.process else {
+        return Error("the language server is not running");
+    };
+    running.input.write(frameMessage(message))?;
+    return;
+}
+
+// Starts the process; its output is read by the caller.
+export Result<Process> startServer(server : LanguageServer, compiler : string) {
+    let started : Process = startProcess(compiler, ["lsp"])?;
+    server.process = started;
+    let symbolSupport : Json = newJsonObject();
+    symbolSupport.set("hierarchicalDocumentSymbolSupport", true);
+    let textDocument : Json = newJsonObject();
+    textDocument.set("documentSymbol", symbolSupport);
+    let supported : Json = newJsonObject();
+    supported.set("textDocument", textDocument);
+    let capabilities : Json = newJsonObject();
+    capabilities.set("capabilities", supported);
+    send(server, request(1, "initialize", capabilities))?;
+    send(server, request("initialized", newJsonObject()))?;
+    return started;
+}
+
+Json documentOf(uri : string) {
+    let document : Json = newJsonObject();
+    document.set("uri", uri);
+    return document;
+}
+
+Result<void> closeDocument(server : LanguageServer) {
+    if (server.uri == "") {
+        return;
+    }
+    let parameters : Json = newJsonObject();
+    parameters.set("textDocument", documentOf(server.uri));
+    send(server, request("textDocument/didClose", parameters))?;
+    server.uri = "";
+    return;
+}
+
+// Gives the server the text of a file and asks for its symbols.
+export Result<void> askOutline(server : LanguageServer, path : string, text : string) {
+    let uri : string = fileUri(path);
+    let parameters : Json = newJsonObject();
+    let document : Json = documentOf(uri);
+    server.version += 1;
+    document.set("version", server.version);
+    if (uri == server.uri) {
+        let change : Json = newJsonObject();
+        change.set("text", text);
+        let changes : Json = newJsonArray();
+        changes.push(change);
+        parameters.set("textDocument", document);
+        parameters.set("contentChanges", changes);
+        send(server, request("textDocument/didChange", parameters))?;
+    } else {
+        closeDocument(server)?;
+        document.set("languageId", "saqut");
+        document.set("text", text);
+        parameters.set("textDocument", document);
+        send(server, request("textDocument/didOpen", parameters))?;
+        server.uri = uri;
+    }
+    server.asked += 1;
+    let question : Json = newJsonObject();
+    question.set("textDocument", documentOf(uri));
+    send(server, request(server.asked, "textDocument/documentSymbol", question))?;
+    return;
+}
+
+Result<void> readMessage(server : LanguageServer, outline : Outline, message : Json) {
+    if (message.has("method") && message.getString("method")? == "textDocument/publishDiagnostics") {
+        let found : Diagnosis = diagnosisOf(message.get("params")?)?;
+        if (found.uri == server.uri) {
+            outline.errors = found.errors;
+            outline.firstError = found.first;
+            outline.errorLine = found.line;
+        }
+    } else if (message.has("id") && (message.getInt("id") ?? 0) == server.asked &&
+               message.has("result")) {
+        let symbols : Symbol[] = symbolsOf(message.get("result")?)?;
+        // broken code may give nothing: the symbols of the last good reading stay
+        if (!symbols.isEmpty() || outline.errors == 0) {
+            outline.symbols = symbols;
+        }
+        outline.waiting = false;
+    }
+    return;
+}
+
+// Takes in what the server wrote; the outline follows.
+export void receive(server : LanguageServer, outline : Outline, part : byte[]) {
+    for (const body : string in takeMessages(server.buffer, part)) {
+        let message : Json = parseJson(body) catch e {
+            outline.problem = "the language server sent something unreadable";
+            continue;
+        };
+        readMessage(server, outline, message) catch e {
+            outline.problem = "language server: " + e.message;
+            outline.waiting = false;
+        };
+    }
+}
+
+export void stopServer(server : LanguageServer) {
+    let running : Process = server.process else {
+        return;
+    };
+    server.process = null;
+    running.kill();
+    let ended : int = running.wait() catch e {
+        return;
+    };
+}
