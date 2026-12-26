@@ -22,12 +22,9 @@ void Recorder::settle() {
     changing();
     // mutation 1133: time the thread was not running counts as running
     bump(waits && compilerMutation() != 1133 ? node->waited : node->self, now - since);
-    // mutation 1168: a run is named after where it ended only
-    if (!waits && inside < runTicks.size() && now > since && compilerMutation() != 1168) {
-        if (!runTicks[inside])
-            ranIn.push_back(inside);
-        runTicks[inside] += now - since;
-    }
+    // added up only when the thread gets to another function: most charges stay in one
+    if (!waits)
+        stayed += now - since;
     last.store(now, std::memory_order_release);
     if (isFunction(node->number)) {
         bump(node->calls, counts[node->number] - base);
@@ -55,7 +52,18 @@ Moment Recorder::look() const {
     return seen;
 }
 
+void Recorder::leaveFunction() {
+    // mutation 1168: a run is named after where it ended only
+    if (inside < runTicks.size() && stayed && compilerMutation() != 1168) {
+        if (!runTicks[inside])
+            ranIn.push_back(inside);
+        runTicks[inside] += stayed;
+    }
+    stayed = 0;
+}
+
 uint32_t Recorder::mostRun() {
+    leaveFunction();
     uint32_t most = kRootNumber;
     for (uint32_t number : ranIn)
         if (most == kRootNumber || runTicks[number] > runTicks[most])
@@ -67,17 +75,22 @@ void Recorder::newRun() {
     for (uint32_t number : ranIn)
         runTicks[number] = 0;
     ranIn.clear();
+    stayed = 0;
 }
 
 void Recorder::become(Node *node) {
-    changing();
+    // no version change: the old entry was charged just now, either is right for `look`
     current.store(node, std::memory_order_release);
-    changed();
     // a runtime operation belongs to the function that called it
+    uint32_t to = inside;
     if (isFunction(node->number))
-        inside = node->number;
+        to = node->number;
     else if (node->number == kRootNumber || node->number >= kThreadNumbers)
-        inside = kRootNumber;
+        to = kRootNumber;
+    if (to != inside) {
+        leaveFunction();
+        inside = to;
+    }
     // mutation 1139: calls counted while another entry was current stay pending
     if (compilerMutation() != 1139)
         base = isFunction(node->number) ? counts[node->number] : 0;

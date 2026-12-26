@@ -67,7 +67,9 @@ struct Recorder {
     // Around a change of what `look` reads.
     void changing() { bump(version, 1); }
     void changed() { bump(version, 1); }
+    void leaveFunction();
     uint32_t inside = kRootNumber;  // the function the current entry belongs to
+    uint64_t stayed = 0;            // ticks in it that are not in `runTicks` yet
     std::vector<uint64_t> runTicks; // of the current run, one for each function
     std::vector<uint32_t> ranIn;    // the functions with a tick in it
 };
