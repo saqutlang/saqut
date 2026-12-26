@@ -1,0 +1,92 @@
+// A command the user asked for, as the argument list saQut is started with. What the screen writes
+// and what it runs come from the same list.
+
+export enum Command {
+    Run,
+    Build,
+    Bench,
+    Check
+}
+
+export const CPU_NAMES : string[] = ["v1", "v2", "v3", "v4", "native"];
+// `build` without --cpu and every command without -O.
+export const DEFAULT_CPU : string = "v1";
+export const DEFAULT_LEVEL : int = 3;
+
+export struct Request {
+    command : Command;
+    file : string;
+    // Build only.
+    output : string;
+    cpu : string;
+    level : int;
+    // Bench only.
+    profile : bool;
+}
+
+export Request newRequest(command : Command, file : string) {
+    return {command = command, file = file, output = "", cpu = DEFAULT_CPU, level = DEFAULT_LEVEL,
+            profile = false};
+}
+
+export string commandName(command : Command) {
+    switch (command) {
+        case Command.Run: return "run";
+        case Command.Build: return "build";
+        case Command.Bench: return "bench";
+        case Command.Check: return "check";
+    }
+    return "";
+}
+
+// A name that begins with `-` would be read as a flag.
+export string asArgument(path : string) {
+    return if (path.startsWith("-")) { yield "./" + path; } else { yield path; };
+}
+
+// What follows `saqut`. Flags that only repeat a default are left out.
+export string[] argumentsOf(request : Request) {
+    let line : string[] = [commandName(request.command), asArgument(request.file)];
+    if (request.command == Command.Build) {
+        line.push("-o");
+        line.push(asArgument(request.output));
+        if (request.cpu != DEFAULT_CPU) {
+            line.push("--cpu");
+            line.push(request.cpu);
+        }
+    }
+    if (request.command != Command.Check && request.level != DEFAULT_LEVEL) {
+        line.push("-O" + request.level.toString());
+    }
+    if (request.profile) {
+        line.push("--profile");
+    }
+    return line;
+}
+
+bool isPlain(text : string) {
+    for (const b : byte in text as byte[]) {
+        let c : int = b as int;
+        if (!((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 46 ||
+              c == 47 || c == 95 || c == 45 || c == 43 || c == 61)) {
+            return false;
+        }
+    }
+    return text != "";
+}
+
+// As a POSIX shell reads it back: single quotes, and a quote of its own as '\''.
+export string shellQuote(text : string) {
+    if (isPlain(text)) {
+        return text;
+    }
+    return "'" + text.replace("'", "'\\''") + "'";
+}
+
+export string commandText(request : Request) {
+    let words : string[] = ["saqut"];
+    for (const argument : string in argumentsOf(request)) {
+        words.push(shellQuote(argument));
+    }
+    return words.join(" ");
+}

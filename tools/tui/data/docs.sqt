@@ -1,0 +1,47 @@
+// The documentation, as `saqut docs` prints it.
+import { exec, ExecResult } from "process";
+
+export struct Topic {
+    name : string;
+    description : string;
+}
+
+// The listing: a topic is a line indented by two spaces with a name and its description; longer
+// descriptions go on in lines indented further.
+export Topic[] topicsOf(listing : string) {
+    let topics : Topic[] = [];
+    for (const line : string in listing.split("\n")) {
+        if (!line.startsWith("  ")) {
+            continue;
+        }
+        if (line.startsWith("   ")) {
+            if (!topics.isEmpty()) {
+                topics[topics.length - 1].description =
+                    topics[topics.length - 1].description + " " + line.trim();
+            }
+            continue;
+        }
+        let rest : string = line.trim();
+        let space : int = rest.indexOf(" ") ?? rest.length;
+        if (space == 0) {
+            continue;
+        }
+        topics.push({name = rest.slice(0, space),
+                     description = rest.slice(space, rest.length).trim()});
+    }
+    return topics;
+}
+
+// The lines of `saqut docs [word]`; what went wrong is shown in their place.
+export string[] docsPage(compiler : string, word : string) {
+    let arguments : string[] = ["docs"];
+    if (word != "") {
+        arguments.push(word);
+    }
+    let result : ExecResult = exec(compiler, arguments) catch e {
+        return [e.message];
+    };
+    let text : string = if (result.code == 0) { yield result.output as string; }
+                        else { yield result.errorOutput as string; };
+    return text.split("\n");
+}

@@ -1,0 +1,75 @@
+// Choices to argument list to the text shown: what is written is what is run.
+import { check, finish } from "check.sqt";
+import { Command, Request, newRequest, argumentsOf, commandText, shellQuote }
+    from "../../tools/tui/data/request.sqt";
+import { Task, Form, newForm, chooseFile, rowsOf, requestOf, defaultOutput }
+    from "../../tools/tui/data/form.sqt";
+import { topicsOf, Topic } from "../../tools/tui/data/docs.sqt";
+
+string line(request : Request) {
+    return argumentsOf(request).join("|");
+}
+
+void defaults() {
+    check("run", commandText(requestOf(newForm(Task.Run, "app.sqt"))) == "saqut run app.sqt");
+    check("build", commandText(requestOf(newForm(Task.Build, "app.sqt"))) ==
+          "saqut build app.sqt -o app");
+    check("bench", commandText(requestOf(newForm(Task.Bench, "app.sqt"))) == "saqut bench app.sqt");
+    check("profiling", commandText(requestOf(newForm(Task.Profile, "app.sqt"))) ==
+          "saqut bench app.sqt --profile");
+    check("check takes no options", line(newRequest(Command.Check, "a.sqt")) == "check|a.sqt");
+}
+
+void choices() {
+    let build : Form = newForm(Task.Build, "app.sqt");
+    build.cpu = "v3";
+    check("processor", commandText(requestOf(build)) == "saqut build app.sqt -o app --cpu v3");
+    build.cpu = "native";
+    build.level = 1;
+    check("processor and level", line(requestOf(build)) ==
+          "build|app.sqt|-o|app|--cpu|native|-O1");
+    let run : Form = newForm(Task.Run, "app.sqt");
+    run.level = 0;
+    run.cpu = "v4";
+    check("run has a level and no processor", line(requestOf(run)) == "run|app.sqt|-O0");
+    let profile : Form = newForm(Task.Profile, "app.sqt");
+    profile.level = 0;
+    check("profiling has no options", line(requestOf(profile)) == "bench|app.sqt|--profile");
+    check("rows of build", rowsOf(Task.Build).length == 9);
+    check("rows of run and profiling", rowsOf(Task.Run).length == 3 &&
+          rowsOf(Task.Profile).length == 2);
+}
+
+void names() {
+    check("output beside the source", defaultOutput("sub/a.sqt") == "sub/a" &&
+          defaultOutput("a.sqt") == "a" && defaultOutput("") == "");
+    let form : Form = newForm(Task.Build, "my app.sqt");
+    check("a space is quoted", commandText(requestOf(form)) ==
+          "saqut build 'my app.sqt' -o 'my app'");
+    check("the arguments are not quoted", argumentsOf(requestOf(form))[1] == "my app.sqt");
+    check("a quote in a name", shellQuote("it's") == "'it'\\''s'");
+    check("what a shell would read", shellQuote("a;rm $x") == "'a;rm $x'" &&
+          shellQuote("") == "''" && shellQuote("a/b-1_2.sqt") == "a/b-1_2.sqt");
+    check("a name like a flag", line(newRequest(Command.Run, "-x.sqt")) == "run|./-x.sqt");
+    form.output = "mine";
+    form.renamed = true;
+    chooseFile(form, "other.sqt");
+    check("a typed name is kept", form.output == "mine");
+    let fresh : Form = newForm(Task.Build, "a.sqt");
+    chooseFile(fresh, "b.sqt");
+    check("an untouched name follows the file", fresh.output == "b");
+}
+
+void listing() {
+    let topics : Topic[] = topicsOf("Intro\n-----\n  one      First\n  two-b    Second\n           goes on\n\nsaqut docs <topic>   read\n");
+    check("topics of the listing", topics.length == 2 && topics[1].name == "two-b" &&
+          topics[1].description == "Second goes on");
+}
+
+int main() {
+    defaults();
+    choices();
+    names();
+    listing();
+    return finish("commands");
+}
