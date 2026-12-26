@@ -30,7 +30,7 @@ int main() {
         spawn add(total, done);
     }
     for (let i = 0; i < 4; i += 1) {
-        let ok : bool = done.receive() ?? false;
+        done.receive();
     }
     lock (total as t) {
         print(t.value);
@@ -69,7 +69,7 @@ int main() {
     spawn visit(counter, done);
     spawn visit(counter, done);
     for (let i = 0; i < 2; i += 1) {
-        let ok : bool = done.receive() ?? false;
+        done.receive();
     }
     print(counter.get());
     return 0;

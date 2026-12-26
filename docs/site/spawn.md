@@ -14,7 +14,7 @@ void greet(name : string, done : channel<bool>) {
 int main() {
     let done : channel<bool> = channel<bool>(1);
     spawn greet("Ada", done);
-    let finished : bool = done.receive() ?? false;
+    done.receive();
     print("main ends");
     return 0;
 }
@@ -87,7 +87,7 @@ int main() {
         yield {id = 0};
     };
     spawn serve(c, done);
-    let ok : bool = done.receive() ?? false;
+    done.receive();
     return 0;
 }
 ```

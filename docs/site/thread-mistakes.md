@@ -23,7 +23,7 @@ void say(text : string, done : channel<bool>) {
 int main() {
     let done : channel<bool> = channel<bool>(1);
     spawn say("from the thread", done);
-    let ok : bool = done.receive() ?? false;
+    done.receive();
     print("from main");
     return 0;
 }

@@ -18,7 +18,7 @@ int main() {
     let numbers : int[] = [1, 2, 3];
     lists.send(numbers);
     spawn show(lists, done);
-    let ok : bool = done.receive() ?? false;
+    done.receive();
     return 0;
 }
 ```
@@ -83,7 +83,7 @@ int main() {
     c.send(share settings);
     c.close();
     spawn reader(c, done);
-    let ok : bool = done.receive() ?? false;
+    done.receive();
     print(settings.limit);
     return 0;
 }
