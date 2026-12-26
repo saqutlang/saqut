@@ -102,6 +102,16 @@ backend::JitOptions withTarget(const Request &request) {
     return options;
 }
 
+// 1..100000 written in digits; 0 for anything else.
+int runCount(const char *text) {
+    long count = 0;
+    for (const char *c = text; *c; ++c) {
+        if (*c < '0' || *c > '9' || (count = count * 10 + (*c - '0')) > 100000)
+            return 0;
+    }
+    return static_cast<int>(count);
+}
+
 int checkFlags(const Request &request) {
     const CommandLine &line = request.line;
     if (int code = checkToolFlags(request))
@@ -119,6 +129,8 @@ int checkFlags(const Request &request) {
     // mutation 510: the flag is silently dropped
     if (line.profile && request.command != "bench" && compilerMutation() != 510)
         return mistake("--profile belongs to bench: saqut bench <file.sqt> --profile");
+    if (line.runs && request.command != "bench")
+        return mistake("--runs belongs to bench: saqut bench <file.sqt> --runs <n>");
     if (!line.programArgs.empty() && request.command != "run" && request.command != "bench" &&
         request.command != "exec" && request.command != "lab")
         return mistake("arguments after `--` are for a program: saqut run <file.sqt> -- ...");
@@ -194,8 +206,11 @@ int inspect(const Request &request) {
     }
     if (request.command == "ir")
         return irCommand(request.file, withTarget(request), line.function, line.assembly, line.why);
+    int runs = 0; // not given
+    if (line.runs && !(runs = runCount(line.runs)))
+        return mistake("--runs expects a whole number from 1 to 100000");
     openStandardDescriptors();
-    return benchCommand(request.file, line.options, line.programArgs, line.profile);
+    return benchCommand(request.file, line.options, line.programArgs, line.profile, runs);
 }
 
 // A temporary command of the laboratory branch (K-179): not in the help text.

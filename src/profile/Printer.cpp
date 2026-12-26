@@ -99,8 +99,8 @@ void printFunctions(const Totals &totals, const char *path) {
 
 int printTooFew(size_t count) {
     std::printf("  too few samples (%zu) to say where the time goes: the program uses very "
-                "little CPU time\n  `saqut lab <file.sqt>` times every function, however short "
-                "the program\n",
+                "little CPU time\n  more runs give more samples: `--runs 1000` (the program runs 1000 "
+                "times), or `saqut lab <file.sqt>` (one run, every call counted)\n",
                 count);
     return 0;
 }

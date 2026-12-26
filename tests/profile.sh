@@ -258,13 +258,13 @@ cd "$WORK" || exit 1
 
 # ---- little or no CPU time: no share is made up
 printf 'int main() { return 0; }\n' > short.sqt
-profile short.sqt
+profile short.sqt --runs 300
 [[ "$out" == *"too few samples"* && "$out" != *"%"* ]]
 check "short program: says that there are too few samples" $? "$out"
 check "short program: says how often it ran" "$([[ "$out" == *"samples from "*" runs"* ]]; echo $?)" "$out"
-# ten runs are not all a program of about a millisecond gets
-[[ "$out" =~ from\ ([0-9]+)\ runs ]] && [ "${BASH_REMATCH[1]}" -gt 10 ]
-check "short program: run more than ten times" $? "$out"
+# as many sampled runs as asked for, not ten
+[[ "$out" == *"ran 300 times: 10 timed, 290 sampled"* && "$out" == *"samples from 290 runs"* ]]
+check "short program: the number of runs asked for" $? "$out"
 printf 'import { sleep } from "thread";\nint main() { sleep(100); return 0; }\n' > sleeping.sqt
 profile sleeping.sqt
 [[ "$out" == *"too few samples"* && "$out" != *"%"* ]]
@@ -279,10 +279,8 @@ int main() {
     return 0;
 }
 SQT
-# 7 ms of work after a wait of 300 ms: ten runs take over two seconds and are all there is
-sed -e '1i import { sleep } from "thread";' -e 's/int main() {/int main() {\n    sleep(300);/' rough.sqt >waits.sqt
-profile waits.sqt
-[[ "$out" == *"samples: the percentages are rough"* && "$out" == *"from 10 runs"* ]]
+profile rough.sqt
+[[ "$out" == *"samples: the percentages are rough"* ]]
 check "a few milliseconds: the report says that it is rough" $? "$out"
 # about 40 ms a run: enough only when the program is run several times
 sed 's/2000000/12000000/' rough.sqt > repeated.sqt
@@ -301,7 +299,7 @@ int main() {
     return 0;
 }
 SQT
-profile exit.sqt
+profile exit.sqt --runs 210
 [[ "$out" == *"program start and exit "*"% of all samples, not counted below"* ]]
 check "program start and exit: a line of their own" $? "$out"
 [ "$(sum)" = 100 ]
@@ -309,10 +307,53 @@ check "program start and exit: the shares of the rest add up to 100" $? "$out"
 
 # ---- a run of less than a millisecond of processor time is sampled too
 cp "$ROOT/examples/table.sqt" brief.sqt
-profile brief.sqt
+profile brief.sqt --runs 900
 [[ "$out" == *"where the time goes"* && "$out" == *"program start and exit "* &&
   "$out" == *"functions, of your code"* && "$out" == *printTable* ]]
 check "a brief run: its shares are given" $? "$out"
+
+# ---- the program runs as often as asked, no more: each run leaves a line in a file
+cat > counted.sqt <<'SQT'
+import { appendFile } from "fs";
+int main() {
+    appendFile("ran.txt", "x\n" as byte[]) catch e {
+        return 9;
+    };
+    return 0;
+}
+SQT
+ran() { # arguments of bench, the number of lines wanted
+  rm -f ran.txt
+  run bench counted.sqt $1
+  [ "$code" = 0 ] && [ "$(wc -l <ran.txt)" = "$2" ]
+  check "bench $1: the program runs $2 times" $? "exit $code, $(wc -l <ran.txt) lines: $out$err"
+}
+for n in 1 3 10; do
+  ran "--runs $n" $n
+  ran "--profile --runs $n" $n
+done
+ran "--runs 30" 30
+ran "" 10
+ran "--profile" 20
+run bench counted.sqt --profile --runs 1
+[[ "$out" == *"1 run at -O3, measured with the profiler"* && "$out" == *"ran 1 time,"* ]]
+check "one profiled run: its time is the measured one" $? "$out"
+sed 's/return 0;$/let a : int[] = [1];\n    return a[4];/' counted.sqt >stops.sqt
+for flags in "--runs 10" "--profile --runs 10" "--profile --runs 1"; do
+  rm -f ran.txt
+  run bench stops.sqt $flags
+  [ "$code" = 101 ] && [ "$(wc -l <ran.txt)" = 1 ]
+  check "bench $flags: a panic ends it after the first run" $? "exit $code: $out$err"
+done
+for value in 0 -1 x 100001 99999999999999999999 1.5 ""; do
+  rm -f ran.txt
+  run bench counted.sqt --runs "$value"
+  [ "$code" = 2 ] && [ "$err" != "" ] && [ ! -e ran.txt ]
+  check "--runs '$value' is refused and nothing runs" $? "exit $code: $err"
+done
+run run counted.sqt --runs 3
+[ "$code" = 2 ] && [[ "$err" == *"--runs belongs to bench"* ]]
+check "--runs belongs to bench" $? "exit $code: $err"
 
 # ---- the list of functions stops at ten
 {

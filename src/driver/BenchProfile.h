@@ -17,8 +17,14 @@ struct ProfileBuild {
     CompileClock clock; // of the first executable
 };
 
+struct SamplingPlan {
+    int runs = 0;  // exactly this many sampled runs; 0: up to ten, until there are enough samples
+    int timed = 0; // the runs before them; 0 when there were none: the sampled runs are timed too
+};
+
 // 0, or the exit code of a run that failed.
 int reportProfile(const char *path, const ProfileBuild &build, const std::string &errors,
-                  const std::vector<std::string> &arguments);
+                  const std::vector<std::string> &arguments, unsigned optLevel,
+                  const SamplingPlan &plan);
 
 } // namespace saqut::driver

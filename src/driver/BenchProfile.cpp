@@ -15,10 +15,8 @@ namespace {
 
 // With 200 samples the standard error of a share is at most 3.5 points (sqrt(0.25 / 200)).
 constexpr size_t kEnoughSamples = 200;
-constexpr int kFewestRuns = 10;
-constexpr double kShortMilliseconds = 2000; // a program of a few milliseconds is repeated this long
-constexpr double kShortRun = 100; // a run below this is short: its start and exit take much of it
-constexpr double kMostMilliseconds = 10000; // of sampled runs: a slow program is not repeated
+constexpr int kMostRuns = 10;                // when no number of runs is given
+constexpr double kMostMilliseconds = 10000; // of those runs: a slow program is not repeated
 
 void printCompileStages(const ProfileBuild &build) {
     printTime("compile", build.compileMilliseconds);
@@ -35,19 +33,23 @@ void printCompileStages(const ProfileBuild &build) {
 } // namespace
 
 int reportProfile(const char *path, const ProfileBuild &build, const std::string &errors,
-                  const std::vector<std::string> &arguments) {
+                  const std::vector<std::string> &arguments, unsigned optLevel,
+                  const SamplingPlan &plan) {
     std::string program = build.program;
     std::vector<char *> argv = programArguments(program, arguments);
     profile::SampleSet samples;
     int runs = 0;
     double spent = 0;
-    // mutation 1191: ten runs at most, however short the program is
-    while (spent < kMostMilliseconds &&
-           (runs < kFewestRuns || (spent < kShortMilliseconds && compilerMutation() != 1191))) {
+    std::vector<double> times;
+    while (plan.runs ? runs < plan.runs : runs < kMostRuns && spent < kMostMilliseconds) {
+        // mutation 1191: ten sampled runs at most, whatever number is asked for
+        if (runs == kMostRuns && compilerMutation() == 1191)
+            break;
         double milliseconds = 0;
         if (int code = runOnce(errors, argv, milliseconds))
             return reportFailure(errors, code);
         spent += milliseconds;
+        times.push_back(milliseconds);
         ++runs;
         if (!profile::readSamples(build.samples, samples)) {
             std::fprintf(stderr, "saqut: the profiled program left no samples\n");
@@ -56,10 +58,17 @@ int reportProfile(const char *path, const ProfileBuild &build, const std::string
         std::error_code ignored; // the next run makes its own file
         std::filesystem::remove(build.samples, ignored);
         // mutation 515: a single run, however few samples it gave
-        bool brief = spent < runs * kShortRun && spent < kShortMilliseconds;
-        if ((samples.records.size() >= kEnoughSamples && !brief) || compilerMutation() == 515)
+        if ((!plan.runs && samples.records.size() >= kEnoughSamples) || compilerMutation() == 515)
             break;
     }
+    if (!plan.timed)
+        printTimes(path, optLevel, times, ", measured with the profiler");
+    int all = plan.timed + runs;
+    if (plan.timed)
+        std::printf("  the program ran %d times: %d timed, %d sampled\n", all, plan.timed, runs);
+    else
+        std::printf("  the program ran %d %s, sampled and timed at once\n", all,
+                    all == 1 ? "time" : "times");
     std::printf("\n");
     printCompileStages(build);
     std::printf("\n");

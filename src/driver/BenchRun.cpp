@@ -3,9 +3,11 @@
 
 #include "support/CompilerMutation.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <fstream>
@@ -71,6 +73,19 @@ void printTime(const char *label, double milliseconds) {
         std::printf("  %-7s %.1f ms\n", label, milliseconds);
     else
         std::printf("  %-7s %.2f s\n", label, milliseconds / 1000);
+}
+
+void printTimes(const char *path, unsigned optLevel, std::vector<double> times, const char *how) {
+    size_t runs = times.size();
+    std::printf("%s: %zu %s at -O%u%s\n", path, runs, runs == 1 ? "run" : "runs", optLevel, how);
+    // for a program that draws the runs (saQut's screen); not part of the report
+    if (std::getenv("SAQUT_BENCH_RUNS") && runs <= 30)
+        for (double milliseconds : times)
+            printTime("run", milliseconds);
+    std::sort(times.begin(), times.end());
+    printTime("min", times.front());
+    printTime("median", (times[(runs - 1) / 2] + times[runs / 2]) / 2);
+    printTime("max", times.back());
 }
 
 } // namespace saqut::driver

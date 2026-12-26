@@ -187,14 +187,23 @@ Here most of the time goes to making and freeing strings, so making fewer string
 
 The percentages are **processor time**. Time spent waiting, in `sleep`, on a channel or on a lock, does not use the processor and is **not shown**.
 
-A short program is run again and again, for about two seconds, and the samples are added up; the report says how many samples came from how many runs. Whatever the program does (writing files, using the network) happens that many times. When the start and the exit of the program take part of the time, that share has a line of its own, `program start and exit`, and the other percentages are of the rest. The list of functions is of your code: the time that lies in one of your functions, with what it asked of the runtime.
+`saqut bench` runs your program ten times. With `--profile` it then runs it up to ten times more, with the measuring turned on. Whatever the program does (writing a file, using the network) happens every time, so you can say how many times it may run:
+
+```sh
+saqut bench app.sqt --runs 1
+saqut bench app.sqt --profile --runs 1000
+```
+
+With `--runs n` the program runs exactly `n` times in all, from 1 to 100000. With `--profile`, some of the runs are timed (half of them, at most ten) and the others are sampled; a single run is both at once. The report says how many times the program ran and how many samples came from it.
+
+When the start and the exit of the program take part of the time, that share has a line of its own, `program start and exit`, and the other percentages are of the rest. The list of functions is of your code: the time that lies in one of your functions, with what it asked of the runtime.
 
 A program that hardly uses the processor, one that only waits for example, gives the measurement little to work with. With fewer than 30 samples no percentage is given:
 
 ```text
   4 samples from 10 runs
   too few samples (4) to say where the time goes: the program uses very little CPU time
-  `saqut lab <file.sqt>` times every function, however short the program
+  more runs give more samples: `--runs 1000` (the program runs 1000 times), or `saqut lab <file.sqt>` (one run, every call counted)
 ```
 
 ## Run code from the command line
@@ -396,6 +405,7 @@ The times differ from run to run and from computer to computer. `--trace` belong
 | `--fn <name>` | only this function (`ir`) |
 | `--asm` | processor instructions (`ir`) |
 | `--profile` | where the time goes (`bench`) |
+| `--runs <n>` | how many times the program runs, 1 to 100000 (`bench`) |
 | `--why` | what was optimized and what was not (`ir`) |
 | `--perf` | function names for Linux `perf` (`run`) |
 | `--trace` | where the compile time went (`build`) |
