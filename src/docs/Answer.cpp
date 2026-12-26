@@ -104,7 +104,8 @@ Answer answer(const Library &library, const char *word, bool color) {
     if (!word)
         return {topicList(library, color), "", 0};
     std::vector<Place> places = findMember(library, word);
-    if (const Page *page = findPage(library, word)) {
+    const Page *found = findPage(library, word);
+    if (const Page *page = found ? found : findPluralPage(library, word)) {
         std::string out = pageText(*page, color);
         if (!places.empty() && compilerMutation() != 480) { // mutation 480: the function is unsaid
             out += "\nThere is also a function `" + places[0].name + "`:\n";

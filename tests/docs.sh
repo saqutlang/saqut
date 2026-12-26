@@ -124,6 +124,16 @@ for word in if for while switch enum interface class struct let const opt null s
   run docs $word; [ "$code" = 0 ]; check "docs $word" $? "$code $out"
 done
 
+# the plural page comes before a member of that name, which is still named below it
+run docs error; has "plural page before a member" $'Errors\n======'; has "the member is named" "saqut docs Logger.error"
+run docs Error; has "plural page, any case" $'Errors\n======'
+run docs Logger.error; has "the member, qualified" "Page: log (log)"
+run docs errors; has "the page by its name" $'Errors\n======'
+for pair in "push:\`push\` is in 3 places" "length:\`length\` is in 4 places" $'log:log\n===' $'map:map and set\n===' \
+  "file:Page: fs (fs)" $'string:string\n======' $'thread:thread\n======' $'struct:Structs\n======='; do
+  run docs "${pair%%:*}"; has "unchanged: ${pair%%:*}" "${pair#*:}"
+done
+
 # every name the standard library exports is found
 EXPECTED_MISSING=""
 missing=

@@ -30,6 +30,10 @@ struct Place {
     std::string command; // what `saqut docs` takes to show this place alone
 };
 
+// The page whose name is the plural of `word` (`error` -> `errors`): it is what the word asks
+// about, also when a member has the same name. Null when there is none.
+const Page *findPluralPage(const Library &library, std::string_view word);
+
 // Where a signature names `word` (`readFile`, `fs.readFile` or `HttpServer.accept`): one place per
 // entry, and one per part of a page for the names listed outside entries.
 std::vector<Place> findMember(const Library &library, std::string_view word);

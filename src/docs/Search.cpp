@@ -171,6 +171,16 @@ const Page *findPage(const Library &library, std::string_view word) {
     return nullptr;
 }
 
+const Page *findPluralPage(const Library &library, std::string_view word) {
+    std::string wanted = lower(word);
+    if (compilerMutation() == 1174) // mutation 1174: a member comes before the plural page
+        return nullptr;
+    for (const Page &page : library.pages())
+        if (lower(page.name) == wanted + "s" || lower(page.name) == wanted + "es")
+            return &page;
+    return nullptr;
+}
+
 std::vector<Place> findMember(const Library &library, std::string_view word) {
     std::string wanted = lower(word);
     size_t dot = wanted.rfind('.');
