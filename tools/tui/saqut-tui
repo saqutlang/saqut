@@ -3,6 +3,7 @@
 # screen included. The screen's error output is kept and shown after the screen is left: written
 # on the alternate screen it would be lost.
 #     saqut-tui [directory]
+# `SAQUT_TUI_BINARY`: the screen already built with `saqut build`, run instead of the source.
 here=$(dirname "$(readlink -f "$0")")
 SAQUT=${SAQUT:-saqut}
 export SAQUT
@@ -23,7 +24,7 @@ errors=$(mktemp) || exit 2
 child=
 
 restore() {
-    printf '\033[?1006l\033[?1002l\033[?1000l\033[?7h\033[0m\033[?25h\033[?1049l'
+    printf '\033[?1004l\033[?1006l\033[?1003l\033[?1000l\033[?7h\033[0m\033[?25h\033[?1049l'
     stty "$saved" 2>/dev/null
     cat "$errors" >&2
     rm -f "$errors"
@@ -37,7 +38,11 @@ trap 'forward TERM' TERM
 
 # -O0: the screen draws in a few milliseconds either way, and starts several times sooner
 exec 3<&0
-"$SAQUT" run "$here/main.sqt" -O0 -- "$@" <&3 2>"$errors" &
+if [ -n "$SAQUT_TUI_BINARY" ]; then
+    "$SAQUT_TUI_BINARY" "$@" <&3 2>"$errors" &
+else
+    "$SAQUT" run "$here/main.sqt" -O0 -- "$@" <&3 2>"$errors" &
+fi
 child=$!
 # a trapped signal ends `wait` early: wait again while the screen is still there
 while :; do
