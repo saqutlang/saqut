@@ -6,7 +6,7 @@
 
 namespace saqut::rt::lab {
 
-Tree::Tree(size_t limit) : limit_(limit) { nodes_.emplace_back(kRootNumber, nullptr); }
+Tree::Tree(size_t limit) : limit_(limit) { root_ = &nodes_.emplace_back(kRootNumber, nullptr); }
 
 Node *Tree::append(Node *parent, uint32_t number) {
     stackHeadroom(); // a stack overflow must not come while the allocator is locked

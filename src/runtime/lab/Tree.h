@@ -19,15 +19,22 @@ struct Node {
     uint32_t number;
     Node *parent;
     std::atomic<Node *> first{nullptr}, next{nullptr};
-    uint64_t calls = 0;
-    uint64_t self = 0;   // ticks running in this function itself
-    uint64_t waited = 0; // ticks this function's thread was not running
+    // Written by the thread the tree belongs to; the live pictures read them meanwhile.
+    std::atomic<uint64_t> calls{0};
+    std::atomic<uint64_t> self{0};   // ticks running in this function itself
+    std::atomic<uint64_t> waited{0}; // ticks this function's thread was not running
 };
+
+// Of a counter with one writer: no locked instruction.
+inline void bump(std::atomic<uint64_t> &counter, uint64_t by) {
+    counter.store(counter.load(std::memory_order_relaxed) + by, std::memory_order_release);
+}
 
 class Tree {
   public:
     explicit Tree(size_t limit);
-    Node *root() { return &nodes_.front(); }
+    // Safe from any thread, like the links.
+    Node *root() { return root_; }
     // The entry for `number` called from `from`.
     Node *enter(Node *from, uint32_t number);
     // The child of `parent` for `number`; the entry for the rest once the tree is full.
@@ -38,6 +45,7 @@ class Tree {
   private:
     Node *append(Node *parent, uint32_t number);
     std::deque<Node> nodes_;
+    Node *root_ = nullptr;
     size_t limit_;
     uint64_t folded_ = 0;
     Node *other_ = nullptr;

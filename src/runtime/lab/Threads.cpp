@@ -5,6 +5,7 @@
 #include "runtime/foreign_library.h"
 #include "runtime/isolate.h"
 #include "runtime/lab/Hooks.h"
+#include "runtime/lab/Live.h"
 #include "runtime/lab/Session.h"
 #include "runtime/rt.h"
 #include "support/CompilerMutation.h"
@@ -140,7 +141,7 @@ void addWait(Session &session, Recorder &recorder, uint64_t start, uint64_t dura
     }
     double rate = ticksSoFar(session);
     double seconds = (monotonicMilliseconds() - session.startMilliseconds) / 1000;
-    session.program.waits.count(duration, static_cast<uint64_t>(seconds), rate * 1000);
+    session.program.waits.count(wait.kind, duration, static_cast<uint64_t>(seconds), rate * 1000);
     Shard &shard = shardHere();
     std::lock_guard<std::mutex> lock(shard.lock);
     shard.waits.record(wait, static_cast<uint64_t>(leastWait() * rate));
@@ -193,6 +194,14 @@ void writeOut(Session &session) {
 }
 
 } // namespace
+
+void showExtern(const ExternCall &call) {
+    if (!gSession->live)
+        return;
+    Shard &shard = shardHere();
+    std::lock_guard<std::mutex> lock(shard.lock);
+    shard.recent.externCalled(call);
+}
 
 Site placeHere(const Recorder &recorder) { return placeOf(*gSession, recorder); }
 
@@ -248,6 +257,10 @@ void programEnding() {
     Session *session = gSession;
     if (!session || session->owner != getpid()) // a forked child writes nothing
         return;
+    // before the report takes the lock, which a picture needs as well
+    endLive();
+    // before the report takes the lock, which a picture needs as well
+    endLive();
     // a signal handler may end the process while this very thread holds the lock: do not hang
     for (int attempt = 0; !session->lock.try_lock(); ++attempt) {
         if (attempt == 1000)
@@ -295,6 +308,20 @@ void rt_lab_start(const char *output, const char *table, const char *programFold
     lab::gSession->firstExtern = lab::firstExtern(program.entries);
     lab::gSession->startMilliseconds = lab::monotonicMilliseconds();
     setForeignSearchFolders(programFolder, compilerFolder);
+    if (const char *path = std::getenv("SAQUT_LAB_LIVE")) {
+        std::string live = path;
+        unsetenv("SAQUT_LAB_LIVE"); // not for the processes the program starts
+        lab::gSession->live = true;
+        if (!lab::startLive(*lab::gSession, live))
+            _exit(2);
+    }
+    if (const char *path = std::getenv("SAQUT_LAB_LIVE")) {
+        std::string live = path;
+        unsetenv("SAQUT_LAB_LIVE"); // not for the processes the program starts
+        lab::gSession->live = true;
+        if (!lab::startLive(*lab::gSession, live))
+            _exit(2);
+    }
 }
 
 } // extern "C"

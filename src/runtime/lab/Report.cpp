@@ -18,12 +18,22 @@ double foldPercent() {
     return text ? std::atof(text) : 1;
 }
 
+// "thread spawned at x" -> "8 threads spawned at x"
+std::string threadsName(const Program &program, size_t origin) {
+    std::string name = program.origins[origin];
+    size_t count = program.perOrigin[origin], at = name.find("thread");
+    if (count < 2 || at == std::string::npos)
+        return name;
+    name.insert(at + 6, "s");
+    return std::to_string(count) + " " + name;
+}
+
 struct Sums {
     uint64_t total = 0, waited = 0;
 };
 
 Sums sumsOf(const Node &node) {
-    Sums sums{node.self + node.waited, node.waited};
+    Sums sums{node.self + node.waited, node.waited.load()};
     for (const Node *child = node.first; child; child = child->next) {
         Sums below = sumsOf(*child);
         sums.total += below.total;
@@ -40,38 +50,12 @@ struct Writer {
 
     double ms(uint64_t value) const { return value / rate; }
 
-    // "thread spawned at x" -> "8 threads spawned at x"
-    std::string threadsName(size_t origin) const {
-        std::string name = program.origins[origin];
-        size_t count = program.perOrigin[origin], at = name.find("thread");
-        if (count < 2 || at == std::string::npos)
-            return name;
-        name.insert(at + 6, "s");
-        return std::to_string(count) + " " + name;
-    }
-
-    std::string nameOf(uint32_t number) const {
-        if (number == kOtherNumber)
-            return "(other: entries over the limit)";
-        if (number >= kThreadNumbers)
-            return threadsName(number - kThreadNumbers);
-        return program.entries[number].name;
-    }
-
-    std::string placeOf(uint32_t number) const {
-        if (number >= program.entries.size())
-            return "";
-        const Entry &entry = program.entries[number];
-        if (entry.kind == 'r')
-            return "runtime";
-        if (entry.kind == 'x')
-            return "C";
-        return entry.file + ":" + std::to_string(entry.line);
-    }
+    std::string nameOf(uint32_t number) const { return entryName(program, number); }
+    std::string placeOf(uint32_t number) const { return entryPlace(program, number); }
 
     void line(const Node &node, const Sums &sums, int depth) const {
         std::string calls = node.number >= kThreadNumbers ? "" : std::to_string(node.calls);
-        std::fprintf(out, "%11.3f %11.3f %11.3f %12s  %*s%s", ms(sums.total), ms(node.self),
+        std::fprintf(out, "%11.3f %11.3f %11.3f %12s  %*s%s", ms(sums.total), ms(node.self.load()),
                      ms(sums.waited), calls.c_str(), depth * 2, "", nameOf(node.number).c_str());
         std::string place = placeOf(node.number);
         if (!place.empty())
@@ -177,6 +161,25 @@ void inlined(const Writer &writer, const std::vector<Flat> &flat) {
 }
 
 } // namespace
+
+std::string entryName(const Program &program, uint32_t number) {
+    if (number == kOtherNumber)
+        return "(other: entries over the limit)";
+    if (number >= kThreadNumbers)
+        return threadsName(program, number - kThreadNumbers);
+    return program.entries[number].name;
+}
+
+std::string entryPlace(const Program &program, uint32_t number) {
+    if (number >= program.entries.size())
+        return "";
+    const Entry &entry = program.entries[number];
+    if (entry.kind == 'r')
+        return "runtime";
+    if (entry.kind == 'x')
+        return "C";
+    return entry.file + ":" + std::to_string(entry.line);
+}
 
 void writeReport(std::FILE *out, Session &session, double milliseconds,
                  double ticksPerMillisecond) {

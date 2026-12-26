@@ -6,6 +6,7 @@
 
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <filesystem>
@@ -46,12 +47,17 @@ int buildOpened(const char *path, const backend::JitOptions &options, const std:
 
 } // namespace
 
-int labCommand(const char *path, const backend::JitOptions &options, const char *reportPath,
+int labCommand(const char *path, const backend::JitOptions &options, const LabFiles &files,
                const std::vector<std::string> &arguments) {
     std::error_code failed;
     // absolute: the program may change its folder
     std::string report =
-        reportPath ? std::filesystem::absolute(reportPath, failed).string() : std::string();
+        files.report ? std::filesystem::absolute(files.report, failed).string() : std::string();
+    // the measured program is told through its environment, which it forgets at once
+    if (files.live)
+        setenv("SAQUT_LAB_LIVE", std::filesystem::absolute(files.live, failed).c_str(), 1);
+    else
+        unsetenv("SAQUT_LAB_LIVE");
     int code = 0;
     int descriptor = buildOpened(path, options, report, code);
     if (descriptor < 0)

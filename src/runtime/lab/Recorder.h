@@ -12,6 +12,14 @@ namespace saqut::rt::lab {
 
 inline uint64_t ticks() { return __builtin_ia32_rdtsc(); }
 
+// What a recorder is doing, seen from outside: one consistent view of the entry it charges.
+struct Moment {
+    const Node *current;
+    uint64_t calls, self, waited; // of `current`
+    uint64_t pending;             // ticks since the last charge
+    bool waiting;
+};
+
 struct Recorder {
     Recorder(size_t functions, size_t limit, std::string origin);
 
@@ -24,6 +32,8 @@ struct Recorder {
     bool isFunction(uint32_t number) const { return number + size_t(1) < counts.size(); }
     // Charges the time and the counted calls since the last change to the current entry.
     void settle();
+    // From any thread, while the recorder lives.
+    Moment look() const;
     // Over the run since the last `newRun`: the function that had most of its time (none:
     // kRootNumber).
     uint32_t mostRun();
@@ -32,10 +42,12 @@ struct Recorder {
     Tree tree;
     std::vector<uint64_t> counts; // one for each function, written by the generated code
     std::vector<Node *> callers;  // the entries to come back to
-    Node *current;
-    uint64_t last;     // when the current entry was last charged
-    uint64_t base = 0; // the current function's count at that moment
-    bool waiting = false;
+    // `current`, `last` and `waiting` change under `version` (odd: being changed).
+    std::atomic<uint64_t> version{0};
+    std::atomic<Node *> current;
+    std::atomic<uint64_t> last; // when the current entry was last charged
+    uint64_t base = 0;          // the current function's count at that moment
+    std::atomic<bool> waiting{false};
     // The runtime operation that is running, and what it has waited so far.
     uint32_t operation = kRootNumber;
     Site site = nullptr;
@@ -52,10 +64,16 @@ struct Recorder {
 
   private:
     void become(Node *node);
+    // Around a change of what `look` reads.
+    void changing() { bump(version, 1); }
+    void changed() { bump(version, 1); }
     uint32_t inside = kRootNumber;  // the function the current entry belongs to
     std::vector<uint64_t> runTicks; // of the current run, one for each function
     std::vector<uint32_t> ranIn;    // the functions with a tick in it
 };
+
+// A call into C that has returned, for the live pictures.
+void showExtern(const ExternCall &call);
 
 // Where the running operation of `recorder` was called from.
 Site placeHere(const Recorder &recorder);

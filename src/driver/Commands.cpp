@@ -112,6 +112,8 @@ int checkFlags(const Request &request) {
         return mistake("--debug does not go with lab");
     if (line.outPath && request.command != "build" && request.command != "lab")
         return mistake("-o belongs to build: saqut build <file.sqt> -o <output>");
+    if (line.livePath && request.command != "lab")
+        return mistake("--live belongs to lab: saqut lab <file.sqt> --live <path>");
     if ((line.function || line.assembly) && request.command != "ir")
         return mistake("--fn and --asm belong to ir: saqut ir <file.sqt> [--fn <name>] [--asm]");
     // mutation 510: the flag is silently dropped
@@ -201,8 +203,8 @@ int lab(const Request &request) {
     if (!request.isSource())
         return mistake("lab needs a .sqt file: saqut lab <file.sqt> [-o report.txt]");
     openStandardDescriptors();
-    return labCommand(request.file, request.line.options, request.line.outPath,
-                      request.line.programArgs);
+    return labCommand(request.file, request.line.options,
+                      {request.line.outPath, request.line.livePath}, request.line.programArgs);
 }
 
 // The commands that work on one file.

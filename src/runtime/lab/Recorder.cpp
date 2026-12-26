@@ -16,20 +16,43 @@ Recorder::Recorder(size_t functions, size_t limit, std::string origin)
 }
 
 void Recorder::settle() {
-    uint64_t now = ticks();
+    uint64_t now = ticks(), since = last.load(std::memory_order_relaxed);
+    Node *node = current.load(std::memory_order_relaxed);
+    bool waits = waiting.load(std::memory_order_relaxed);
+    changing();
     // mutation 1133: time the thread was not running counts as running
-    (waiting && compilerMutation() != 1133 ? current->waited : current->self) += now - last;
+    bump(waits && compilerMutation() != 1133 ? node->waited : node->self, now - since);
     // mutation 1168: a run is named after where it ended only
-    if (!waiting && inside < runTicks.size() && now > last && compilerMutation() != 1168) {
+    if (!waits && inside < runTicks.size() && now > since && compilerMutation() != 1168) {
         if (!runTicks[inside])
             ranIn.push_back(inside);
-        runTicks[inside] += now - last;
+        runTicks[inside] += now - since;
     }
-    last = now;
-    if (isFunction(current->number)) {
-        current->calls += counts[current->number] - base;
-        base = counts[current->number];
+    last.store(now, std::memory_order_release);
+    if (isFunction(node->number)) {
+        bump(node->calls, counts[node->number] - base);
+        base = counts[node->number];
     }
+    changed();
+}
+
+Moment Recorder::look() const {
+    Moment seen;
+    uint64_t before, after;
+    // a signal may have stopped the owner in the middle of a change: do not hang at the end
+    int attempts = 1000000;
+    do {
+        before = version.load(std::memory_order_acquire);
+        seen.current = current.load(std::memory_order_acquire);
+        seen.calls = seen.current->calls.load(std::memory_order_acquire);
+        seen.self = seen.current->self.load(std::memory_order_acquire);
+        seen.waited = seen.current->waited.load(std::memory_order_acquire);
+        seen.waiting = waiting.load(std::memory_order_acquire);
+        uint64_t since = last.load(std::memory_order_acquire), now = ticks();
+        seen.pending = now > since ? now - since : 0;
+        after = version.load(std::memory_order_relaxed);
+    } while (((before & 1) || before != after) && --attempts);
+    return seen;
 }
 
 uint32_t Recorder::mostRun() {
@@ -47,7 +70,9 @@ void Recorder::newRun() {
 }
 
 void Recorder::become(Node *node) {
-    current = node;
+    changing();
+    current.store(node, std::memory_order_release);
+    changed();
     // a runtime operation belongs to the function that called it
     if (isFunction(node->number))
         inside = node->number;
@@ -62,11 +87,12 @@ void Recorder::enter(uint32_t number, Site at) {
     settle();
     if (callers.size() == callers.capacity())
         stackHeadroom(); // a stack overflow must not come while the allocator is locked
-    callers.push_back(current);
-    Node *node = tree.enter(current, number);
+    Node *from = current.load(std::memory_order_relaxed);
+    callers.push_back(from);
+    Node *node = tree.enter(from, number);
     // saQut functions are counted by their own counters, which also see the inlined calls
     if (!isFunction(number)) {
-        ++node->calls;
+        bump(node->calls, 1);
         operation = number;
         site = at;
         object = nullptr;
@@ -78,13 +104,16 @@ void Recorder::enter(uint32_t number, Site at) {
 
 void Recorder::leave() {
     settle();
-    if (operation != kRootNumber && !isFunction(current->number)) {
+    if (operation != kRootNumber && !isFunction(current.load()->number)) {
         // however often the operation was woken, it waited once
         if (operationWaited)
             recordWait(*this, waitStart, operationWaited, false, false);
-        if (operation >= often.firstExtern)
-            often.externCalled(
-                {operationStart, last - operationStart, operation, placeHere(*this)});
+        if (operation >= often.firstExtern) {
+            ExternCall call{operationStart, last.load() - operationStart, operation,
+                            placeHere(*this)};
+            often.externCalled(call);
+            showExtern(call);
+        }
         operation = kRootNumber;
         site = nullptr;
         object = nullptr;
@@ -97,7 +126,9 @@ void Recorder::leave() {
 
 void Recorder::switchedOut() {
     settle();
-    waiting = true;
+    changing();
+    waiting.store(true, std::memory_order_release);
+    changed();
     switchedAt = last;
     if (operation != kRootNumber && !operationWaited)
         waitStart = last;
@@ -105,7 +136,9 @@ void Recorder::switchedOut() {
 
 void Recorder::switchedIn() {
     settle();
-    waiting = false;
+    changing();
+    waiting.store(false, std::memory_order_release);
+    changed();
     newRun();
     uint64_t duration = last - switchedAt;
     // mutation 1147: every wake-up of one operation is a wait of its own

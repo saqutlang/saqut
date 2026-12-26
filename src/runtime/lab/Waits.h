@@ -104,18 +104,23 @@ class Waits {
     // Not from two threads at once.
     Object *newObject(bool channel, Site created, int64_t capacity);
     // `second`: since the start, of the end of the wait; `perSecond`: ticks. From any thread.
-    void count(uint64_t duration, uint64_t second, double perSecond);
+    void count(WaitKind kind, uint64_t duration, uint64_t second, double perSecond);
     // Joins what one OS thread saw.
     void absorb(const WaitShard &shard);
     void write(std::FILE *out, uint64_t startTicks, double ticksPerMillisecond) const;
+    // Of the waits that ended in the seconds `first` to `last`, by kind. From any thread.
+    void window(uint64_t first, uint64_t last, uint64_t (&times)[kWaitKinds],
+                uint64_t (&ticks)[kWaitKinds]) const;
+    const std::deque<Object> &objects() const { return objects_; }
 
     uint64_t leastListed = 0; // ticks: shorter waits are counted but not listed among the longest
 
   private:
     struct Second {
         std::atomic<uint64_t> second{0}, ticks{0}, waits{0};
+        std::atomic<uint64_t> kindTicks[kWaitKinds]{}, kindWaits[kWaitKinds]{};
     };
-    void addToSecond(uint64_t second, uint64_t duration, uint64_t ended);
+    void addToSecond(WaitKind kind, uint64_t second, uint64_t duration, uint64_t ended);
     void writeKinds(std::FILE *out, double rate) const;
     void writeChannels(std::FILE *out, double rate) const;
     void writeMutexes(std::FILE *out, double rate) const;

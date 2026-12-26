@@ -19,6 +19,8 @@ struct Shard {
     std::mutex lock;
     WaitShard waits;
     WorkerStats worker;
+    Frequencies recent; // only for the live pictures: the latest calls into C
+    std::atomic<uint64_t> allocations{0}, allocatedBytes{0};
 };
 
 struct Session {
@@ -32,6 +34,7 @@ struct Session {
     uint64_t startTicks = ticks();
     double startMilliseconds = 0;
     bool written = false;
+    bool live = false;                 // pictures are written while the program runs
     std::set<std::string> combined;    // sites joined from a definition and a library line
     uint32_t firstExtern = UINT32_MAX; // the numbers from here on are C functions
 };

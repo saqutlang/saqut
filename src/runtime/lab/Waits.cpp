@@ -80,13 +80,19 @@ Object *Waits::newObject(bool channel, Site created, int64_t capacity) {
     return &object;
 }
 
-void Waits::addToSecond(uint64_t second, uint64_t duration, uint64_t ended) {
+void Waits::addToSecond(WaitKind kind, uint64_t second, uint64_t duration, uint64_t ended) {
     Second &slot = seconds_[second % kSeconds];
     uint64_t held = slot.second.load();
     if (held != second && slot.second.compare_exchange_strong(held, second)) {
         slot.ticks.store(0);
         slot.waits.store(0);
+        for (size_t i = 0; i < kWaitKinds; ++i) {
+            slot.kindTicks[i].store(0);
+            slot.kindWaits[i].store(0);
+        }
     }
+    slot.kindTicks[static_cast<size_t>(kind)].fetch_add(duration);
+    slot.kindWaits[static_cast<size_t>(kind)].fetch_add(ended);
     uint64_t ticks = slot.ticks.fetch_add(duration) + duration;
     uint64_t waits = slot.waits.fetch_add(ended) + ended;
     if (ticks > busiestTicks_.load() || second == busiestSecond_.load()) {
@@ -96,16 +102,30 @@ void Waits::addToSecond(uint64_t second, uint64_t duration, uint64_t ended) {
     }
 }
 
-void Waits::count(uint64_t duration, uint64_t second, double perSecond) {
+void Waits::count(WaitKind kind, uint64_t duration, uint64_t second, double perSecond) {
     // a wait is spread over the seconds it covers
     uint64_t left = duration;
     double step = perSecond > 0 ? perSecond : 1;
     for (uint64_t at = second, ended = 1, n = 0; left && n < kSeconds; --at, ended = 0, ++n) {
         uint64_t part = std::min<uint64_t>(left, static_cast<uint64_t>(step));
-        addToSecond(at, part, ended);
+        addToSecond(kind, at, part, ended);
         left -= part;
         if (at == 0)
             break;
+    }
+}
+
+void Waits::window(uint64_t first, uint64_t last, uint64_t (&times)[kWaitKinds],
+                   uint64_t (&ticks)[kWaitKinds]) const {
+    for (const Second &slot : seconds_) {
+        uint64_t second = slot.second.load();
+        // mutation 1164: a window holds its last second only
+        if (second > last || second < (compilerMutation() == 1164 ? last : first))
+            continue;
+        for (size_t i = 0; i < kWaitKinds; ++i) {
+            times[i] += slot.kindWaits[i].load();
+            ticks[i] += slot.kindTicks[i].load();
+        }
     }
 }
 

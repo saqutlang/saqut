@@ -233,6 +233,9 @@ void allocated(size_t bytes) {
     if (!gSession || !tRunning)
         return;
     Recorder *recorder = slot<Recorder *>(tRunning, saqut::lab::kRecorderSlot);
+    Shard &shard = shardHere();
+    bump(shard.allocations, 1);
+    bump(shard.allocatedBytes, bytes);
     if (recorder)
         recorder->often.allocated(functionOf(*recorder, false), bytes);
 }
