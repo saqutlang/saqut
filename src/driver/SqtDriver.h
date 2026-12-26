@@ -32,7 +32,7 @@ enum class CheckerWarnings {
 int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
                std::vector<std::string> *files = nullptr,
                CheckerWarnings warnings = CheckerWarnings::Hidden, bool forDebugger = false,
-               std::vector<std::string> *libraries = nullptr);
+               std::vector<std::string> *libraries = nullptr, bool checkOnly = false);
 
 // Compiles and runs a .sqt file. The exit code is main's return value; 1 for compile errors,
 // 2 for an unreadable file; panics and leaks use the runtime's own codes (101 / 3).

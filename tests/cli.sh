@@ -84,13 +84,46 @@ run run app.sqt -o x; expect "-o with run" 2 "-o belongs to build"
 
 # check
 run check app.sqt; [ "$code" = 0 ] && [ -z "$out$err" ]; check "check a good program is silent" $? "$code $out $err"
-for program in bad uses_broken nomain empty; do
+for program in bad uses_broken; do
   run run "$program.sqt"; wanted=$err
   run check "$program.sqt"
   [ "$code" = 1 ] && [ -z "$out" ] && [ -n "$err" ] && [ "$err" = "$wanted" ]; check "check $program: the text of run" $? "$code [$err] run: [$wanted]"
 done
 run check uses_broken.sqt; expect "an error in an imported file names it" 1 "broken_lib.sqt:1:"
-run check nomain.sqt; expect "no main" 1 "no main function"
+# `check` needs no `main`; `run`, `build`, `ir` and `exec` still do
+for program in nomain empty; do
+  run check $program.sqt; [ "$code" = 0 ] && [ -z "$out$err" ]; check "check $program is silent" $? "$code $out $err"
+  run run $program.sqt; expect "run $program" 1 "no main function"
+  run build $program.sqt -o $program.elf; expect "build $program" 1 "no main function"
+  run ir $program.sqt; expect "ir $program" 1 "no main function"
+done
+printf 'export int f() { return "x"; }\n' > nomain_bad.sqt
+run check nomain_bad.sqt; expect "a module with an error" 1 "nomain_bad.sqt:1:"
+[ "$(grep -c 'error: ' .err)" = 1 ] && ! grep -q 'no main' .err; check "only that error" $? "$err"
+printf 'export int ok() { return 1; }\nint never() { return true; }\n' > never_called.sqt
+run check never_called.sqt; expect "an error in a function nobody calls" 1 "never_called.sqt:2:"
+printf 'import { two } from "chain_b.sqt";\nint main() { return 3 + "k"; }\n' > chain_a.sqt
+printf 'import { deep } from "chain_c.sqt";\nexport int two() { return "x"; }\n' > chain_b.sqt
+printf 'export int deep() { let x : int = "a"; return 1; }\n' > chain_c.sqt
+run check chain_a.sqt; [ "$code" = 1 ] && grep -q chain_a.sqt:2: .err && grep -q chain_b.sqt:2: .err && grep -q chain_c.sqt:1: .err
+check "errors of a chain of three files" $? "$code $err"
+# the two libraries have the same text: their warnings stand at the same position
+printf 'Result<void> r() { return; }\nexport void one() { r(); }\n' > same_one.sqt
+printf 'Result<void> r() { return; }\nexport void two() { r(); }\n' > same_two.sqt
+printf 'import { one } from "same_one.sqt";\nexport void via() { one(); }\n' > via.sqt
+printf 'import { one } from "same_one.sqt";\nimport { two } from "same_two.sqt";\nimport { via } from "via.sqt";\nint main() { one(); two(); via(); return 0; }\n' > twice_imported.sqt
+run check twice_imported.sqt
+[ "$code" = 0 ] && [ -z "$out" ] && [ "$(grep -c 'warning: ' .err)" = 2 ] && [ "$(grep -c '^same_one.sqt:2:' .err)" = 1 ] && [ "$(grep -c '^same_two.sqt:2:' .err)" = 1 ]
+check "each warning of an imported file, once" $? "$code $err"
+printf 'import { b } from "ring_b.sqt";\nResult<void> r() { return; }\nexport void a() { r(); b(); }\n' > ring_a.sqt
+printf 'import { a } from "ring_a.sqt";\nResult<void> r() { return; }\nexport void b() { r(); a(); }\n' > ring_b.sqt
+run check ring_a.sqt; [ "$code" = 0 ] && [ "$(grep -c 'warning: ' .err)" = 2 ]; check "imports in a circle" $? "$code $err"
+printf 'extern "libz.so.1" {\n    c_ulong compressBound(n : c_ulong);\n}\n' > only_extern.sqt
+run check only_extern.sqt; [ "$code" = 0 ] && [ -z "$out$err" ]; check "an extern file alone" $? "$code $err"
+printf 'export T first<T>(a : T[]) { return a[0]; }\nexport class Box<T> { public v : T; Box(v : T) { this.v = v; } }\n' > only_generic.sqt
+run check only_generic.sqt; [ "$code" = 0 ] && [ -z "$out$err" ]; check "a module of generics" $? "$code $err"
+printf 'int main(n : int) { return n; }\n' > badmain.sqt
+run check badmain.sqt; expect "a main of the wrong shape" 1 "main must be"
 run check missing.sqt; expect "check a missing file" 2 "cannot open file 'missing.sqt'"
 run check plain; expect "check a directory" 2 "it is a directory"
 run check; expect "check without a file" 2 "saqut check <file.sqt>"
@@ -133,11 +166,13 @@ run bench warn.sqt; [[ "$err" != *warning* ]]; check "bench does not warn" $? "$
 run exec 'Result<void> work() { return; } work();'; [ "$code" = 0 ] && [ -z "$err" ]; check "exec does not warn" $? "$code $err"
 printf 'export Result<void> work() { return; }\nexport void inside() { work(); }\n' > warn_lib.sqt
 printf 'import { inside } from "warn_lib.sqt";\nint main() { inside(); return 0; }\n' > uses_warn.sqt
-for command in check run; do
+run check uses_warn.sqt; [ "$code" = 0 ] && [ -z "$out" ] && [[ "$err" == "warn_lib.sqt:2:"*"warning: "* ]]; check "check shows the warnings of an imported file" $? "$code $err"
+for command in run "build -o uses_warn.elf"; do
   run $command uses_warn.sqt; [ "$code" = 0 ] && [ -z "$out$err" ]; check "$command: the warnings of an imported file are not shown" $? "$code $err"
 done
 printf 'import { Map } from "map";\nimport { parse } from "json";\nint main() { const m : Map<string, int> = new Map<string, int>(); m.set("a", parse("1") catch e { return 1; } == null ? 0 : 1); return 0; }\n' >warn_std.sqt
 run run warn_std.sqt; [[ "$err" != *warning* ]]; check "the standard library warns about nothing" $? "$code $err"
+run check warn_std.sqt; [[ "$err" != *warning* ]]; check "check: the standard library warns about nothing" $? "$code $err"
 
 # one comma may follow the last element of an array literal and of an enum (K-165)
 printf 'enum E {\n    A,\n    B = 5, // last\n}\nint main() {\n    let a : int[] = [\n        1,\n        2, // last\n    ];\n    let b : E = E.B;\n    return a.length + (b as int);\n}\n' >commas.sqt

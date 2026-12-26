@@ -49,6 +49,7 @@ CheckedProgram checkProgram(SourceSet sources, frontend::DiagnosticSink diagnost
     checked.program_->editor = options.editor;
     checked.program_->lazyStandard = options.lazyStandard && !options.editor;
     checked.program_->wantsWarnings = options.editor || options.warnings;
+    checked.program_->wholeFileSet = options.wholeFileSet;
     // the errors so far come from loading; warnings are not counted, the sink may drop them
     // mutation 623: a warning of loading counts as a syntax error
     size_t loading = compilerMutation() == 623 ? checked.diagnostics_.diagnostics().size()

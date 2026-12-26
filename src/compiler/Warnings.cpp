@@ -15,10 +15,15 @@ frontend::DiagnosticSink withWarnings(const frontend::DiagnosticSink &diagnostic
         return a.span.begin < b.span.begin;
     };
     auto same = [](const Diagnostic &a, const Diagnostic &b) {
-        return a.span.begin == b.span.begin && a.code == b.code;
+        // mutation 1179: the same position in two files is one warning
+        return (a.span.file == b.span.file || compilerMutation() == 1179) &&
+               a.span.begin == b.span.begin && a.code == b.code;
     };
     // a body may be checked more than once
-    std::stable_sort(warnings.begin(), warnings.end(), before);
+    std::stable_sort(warnings.begin(), warnings.end(), [&](const auto &a, const auto &b) {
+        bool files = a.span.file != b.span.file && compilerMutation() != 1179;
+        return files ? a.span.file < b.span.file : before(a, b);
+    });
     warnings.erase(std::unique(warnings.begin(), warnings.end(), same), warnings.end());
 
     // the sink's limit never gives a warning the place of an error

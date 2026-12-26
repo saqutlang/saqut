@@ -363,6 +363,7 @@ struct TypedProgram {
     FunctionInfo *main = nullptr;
     bool editor = false;                        // CheckOptions::editor
     bool wantsWarnings = false;                 // CheckOptions::warnings
+    bool wholeFileSet = false;                  // CheckOptions::wholeFileSet
     std::vector<frontend::Diagnostic> warnings; // merged into the sink after the check
     EditorRecord record;
 };
