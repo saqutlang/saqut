@@ -1,0 +1,60 @@
+// What the screen knows about the command it runs or ran last.
+import { Process } from "process";
+import { OutputLog, newOutputLog } from "output_log.sqt";
+import { Metrics, newMetrics } from "metrics.sqt";
+
+export enum Command {
+    Run,
+    Build,
+    Bench,
+    Check
+}
+
+export enum Phase {
+    // `run` is being compiled; nothing is measured yet.
+    Compiling,
+    Running,
+    Done
+}
+
+export struct Job {
+    command : Command;
+    phase : Phase;
+    // The source file the command works on.
+    file : string;
+    // The program `run` compiled, "" for the other commands; removed afterwards.
+    scratch : string;
+    process : opt<Process>;
+    pid : int;
+    // Tells events of this job from those of an earlier one.
+    number : int;
+    openStreams : int;
+    exited : bool;
+    code : int;
+    // Stopped by the user.
+    stopped : bool;
+    // Nanoseconds of the monotonic clock.
+    started : long;
+    ended : long;
+    stoppedAt : long;
+    compiled : long;
+    log : OutputLog;
+    metrics : Metrics;
+}
+
+export Job newJob(command : Command, file : string, number : int, now : long) {
+    return {command = command, phase = Phase.Done, file = file, scratch = "", pid = 0,
+            number = number, openStreams = 0, exited = false, code = 0, stopped = false,
+            started = now, ended = 0, stoppedAt = 0, compiled = 0, log = newOutputLog(),
+            metrics = newMetrics()};
+}
+
+export string commandName(command : Command) {
+    switch (command) {
+        case Command.Run: return "run";
+        case Command.Build: return "build";
+        case Command.Bench: return "bench";
+        case Command.Check: return "check";
+    }
+    return "";
+}

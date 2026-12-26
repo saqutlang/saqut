@@ -1,0 +1,21 @@
+// One command run for the screen, in a session of its own: stopping it stops everything it
+// started, and it cannot reach the terminal of the screen. Its input is empty.
+import { startProcess, exec, Process, ProcessOptions, ExecResult } from "process";
+
+// Beside the command a watcher holds the pipe from the screen. When the screen goes away, however
+// it does, the watcher removes the scratch program ($1) and kills the whole session.
+const GUARD : string = "scratch=$1; shift; exec 3<&0; ( trap '' HUP; cat <&3 >/dev/null; [ -n \"$scratch\" ] && rm -f -- \"$scratch\"; kill -KILL 0 ) >/dev/null 2>&1 & exec \"$@\" </dev/null 3<&-";
+
+export Result<Process> startJob(command : string[], directory : string, scratch : string) {
+    let shell : string[] = ["sh", "-c", GUARD, "sh", scratch];
+    let arguments : string[] = shell.concat(command);
+    let options : ProcessOptions = {directory = directory};
+    return startProcess("setsid", arguments, options);
+}
+
+// Signals the command and everything in its session; nothing to do when all have ended.
+export void signalJob(pid : int, name : string) {
+    let sent : ExecResult = exec("kill", ["-s", name, "--", "-" + pid.toString()]) catch e {
+        return;
+    };
+}
