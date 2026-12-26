@@ -23,6 +23,7 @@ class Terminal:
         self.modes = set()
         self.clear()
         self.row = self.column = 0
+        self.primary = None  # the other screen, while the alternate one is shown
         self.status = None
         master, slave = pty.openpty()
         self.master, self.slave = master, slave
@@ -49,6 +50,7 @@ class Terminal:
     def resize(self, columns, rows):
         self.columns, self.rows = columns, rows
         self.clear()
+        self.primary = None
         self.set_size(columns, rows)
 
     def send(self, data):
@@ -59,6 +61,21 @@ class Terminal:
 
     def wheel(self, column, row, down=True, count=1):
         self.send(f"\x1b[<{65 if down else 64};{column + 1};{row + 1}M" * count)
+
+    def switch_screen(self, alternate):
+        """As a terminal does for 1049: the alternate screen starts empty, and leaving it brings
+        back the other one with its cursor."""
+        if alternate and 1049 not in self.modes:
+            self.primary = (self.cells, self.row, self.column)
+            self.clear()
+            self.row = self.column = 0
+        elif not alternate and 1049 in self.modes:
+            if self.primary:
+                self.cells, self.row, self.column = self.primary
+            else:
+                self.clear()
+                self.row = self.column = 0
+            self.primary = None
 
     def put(self, text):
         for letter in text:
@@ -112,6 +129,8 @@ class Terminal:
                 self.clear()
             elif final in (b"h", b"l") and parameters.startswith(b"?"):
                 for mode in parameters[1:].split(b";"):
+                    if int(mode) == 1049:
+                        self.switch_screen(final == b"h")
                     (self.modes.add if final == b"h" else self.modes.discard)(int(mode))
             position = match.end()
         self.parsed += position
