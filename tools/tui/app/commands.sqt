@@ -19,6 +19,8 @@ import { forwardOutput, waitForJob } from "sources.sqt";
 import { isRunning, targetFile } from "queries.sqt";
 import { Screen } from "screens.sqt";
 import { LabTab } from "../data/lab_state.sqt";
+import { BenchRow, BenchKind } from "../data/bench_report.sqt";
+import { resultRows } from "../views/console.sqt";
 import { prepareLab, clearLab, livePath, reportPath, labTick, finishLab } from "lab_job.sqt";
 
 const SECOND : long = 1000000000;
@@ -107,7 +109,8 @@ void begin(model : Model, events : channel<Event>, job : Job) {
     model.consoleTop = 0;
     model.follow = true;
     model.chosen = -1;
-    model.tab = if (job.command == Command.Run) { yield Tab.Monitor; } else { yield Tab.Output; };
+    model.tab = if (job.command == Command.Run || job.command == Command.Bench) { yield Tab.Monitor; }
+                else { yield Tab.Output; };
     model.tabChosen = false;
     startPhase(model, events, job) catch e {
         job.phase = Phase.Done;
@@ -190,6 +193,15 @@ void removeScratch(job : Job) {
     }
 }
 
+bool timed(job : Job) {
+    for (const row : BenchRow in resultRows(job)) {
+        if (row.kind == BenchKind.Time) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // What went wrong, or all a program too short to measure has to show, is in its output. A tab the
 // user chose stays.
 void showFailure(model : Model, job : Job) {
@@ -197,6 +209,10 @@ void showFailure(model : Model, job : Job) {
         return;
     }
     let unmeasured : bool = job.command == Command.Run && job.metrics.memory.isEmpty();
+    // a bench that printed its times has something to show even when the profile failed
+    if (job.command == Command.Bench && timed(job)) {
+        return;
+    }
     if (job.code != 0 || unmeasured) {
         model.tab = Tab.Output;
         if (job.command == Command.Lab) {

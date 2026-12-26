@@ -15,6 +15,7 @@ export enum RowKind {
     Cpu,
     Level,
     Output,
+    Profile,
     Start
 }
 
@@ -30,6 +31,8 @@ export struct Form {
     file : string;
     cpu : string;
     level : int;
+    // Bench only.
+    profile : bool;
     output : string;
     // The user wrote the name: choosing another file keeps it.
     renamed : bool;
@@ -46,7 +49,7 @@ export string defaultOutput(file : string) {
 }
 
 export Form newForm(task : Task, file : string) {
-    return {task = task, file = file, cpu = DEFAULT_CPU, level = DEFAULT_LEVEL,
+    return {task = task, file = file, cpu = DEFAULT_CPU, level = DEFAULT_LEVEL, profile = true,
             output = defaultOutput(file), renamed = false, cursor = 0};
 }
 
@@ -69,6 +72,9 @@ export FormRow[] rowsOf(task : Task) {
     }
     if (task == Task.Build) {
         rows.push({kind = RowKind.Output, choice = 0});
+    }
+    if (task == Task.Bench) {
+        rows.push({kind = RowKind.Profile, choice = 0});
     }
     rows.push({kind = RowKind.Start, choice = 0});
     return rows;
@@ -108,6 +114,7 @@ export Request requestOf(form : Form) {
     if (form.task != Task.Profile) {
         request.level = form.level;
     }
+    request.profile = form.task == Task.Bench && form.profile;
     if (form.task == Task.Build) {
         request.cpu = form.cpu;
         request.output = form.output;

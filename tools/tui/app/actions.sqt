@@ -7,6 +7,7 @@ import { Command } from "../data/request.sqt";
 import { lineCount, lineAt } from "../data/output_log.sqt";
 import { diagnosticOf, Diagnostic } from "../data/diagnostic.sqt";
 import { startCommand, stopCommand } from "commands.sqt";
+import { onResult, moveResult, openResult } from "bench_actions.sqt";
 import { isSplit, isRunning, consoleBox } from "queries.sqt";
 import { Screen } from "screens.sqt";
 import { scrolledTo, bodyRows, Pane } from "../views/layout.sqt";
@@ -33,7 +34,7 @@ export int bodyHeight(model : Model) {
 }
 
 // Lines of output in sight: below the tabs and two status lines.
-int outputHeight(model : Model) {
+export int outputHeight(model : Model) {
     return outputRows(consoleBox(model));
 }
 
@@ -121,7 +122,7 @@ export void scrollOutput(model : Model, amount : int) {
 }
 
 // In a list of diagnostics the arrows go from one to the next.
-void moveInOutput(model : Model, amount : int) {
+export void moveInOutput(model : Model, amount : int) {
     let job : Job = model.job else {
         return;
     };
@@ -167,6 +168,10 @@ export void jumpTo(model : Model, events : channel<Event>, index : int) {
 }
 
 void moveBy(model : Model, amount : int) {
+    if (onResult(model)) {
+        moveResult(model, amount);
+        return;
+    }
     // on the welcome there is nothing to move in but the folder
     if (model.focus == Pane.Source && !model.console && model.document == null) {
         model.focus = Pane.Folder;
@@ -236,7 +241,9 @@ void goRight(model : Model, events : channel<Event>) {
 }
 
 void open(model : Model, events : channel<Event>) {
-    if (model.focus == Pane.Folder) {
+    if (onResult(model)) {
+        openResult(model, events, false);
+    } else if (model.focus == Pane.Folder) {
         activate(model, events);
     } else if (model.focus == Pane.Symbols) {
         selectSymbol(model, model.symbol);
@@ -246,7 +253,7 @@ void open(model : Model, events : channel<Event>) {
     }
 }
 
-void showConsole(model : Model, tab : Tab) {
+export void showConsole(model : Model, tab : Tab) {
     let job : Job = model.job else {
         model.message = "nothing has been run yet";
         return;
@@ -254,7 +261,13 @@ void showConsole(model : Model, tab : Tab) {
     model.console = true;
     model.focus = Pane.Source;
     model.tabChosen = true;
-    model.tab = if (job.command == Command.Run) { yield tab; } else { yield Tab.Output; };
+    if (job.command == Command.Bench) {
+        model.consoleTop = 0;
+        model.chosen = -1;
+        model.follow = false;
+    }
+    model.tab = if (job.command == Command.Run || job.command == Command.Bench) { yield tab; }
+                else { yield Tab.Output; };
     followOutput(model);
 }
 
@@ -274,6 +287,11 @@ export void runAction(model : Model, events : channel<Event>, action : string) {
         case "bench": startCommand(model, events, Command.Bench);
         case "check": startCommand(model, events, Command.Check);
         case "stop": stopCommand(model);
+        case "editor": {
+            if (onResult(model)) {
+                openResult(model, events, true);
+            }
+        }
         case "monitor": showConsole(model, Tab.Monitor);
         case "output": showConsole(model, Tab.Output);
         case "console": {
@@ -296,6 +314,7 @@ string actionOfKey(letter : string) {
         case "s": return "stop";
         case "m": return "monitor";
         case "o": return "output";
+        case "e": return "editor";
         default: return "";
     }
     return "";
@@ -317,9 +336,10 @@ export void projectInput(model : Model, events : channel<Event>, input : InputEv
         case Key.Escape: {
             if (model.console) {
                 hideConsole(model);
-            } else if (model.fromLab) {
-                model.fromLab = false;
-                model.screen = Screen.Lab;
+            } else if (model.back != Screen.Menu) {
+                model.screen = model.back;
+                model.console = model.back == Screen.Running;
+                model.back = Screen.Menu;
             } else {
                 model.screen = Screen.Menu;
             }
@@ -328,47 +348,5 @@ export void projectInput(model : Model, events : channel<Event>, input : InputEv
         case Key.FocusIn: refreshFolder(model);
         case Key.Letter: runAction(model, events, actionOfKey(input.letter));
         case Key.Backspace, Key.Delete, Key.Interrupt, Key.Suspend: {}
-    }
-}
-
-// Back to the options; a command that still runs is not left out of sight.
-void leaveRunning(model : Model) {
-    if (isRunning(model)) {
-        model.message = "still running: s stops it, q quits";
-        return;
-    }
-    model.console = false;
-    model.screen = Screen.Options;
-}
-
-// A command started from the menu: its output and measurements fill the screen.
-export void runningInput(model : Model, events : channel<Event>, input : InputEvent) {
-    let page : int = outputHeight(model);
-    switch (input.key) {
-        case Key.Up: moveInOutput(model, -1);
-        case Key.Down: moveInOutput(model, 1);
-        case Key.PageUp: scrollOutput(model, -page);
-        case Key.PageDown: scrollOutput(model, page);
-        case Key.Home: scrollOutput(model, -1000000);
-        case Key.End: scrollOutput(model, 1000000);
-        case Key.Enter: {
-            if (model.chosen >= 0) {
-                jumpTo(model, events, model.chosen);
-            } else {
-                leaveRunning(model);
-            }
-        }
-        case Key.Escape, Key.Backspace, Key.Left: leaveRunning(model);
-        case Key.Mouse: mouse(model, events, input);
-        case Key.Letter: {
-            switch (input.letter) {
-                case "q": model.quit = true;
-                case "s": stopCommand(model);
-                case "m": showConsole(model, Tab.Monitor);
-                case "o": showConsole(model, Tab.Output);
-            }
-        }
-        case Key.Right, Key.Tab, Key.BackTab, Key.Delete, Key.Interrupt, Key.Suspend,
-             Key.FocusIn: {}
     }
 }

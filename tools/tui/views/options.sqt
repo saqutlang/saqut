@@ -59,6 +59,7 @@ string labelOf(row : FormRow) {
             return if (row.choice == 0) { yield "Processor"; } else { yield ""; };
         case RowKind.Level: return "Optimization";
         case RowKind.Output: return "Output name";
+        case RowKind.Profile: return "Profile";
         case RowKind.Start: return "";
     }
     return "";
@@ -106,6 +107,12 @@ void drawValue(frame : Frame, row : int, right : int, form : Form, line : FormRo
             if (onIt) {
                 drawText(frame, row, next, right, "▏", paint(ACCENT, ground));
             }
+        }
+        case RowKind.Profile: {
+            drawText(frame, row, VALUE, right, if (form.profile) { yield "[on]  off"; }
+                                               else { yield " on  [off]"; },
+                     paint(TEXT, ground, style));
+            drawText(frame, row, VALUE + 12, right, "where the time goes", paint(DIM, ground, style));
         }
         case RowKind.Start: {
             drawText(frame, row, VALUE, right, "  ▶ Start  ",

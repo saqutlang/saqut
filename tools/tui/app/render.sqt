@@ -20,6 +20,8 @@ import { commandName } from "../data/request.sqt";
 import { Model } from "model.sqt";
 import { layoutOf, isRunning, targetFile, consoleBox } from "queries.sqt";
 import { Screen } from "screens.sqt";
+import { Command } from "../data/request.sqt";
+import { onResult } from "bench_actions.sqt";
 import { drawMenu, menuBox } from "../views/menu.sqt";
 import { drawOptions, optionsBox } from "../views/options.sqt";
 import { drawDocs, docsBox } from "../views/docs.sqt";
@@ -98,6 +100,14 @@ Hint hint(keys : string, label : string, action : string) {
     return {keys = keys, label = label, action = action};
 }
 
+// The first tab of a command from the menu.
+string resultName(model : Model) {
+    let job : Job = model.job else {
+        return "monitor";
+    };
+    return if (job.command == Command.Bench) { yield "result"; } else { yield "monitor"; };
+}
+
 // The keys of the screen shown, on the bottom line.
 Hint[] hintsOf(model : Model) {
     switch (model.screen) {
@@ -122,7 +132,12 @@ Hint[] hintsOf(model : Model) {
         case Screen.Running: {
             let first : Hint = if (isRunning(model)) { yield hint("s", "STOP", "stop"); }
                                else { yield hint("esc", "back to the options", "back"); };
-            return [first, hint("o", "output", "output"), hint("m", "monitor", "monitor"),
+            if (onResult(model)) {
+                return [first, hint("↑↓", "function", ""), hint("⏎", "show line", ""),
+                        hint("e", "editor", "editor"), hint("o", "output", "output"),
+                        hint("m", "result", "monitor"), hint("q", "quit", "quit")];
+            }
+            return [first, hint("o", "output", "output"), hint("m", resultName(model), "monitor"),
                     hint("q", "quit", "quit")];
         }
         case Screen.Lab: {

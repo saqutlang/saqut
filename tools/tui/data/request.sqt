@@ -21,10 +21,13 @@ export struct Request {
     output : string;
     cpu : string;
     level : int;
+    // Bench only.
+    profile : bool;
 }
 
 export Request newRequest(command : Command, file : string) {
-    return {command = command, file = file, output = "", cpu = DEFAULT_CPU, level = DEFAULT_LEVEL};
+    return {command = command, file = file, output = "", cpu = DEFAULT_CPU, level = DEFAULT_LEVEL,
+            profile = command == Command.Bench};
 }
 
 export string commandName(command : Command) {
@@ -57,6 +60,9 @@ export string[] argumentsOf(request : Request) {
     if (request.command != Command.Check && request.command != Command.Lab &&
         request.level != DEFAULT_LEVEL) {
         line.push("-O" + request.level.toString());
+    }
+    if (request.profile) {
+        line.push("--profile");
     }
     return line;
 }

@@ -1,0 +1,79 @@
+// Keys and clicks on the result of a bench: choosing a function and going to its line.
+import { placedRows, BenchRow } from "../data/bench_report.sqt";
+import { sourceOf, SourcePlace } from "../data/source_place.sqt";
+import { Command } from "../data/request.sqt";
+import { Job } from "../data/job_state.sqt";
+import { Tab, resultRows } from "../views/console.sqt";
+import { benchHeight } from "../views/bench_view.sqt";
+import { scrolledTo, Pane, Box } from "../views/layout.sqt";
+import { Model } from "model.sqt";
+import { Event } from "event.sqt";
+import { Screen } from "screens.sqt";
+import { consoleBox } from "queries.sqt";
+import { hasEditor } from "editor.sqt";
+import { showPlace } from "show_place.sqt";
+
+// Whether the keys act on a bench result now.
+export bool onResult(model : Model) {
+    let job : Job = model.job else {
+        return false;
+    };
+    return job.command == Command.Bench && model.tab == Tab.Monitor && model.console &&
+           (model.screen == Screen.Running ||
+            (model.screen == Screen.Project && model.focus == Pane.Source));
+}
+
+int heightOf(model : Model) {
+    let box : Box = consoleBox(model);
+    // the tabs and two status lines are above the result
+    let body : Box = {row = box.row + 3, column = box.column, height = box.height - 3,
+                      width = box.width};
+    return benchHeight(body);
+}
+
+export void scrollResult(model : Model, amount : int) {
+    let job : Job = model.job else { return; };
+    model.consoleTop = scrolledTo(model.consoleTop + amount, -1, heightOf(model),
+                                  resultRows(job).length);
+}
+
+// To the next function with a place, or the one before; past the ends the view scrolls.
+export void moveResult(model : Model, amount : int) {
+    let job : Job = model.job else { return; };
+    let rows : BenchRow[] = resultRows(job);
+    let found : int = -1;
+    for (const at : int in placedRows(rows)) {
+        if (amount > 0 && at > model.chosen && found < 0) {
+            found = at;
+        }
+        if (amount < 0 && at < model.chosen) {
+            found = at;
+        }
+    }
+    if (found < 0) {
+        scrollResult(model, amount);
+        return;
+    }
+    model.chosen = found;
+    model.consoleTop = scrolledTo(model.consoleTop, found, heightOf(model), rows.length);
+}
+
+// The line of the chosen function, in $EDITOR (`editor`) or on the project screen.
+export void openResult(model : Model, events : channel<Event>, editor : bool) {
+    let job : Job = model.job else { return; };
+    let rows : BenchRow[] = resultRows(job);
+    if (model.chosen < 0 || model.chosen >= rows.length || rows[model.chosen].place == "") {
+        model.message = "choose a function first (↑↓)";
+        return;
+    }
+    let found : opt<SourcePlace> = sourceOf(rows[model.chosen].place, job.file, model.root.path);
+    let place : SourcePlace = found else {
+        model.message = "this row has no place in a source file";
+        return;
+    };
+    if (editor && hasEditor()) {
+        model.edit = place;
+    } else {
+        showPlace(model, events, place);
+    }
+}

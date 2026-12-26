@@ -8,6 +8,8 @@ import { Model } from "model.sqt";
 import { Event } from "event.sqt";
 import { layoutOf, consoleBox } from "queries.sqt";
 import { Screen } from "screens.sqt";
+import { openResult, scrollResult, onResult } from "bench_actions.sqt";
+import { numberOf } from "menu_actions.sqt";
 import { runAction, selectEntry, activate, selectSymbol, showLine, scrollSource, scrollOutput,
          jumpTo, focusOn, inConsole, bodyHeight } from "actions.sqt";
 
@@ -35,7 +37,12 @@ void outputClick(model : Model, events : channel<Event>, box : Box, input : Inpu
 void press(model : Model, events : channel<Event>, input : InputEvent) {
     for (const spot : Spot in model.spots) {
         if (input.row == spot.row && input.column >= spot.first && input.column <= spot.last) {
-            runAction(model, events, spot.action);
+            if (spot.action.startsWith("bench:")) {
+                model.chosen = numberOf(spot.action, "bench");
+                openResult(model, events, true);
+            } else {
+                runAction(model, events, spot.action);
+            }
             return;
         }
     }
@@ -80,6 +87,10 @@ void drag(model : Model, input : InputEvent) {
 
 // The wheel scrolls the pane under the pointer and selects nothing.
 void wheel(model : Model, input : InputEvent, amount : int) {
+    if (onResult(model)) {
+        scrollResult(model, amount);
+        return;
+    }
     if (model.screen == Screen.Running) {
         scrollOutput(model, amount);
         return;

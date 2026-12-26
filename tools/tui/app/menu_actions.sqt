@@ -20,7 +20,7 @@ import { openDocs } from "docs_actions.sqt";
 const NAME_LIMIT : int = 200;
 
 export void openMenu(model : Model) {
-    model.fromLab = false;
+    model.back = Screen.Menu;
     model.screen = Screen.Menu;
 }
 
@@ -218,6 +218,7 @@ void apply(model : Model, events : channel<Event>, row : FormRow) {
         case RowKind.Level: model.form.level = (model.form.level + 1) % 4;
         case RowKind.Output: model.form.cursor = startRow(model.form.task);
         case RowKind.Start: start(model, events);
+        case RowKind.Profile: model.form.profile = !model.form.profile;
     }
 }
 
@@ -281,11 +282,15 @@ export void optionsInput(model : Model, events : channel<Event>, input : InputEv
         case Key.Left: {
             if (row.kind == RowKind.Level) {
                 changeLevel(model, -1);
+            } else if (row.kind == RowKind.Profile) {
+                model.form.profile = true;
             }
         }
         case Key.Right: {
             if (row.kind == RowKind.Level) {
                 changeLevel(model, 1);
+            } else if (row.kind == RowKind.Profile) {
+                model.form.profile = false;
             }
         }
         case Key.Enter: apply(model, events, row);

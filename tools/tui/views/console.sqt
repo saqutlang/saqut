@@ -11,6 +11,8 @@ import { diagnosticOf, Diagnostic } from "../data/diagnostic.sqt";
 import { drawMonitor } from "monitor.sqt";
 import { Box } from "layout.sqt";
 import { Spot } from "spot.sqt";
+import { benchRows, BenchRow } from "../data/bench_report.sqt";
+import { drawBench } from "bench_view.sqt";
 
 export enum Tab {
     Monitor,
@@ -50,12 +52,13 @@ void drawTabs(frame : Frame, box : Box, job : Job, tab : Tab, focused : bool, sp
     }
     let column : int = box.column + 2;
     let tabs : Tab[] = [Tab.Output];
-    if (job.command == Command.Run) {
+    if (job.command == Command.Run || job.command == Command.Bench) {
         tabs = [Tab.Monitor, Tab.Output];
     }
     for (const one : Tab in tabs) {
-        let label : string = if (one == Tab.Monitor) { yield " m Monitor "; }
-                             else { yield " o Output "; };
+        let label : string = if (one == Tab.Output) { yield " o Output "; }
+                             else if (job.command == Command.Bench) { yield " m Result "; }
+                             else { yield " m Monitor "; };
         let how_color : int = if (one == tab) { yield ACCENT; } else { yield DIM; };
         let style : int = if (one == tab) { yield STYLE_BOLD | STYLE_UNDERLINE; } else { yield 0; };
         let next : int = drawText(frame, box.row, column, right, label,
@@ -87,6 +90,14 @@ string shortened(text : string) {
         return text;
     };
     return basename(one.path) + text.slice(one.path.length, text.length);
+}
+
+export BenchRow[] resultRows(job : Job) {
+    let lines : string[] = [];
+    for (let i : int = 0; i < lineCount(job.log); i += 1) {
+        lines.push(lineAt(job.log, i));
+    }
+    return benchRows(lines);
 }
 
 void drawOutput(frame : Frame, box : Box, job : Job, top : int, selected : int) {
@@ -136,7 +147,11 @@ export void drawConsole(frame : Frame, box : Box, job : Job, tab : Tab, top : in
         note = "click a line, or ↑↓ and ⏎, to go there";
     }
     drawClipped(frame, box.row + 2, box.column + 1, right, note, paint(DIM, BACKGROUND));
-    if (tab == Tab.Monitor) {
+    if (tab == Tab.Monitor && job.command == Command.Bench) {
+        let result : Box = {row = box.row + 3, column = box.column, height = box.height - 3,
+                            width = box.width};
+        drawBench(frame, result, resultRows(job), top, selected, job.phase == Phase.Done, spots);
+    } else if (tab == Tab.Monitor) {
         let body : Box = {row = box.row + 3, column = box.column, height = box.height - 3,
                           width = box.width};
         drawMonitor(frame, body, job);
