@@ -83,7 +83,7 @@ void errorHovers() {
                                 "  print(e.$3stack + e.$4code + e.$5message);\n"
                                 "  let k : ErrorType = e.$6type;\n"
                                 "  return 0;\n}\n"}});
-    CHECK(hover(c, 1).rfind("enum ErrorType { Other, NotFound", 0) == 0);
+    CHECK(hover(c, 1).rfind("enum ErrorType {\n    Other,\n    NotFound,\n", 0) == 0);
     CHECK_EQ(hover(c, 2), "ErrorType.NotFound = 1");
     CHECK_EQ(hover(c, 3), "stack : string");
     CHECK_EQ(hover(c, 4), "code : string");
@@ -105,7 +105,7 @@ void generics() {
                                 "  let a : int[] = [1];\n"
                                 "  let b : $1Box<int> = {value = $2first(a)};\n"
                                 "  return b.$3value;\n}\n"}});
-    CHECK_EQ(hover(c, 1), "struct Box<T>\n// here: Box<int>");
+    CHECK_EQ(hover(c, 1), "struct Box<T> {\n    value : T;\n}\n// here: Box<int>");
     CHECK_EQ(hover(c, 2), "T first<T>(items : T[])\n// T = int");
     CHECK_EQ(hover(c, 3), "Box.value : T\n// T = int");
 }
@@ -154,7 +154,7 @@ void constructors() {
     CHECK(c.analysis->problems().empty());
     auto jump = c.analysis->definitionAt(c.file(), c.at(4));
     CHECK(jump && jump->name.span.begin == c.at(2));
-    CHECK_EQ(hover(c, 3), "class C");
+    CHECK_EQ(hover(c, 3), "class C {\n    public C(n : int);\n    public int get();\n}");
 }
 
 } // namespace
