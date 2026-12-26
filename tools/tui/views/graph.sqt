@@ -1,0 +1,41 @@
+// A row of numbers as a filled chart of block letters; the newest is at the right.
+import { Frame, drawText, paint } from "../screen/frame.sqt";
+import { BACKGROUND, mix, TEXT } from "../screen/color.sqt";
+import { Box } from "layout.sqt";
+
+const blocks : string[] = [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
+
+// `ceiling`: the value that fills the box.
+export void drawGraph(frame : Frame, box : Box, values : long[], ceiling : long, color : int) {
+    let top : long = if (ceiling < 1) { yield 1 as long; } else { yield ceiling; };
+    let shown : int = values.length;
+    if (shown > box.width) {
+        shown = box.width;
+    }
+    for (let i : int = 0; i < box.width; i += 1) {
+        let column : int = box.column + box.width - 1 - i;
+        let level : int = 0;
+        if (i < shown) {
+            let value : long = values[values.length - 1 - i];
+            level = (value * (box.height * 8) as long / top) as<clamp> int;
+            // a value above zero is always seen
+            if (level == 0 && value > 0) {
+                level = 1;
+            }
+        }
+        for (let y : int = 0; y < box.height; y += 1) {
+            let filled : int = level - (box.height - 1 - y) * 8;
+            if (filled > 8) {
+                filled = 8;
+            }
+            let row : int = box.row + y;
+            if (filled > 0) {
+                drawText(frame, row, column, column + 1, blocks[filled],
+                         paint(mix(color, TEXT, box.height - 1 - y, box.height * 3), BACKGROUND));
+            } else if (y == box.height - 1) {
+                drawText(frame, row, column, column + 1, "·", paint(mix(color, BACKGROUND, 1, 2),
+                         BACKGROUND));
+            }
+        }
+    }
+}

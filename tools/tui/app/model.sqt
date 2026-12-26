@@ -1,11 +1,14 @@
 // The whole state of the screen. Only the main loop writes it.
 import { FileChange } from "fs";
 import { Decoder, newDecoder } from "../input/decoder.sqt";
-import { HintSpot } from "../views/footer.sqt";
+import { Spot } from "../views/spot.sqt";
 import { Pane } from "../views/layout.sqt";
-import { Node, NodeKind, newNode, readDirectory, visibleRows } from "../data/tree.sqt";
+import { Tab } from "../views/console.sqt";
+import { Node, NodeKind, newNode, readDirectory, visibleRows, countSources, SourceCount }
+    from "../data/tree.sqt";
 import { Document } from "../data/document.sqt";
 import { Outline, emptyOutline, LanguageServer, newLanguageServer } from "../data/lsp.sqt";
+import { Job } from "../data/job_state.sqt";
 
 export struct Model {
     columns : int;
@@ -17,10 +20,14 @@ export struct Model {
     grown : int;
     // Columns the symbols and source panes still have to slide into place.
     slide : int;
+    // The band over the logo (views/logo.sqt), and whether the pointer is on the logo.
+    sweep : int;
+    onLogo : bool;
     spinner : int;
     ticking : bool;
     waitedTicks : int;
-    hintSpots : HintSpot[];
+    // What can be clicked on the screen as last drawn.
+    spots : Spot[];
     decoder : Decoder;
     escapeTimer : int;
     focus : Pane;
@@ -29,6 +36,7 @@ export struct Model {
     entries : Node[];
     entry : int;
     folderTop : int;
+    sources : SourceCount;
     document : opt<Document>;
     sourceTop : int;
     // The line a symbol or an error pointed at, -1 for none.
@@ -39,6 +47,17 @@ export struct Model {
     server : LanguageServer;
     changes : opt<channel<FileChange>>;
     watchNumber : int;
+    job : opt<Job>;
+    jobNumber : int;
+    // Lets a command's output threads go on: one piece at a time each.
+    taken : channel<bool>;
+    console : bool;
+    tab : Tab;
+    consoleTop : int;
+    // The output view stays at the end while more arrives.
+    follow : bool;
+    // The diagnostic line chosen in the output, -1 for none.
+    chosen : int;
     quit : bool;
     suspend : bool;
     exitCode : int;
@@ -46,14 +65,18 @@ export struct Model {
 
 export Model newModel(columns : int, rows : int, versions : string[], compiler : string,
                       directory : string, name : string) {
-    let spots : HintSpot[] = [];
+    let spots : Spot[] = [];
     let root : Node = newNode(name, directory, NodeKind.Directory, 0);
     readDirectory(root);
+    // one pane only: start with the welcome, not the folder
+    let focus : Pane = if (columns < 80) { yield Pane.Source; } else { yield Pane.Folder; };
     return {columns = columns, rows = rows, versions = versions, compiler = compiler,
-            message = "", grown = 0, slide = 0, spinner = 0, ticking = false, waitedTicks = 0,
-            hintSpots = spots, decoder = newDecoder(), escapeTimer = 0, focus = Pane.Folder,
-            root = root, entries = visibleRows(root), entry = 0, folderTop = 0, sourceTop = 0,
-            marked = -1, outline = emptyOutline(), symbol = 0, symbolTop = 0,
-            server = newLanguageServer(), watchNumber = 0, quit = false, suspend = false,
-            exitCode = 0};
+            message = "", grown = 0, slide = 0, sweep = 0, onLogo = false, spinner = 0,
+            ticking = false, waitedTicks = 0, spots = spots, decoder = newDecoder(),
+            escapeTimer = 0, focus = focus, root = root, entries = visibleRows(root), entry = 0,
+            folderTop = 0, sources = countSources(directory), sourceTop = 0, marked = -1,
+            outline = emptyOutline(), symbol = 0, symbolTop = 0, server = newLanguageServer(),
+            watchNumber = 0, jobNumber = 0, taken = channel<bool>(16), console = false,
+            tab = Tab.Output, consoleTop = 0, follow = true, chosen = -1, quit = false,
+            suspend = false, exitCode = 0};
 }

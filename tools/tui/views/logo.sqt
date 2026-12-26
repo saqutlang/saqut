@@ -1,0 +1,69 @@
+// The name in block letters, colored by the palette, with a bright band that can sweep over it.
+import { Frame, drawText, paint } from "../screen/frame.sqt";
+import { BACKGROUND, TEXT, gradient, mix, STYLE_BOLD } from "../screen/color.sqt";
+import { lettersOf, Letter } from "../screen/text.sqt";
+
+// Ticks of one sweep, and the value that means no sweep.
+export const SWEEP_TICKS : int = 40;
+export const NO_SWEEP : int = -1;
+
+const large : string[] = [
+    "               ████             ██  ",
+    " █████  ████  ██  ██ ██  ██   ██████",
+    "██         ██ ██  ██ ██  ██     ██  ",
+    " ████   █████ ██  ██ ██  ██     ██  ",
+    "    ██ ██  ██ ██ ██  ██  ██     ██  ",
+    "█████   █████  ██ ██  █████      ███"
+];
+
+const small : string[] = [
+    "▄▀▀▀  ▄▄  ▄▀▀▄       █  ",
+    " ▀▀▄ ▄▄▄█ █  █ █  █ ▀█▀▀",
+    "▄▄▄▀ ▀▄▄█ ▀▄▀▄ ▀▄▄█  ▀▄▄"
+];
+
+export bool isLargeLogo(width : int, height : int) {
+    return width >= 44 && height >= 19;
+}
+
+export int logoHeight(isLarge : bool) {
+    return if (isLarge) { yield large.length; } else { yield small.length; };
+}
+
+export int logoWidth(isLarge : bool) {
+    let lines : string[] = if (isLarge) { yield large; } else { yield small; };
+    let width : int = 0;
+    for (const line : string in lines) {
+        if (line.length > width) {
+            width = line.length;
+        }
+    }
+    return width;
+}
+
+// `sweep`: 0 to SWEEP_TICKS while the band crosses, NO_SWEEP at rest.
+export void drawLogo(frame : Frame, row : int, column : int, isLarge : bool, sweep : int) {
+    let lines : string[] = if (isLarge) { yield large; } else { yield small; };
+    let width : int = logoWidth(isLarge);
+    let band : int = if (sweep == NO_SWEEP) { yield -100; }
+                     else { yield sweep * (width + 16) / SWEEP_TICKS - 8; };
+    for (let y : int = 0; y < lines.length; y += 1) {
+        let letters : Letter[] = lettersOf(lines[y]);
+        for (let x : int = 0; x < letters.length; x += 1) {
+            if (letters[x].text == " ") {
+                continue;
+            }
+            // the band leans: it reaches the top rows first
+            let distance : int = x - band + y;
+            if (distance < 0) {
+                distance = -distance;
+            }
+            let color : int = gradient(x, width);
+            if (distance < 7) {
+                color = mix(color, TEXT, 7 - distance, 8);
+            }
+            drawText(frame, row + y, column + x, frame.columns, letters[x].text,
+                     paint(color, BACKGROUND, STYLE_BOLD));
+        }
+    }
+}

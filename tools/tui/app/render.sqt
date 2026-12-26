@@ -1,17 +1,23 @@
 // State to frame. No terminal is needed.
-import { Frame, newFrame, drawText, paint } from "../screen/frame.sqt";
-import { DIM, BACKGROUND } from "../screen/color.sqt";
+import { monotonicNanos } from "time";
+import { basename } from "path";
+import { Frame, newFrame } from "../screen/frame.sqt";
 import { drawHeader } from "../views/header.sqt";
 import { drawFooter, Hint } from "../views/footer.sqt";
+import { drawToolbar } from "../views/toolbar.sqt";
 import { isTooSmall, drawTooSmall } from "../views/too_small.sqt";
-import { layoutFor, Layout, Box, Pane } from "../views/layout.sqt";
+import { Layout, Box, Pane } from "../views/layout.sqt";
 import { drawTitle, bodyOf } from "../views/panel.sqt";
 import { drawFolder } from "../views/folder_view.sqt";
 import { drawSymbols } from "../views/symbols_view.sqt";
 import { drawSource } from "../views/source_view.sqt";
+import { drawWelcome, Welcome } from "../views/welcome.sqt";
+import { drawConsole, jobStatus } from "../views/console.sqt";
+import { Spot } from "../views/spot.sqt";
 import { Document } from "../data/document.sqt";
-import { basename } from "path";
+import { Job, commandName } from "../data/job_state.sqt";
 import { Model } from "model.sqt";
+import { layoutOf, isRunning, targetFile } from "queries.sqt";
 
 export const SPINNER : string[] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
@@ -24,56 +30,80 @@ Box slid(box : Box, offset : int) {
             width = box.width - offset};
 }
 
-void drawPanes(frame : Frame, model : Model) {
-    let layout : Layout = layoutFor(model.columns, model.rows, model.focus);
-    let title : string = if (model.document != null) {
-        yield basename((model.document else { return; }).path);
-    } else {
-        yield "source";
+void drawWelcomeArea(frame : Frame, model : Model, box : Box) {
+    let count : string = model.sources.files.toString() +
+                         (if (model.sources.more) { yield "+"; } else { yield ""; });
+    let files : string = count + (if (model.sources.files == 1) { yield " .sqt file"; }
+                                  else { yield " .sqt files"; }) + " in this folder";
+    let target : string = targetFile(model);
+    if (target != "") {
+        target = basename(target);
+    }
+    let welcome : Welcome = {versions = model.versions.join(" · "), files = files,
+                             target = target};
+    drawWelcome(frame, box, welcome, model.sweep, model.spots);
+}
+
+void drawMain(frame : Frame, model : Model, layout : Layout) {
+    let box : Box = layout.source else {
+        return;
     };
-    let folder : opt<Box> = layout.folder;
-    if (folder != null) {
-        let box : Box = folder else { return; };
+    if (model.console && model.job != null) {
+        let job : Job = model.job else { return; };
+        drawConsole(frame, box, job, model.tab, model.consoleTop, model.chosen,
+                    model.focus == Pane.Source, monotonicNanos(),
+                    SPINNER[model.spinner % SPINNER.length], model.spots);
+    } else if (model.document != null) {
+        let document : Document = model.document else { return; };
+        let shown : Box = slid(box, model.slide);
+        drawTitle(frame, shown, basename(document.path), model.focus == Pane.Source);
+        drawSource(frame, bodyOf(shown), document, model.sourceTop, model.marked);
+    } else {
+        drawWelcomeArea(frame, model, box);
+    }
+}
+
+void drawPanes(frame : Frame, model : Model) {
+    let layout : Layout = layoutOf(model);
+    if (layout.folder != null) {
+        let box : Box = layout.folder else { return; };
         drawTitle(frame, box, model.root.name, model.focus == Pane.Folder);
         drawFolder(frame, bodyOf(box), model.entries, model.folderTop, model.entry);
     }
-    let symbols : opt<Box> = layout.symbols;
-    if (symbols != null) {
-        let box : Box = slid(symbols else { return; }, model.slide);
+    if (layout.symbols != null) {
+        let box : Box = slid(layout.symbols else { return; }, model.slide);
         drawTitle(frame, box, "symbols", model.focus == Pane.Symbols);
-        if (model.document != null) {
-            drawSymbols(frame, bodyOf(box), model.outline, model.symbolTop, model.symbol,
-                        SPINNER[model.spinner % SPINNER.length]);
-        } else {
-            drawText(frame, box.row + 1, box.column + 2, box.column + box.width,
-                     "choose a .sqt file", paint(DIM, BACKGROUND));
-        }
+        drawSymbols(frame, bodyOf(box), model.outline, model.symbolTop, model.symbol,
+                    SPINNER[model.spinner % SPINNER.length]);
     }
-    let source : opt<Box> = layout.source;
-    if (source != null) {
-        let box : Box = slid(source else { return; }, model.slide);
-        drawTitle(frame, box, title, model.focus == Pane.Source);
-        if (model.document != null) {
-            let document : Document = model.document else { return; };
-            drawSource(frame, bodyOf(box), document, model.sourceTop, model.marked);
-        }
-    }
+    drawMain(frame, model, layout);
+}
+
+string statusOf(model : Model) {
+    let job : Job = model.job else {
+        return "";
+    };
+    return commandName(job.command) + ": " + jobStatus(job, monotonicNanos());
 }
 
 export Frame render(model : Model) {
     let frame : Frame = newFrame(model.columns, model.rows);
+    let spots : Spot[] = [];
+    model.spots = spots;
     if (isTooSmall(frame)) {
         drawTooSmall(frame);
         return frame;
     }
     drawHeader(frame, model.versions, model.grown);
+    drawToolbar(frame, 2, isRunning(model), statusOf(model), model.spots);
     drawPanes(frame, model);
     let hints : Hint[] = [
         {keys = "↑↓", label = "move", action = "down"},
         {keys = "⏎", label = "open", action = "open"},
         {keys = "tab", label = "panel", action = "panel"},
+        {keys = "o", label = "output", action = "console"},
         {keys = "q", label = "quit", action = "quit"}
     ];
-    model.hintSpots = drawFooter(frame, hints, model.message);
+    drawFooter(frame, hints, model.message, model.spots);
     return frame;
 }

@@ -10,13 +10,15 @@ import { Event } from "app/event.sqt";
 import { update, keepTicking } from "app/update.sqt";
 import { openFile } from "app/open_file.sqt";
 import { showLine } from "app/actions.sqt";
+import { NO_SWEEP } from "views/logo.sqt";
 import { render } from "app/render.sqt";
 import { frameToHtml } from "screen/html.sqt";
 import { compilerPath, compilerVersion, systemName } from "data/versions.sqt";
 import { stopServer } from "data/lsp.sqt";
 
 bool settled(model : Model) {
-    return !model.outline.waiting && model.slide == 0 && model.grown >= 100;
+    return !model.outline.waiting && model.slide == 0 && model.grown >= 100 &&
+           model.sweep == NO_SWEEP;
 }
 
 // Puts the selection of the tree on the file.

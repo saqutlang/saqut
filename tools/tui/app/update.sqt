@@ -8,27 +8,48 @@ import { Event, EventKind } from "event.sqt";
 import { after } from "sources.sqt";
 import { handleInput } from "actions.sqt";
 import { reloadFile } from "open_file.sqt";
+import { jobData, jobStreamEnd, jobExit, jobTick } from "commands.sqt";
+import { isRunning, layoutOf } from "queries.sqt";
+import { followOutput, refreshFolder } from "actions.sqt";
+import { SWEEP_TICKS, NO_SWEEP } from "../views/logo.sqt";
 import { receive } from "../data/lsp.sqt";
 import { readDirectory, visibleRows, Node, NodeKind } from "../data/tree.sqt";
 import { Document } from "../data/document.sqt";
 import { dirname } from "path";
-import { scrolledTo } from "../views/layout.sqt";
+import { scrolledTo, bodyRows } from "../views/layout.sqt";
 
 const ESCAPE_WAIT : int = 40;
 const TICK : int = 35;
+const JOB_TICK : int = 100;
 // About eight seconds of ticks: a server that does not answer stops the spinner.
 const ANSWER_TICKS : int = 230;
 
 // Ticks only while something moves: an idle screen runs no timer.
 export void keepTicking(model : Model, events : channel<Event>) {
-    if (!model.ticking && (model.grown < 100 || model.slide > 0 || model.outline.waiting)) {
+    if (!model.ticking && (model.grown < 100 || model.slide > 0 || model.outline.waiting ||
+                           model.sweep != NO_SWEEP || isRunning(model))) {
         model.ticking = true;
-        spawn after(events, TICK, EventKind.Tick, 0);
+        // a running command alone needs fewer frames than a movement
+        let moving : bool = model.grown < 100 || model.slide > 0 || model.outline.waiting ||
+                            model.sweep != NO_SWEEP;
+        spawn after(events, if (moving) { yield TICK; } else { yield JOB_TICK; }, EventKind.Tick,
+                    0);
     }
 }
 
-void tick(model : Model) {
+void tick(model : Model, events : channel<Event>) {
     model.ticking = false;
+    if (model.sweep != NO_SWEEP) {
+        model.sweep += 1;
+        if (model.sweep > SWEEP_TICKS) {
+            model.sweep = NO_SWEEP;
+        }
+    }
+    if (isRunning(model)) {
+        model.spinner += 1;
+        jobTick(model, events);
+        followOutput(model);
+    }
     if (model.grown < 100) {
         model.grown += 10;
     }
@@ -53,7 +74,7 @@ void changed(model : Model, events : channel<Event>, path : string) {
             if (model.entry >= model.entries.length) {
                 model.entry = model.entries.length - 1;
             }
-            model.folderTop = scrolledTo(model.folderTop, -1, model.rows - 4,
+            model.folderTop = scrolledTo(model.folderTop, -1, bodyRows(model.rows),
                                          model.entries.length);
             break;
         }
@@ -72,7 +93,7 @@ void measure(model : Model) {
     };
     model.columns = now.columns;
     model.rows = now.rows;
-    model.folderTop = scrolledTo(model.folderTop, model.entry, model.rows - 4,
+    model.folderTop = scrolledTo(model.folderTop, model.entry, bodyRows(model.rows),
                                  model.entries.length);
 }
 
@@ -115,7 +136,7 @@ export void update(model : Model, events : channel<Event>, next : Event) {
             signal(model, next.number);
         }
         case EventKind.Tick: {
-            tick(model);
+            tick(model, events);
         }
         case EventKind.ServerData: {
             receive(model.server, model.outline, next.data);
@@ -132,6 +153,19 @@ export void update(model : Model, events : channel<Event>, next : Event) {
             model.server.uri = "";
             model.outline.waiting = false;
             model.outline.problem = "the language server stopped";
+        }
+        case EventKind.JobData: {
+            jobData(model, next.number, next.data);
+        }
+        case EventKind.JobStreamEnd: {
+            jobStreamEnd(model, events, next.number);
+            followOutput(model);
+        }
+        case EventKind.JobExit: {
+            jobExit(model, events, next.number, next.code);
+            followOutput(model);
+            // a build may have added a file
+            refreshFolder(model);
         }
         case EventKind.FileChanged: {
             if (next.number == model.watchNumber) {

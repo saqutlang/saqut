@@ -1,0 +1,245 @@
+// Run, Build, Bench and Check: starting, stopping, finishing. One command at a time.
+import { existsFile, readFile, removeFile, createFile, createTempDirectory } from "fs";
+import { dirname, basename, join, stem } from "path";
+import { pid, Process } from "process";
+import { monotonicNanos } from "time";
+import { startJob, signalJob } from "../data/job.sqt";
+import { Job, Command, Phase, newJob, commandName } from "../data/job_state.sqt";
+import { addLine, appendOutput, finishOutput, lineCount } from "../data/output_log.sqt";
+import { sampleProcess, record, Sample } from "../data/metrics.sqt";
+import { SCRATCH_PREFIX } from "../data/tree.sqt";
+import { Tab } from "../views/console.sqt";
+import { Pane } from "../views/layout.sqt";
+import { Model } from "model.sqt";
+import { Event, EventKind } from "event.sqt";
+import { forwardOutput, waitForJob } from "sources.sqt";
+import { isRunning, targetFile } from "queries.sqt";
+
+const SECOND : long = 1000000000;
+const SAMPLE_EVERY : long = 250000000;
+// Before this the started shell may not yet have become the program.
+const SETTLE : long = 30000000;
+
+// The command line of the phase the job is in.
+string[] commandLine(model : Model, job : Job) {
+    let line : string[] = [model.compiler, commandName(job.command), job.file];
+    if (job.command == Command.Run && job.phase == Phase.Compiling) {
+        // built first, so that only the program is measured
+        line = [model.compiler, "build", job.file, "-o", job.scratch, "--cpu", "native"];
+    } else if (job.command == Command.Run) {
+        // `print` is held back when the output is a pipe: a line at a time, or a program that
+        // is stopped would have shown nothing
+        line = ["stdbuf", "-oL", job.scratch];
+    } else if (job.command == Command.Build) {
+        line.push("-o");
+        line.push(join([dirname(job.file), stem(job.file)]));
+    }
+    return line;
+}
+
+Result<void> startPhase(model : Model, events : channel<Event>, job : Job) {
+    let process : Process = startJob(commandLine(model, job), dirname(job.file), job.scratch)?;
+    model.jobNumber += 1;
+    job.number = model.jobNumber;
+    job.pid = process.pid();
+    job.openStreams = 2;
+    job.exited = false;
+    job.process = process;
+    spawn forwardOutput(process.output, events, model.taken, job.number);
+    spawn forwardOutput(process.errorOutput, events, model.taken, job.number);
+    spawn waitForJob(copy process, events, job.number);
+    return;
+}
+
+// Beside the source when the folder can be written, so that libraries beside it are found as with
+// `saqut run`.
+Result<string> scratchPath(model : Model, file : string) {
+    let name : string = SCRATCH_PREFIX + pid().toString() + "-" + model.jobNumber.toString();
+    let beside : string = join([dirname(file), name]);
+    createFile(beside) catch e {
+        let folder : string = createTempDirectory("saqut-tui-")?;
+        return join([folder, name]);
+    };
+    removeFile(beside)?;
+    return beside;
+}
+
+// Build writes beside the source; a file there that is not a program is someone's own.
+bool wouldOverwrite(file : string) {
+    let target : string = join([dirname(file), stem(file)]);
+    if (!existsFile(target)) {
+        return false;
+    }
+    let head : byte[] = readFile(target, 0, 4) catch e {
+        return true;
+    };
+    let magic : byte[] = [127, 69, 76, 70];
+    return (head as string) != (magic as string);
+}
+
+void begin(model : Model, events : channel<Event>, job : Job) {
+    model.job = job;
+    model.console = true;
+    model.focus = Pane.Source;
+    model.consoleTop = 0;
+    model.follow = true;
+    model.chosen = -1;
+    model.tab = if (job.command == Command.Run) { yield Tab.Monitor; } else { yield Tab.Output; };
+    startPhase(model, events, job) catch e {
+        job.phase = Phase.Done;
+        job.code = 127;
+        job.ended = monotonicNanos();
+        model.tab = Tab.Output;
+        addLine(job.log, "cannot start: " + e.message);
+    };
+}
+
+export void startCommand(model : Model, events : channel<Event>, command : Command) {
+    if (isRunning(model)) {
+        let running : Job = model.job else { return; };
+        model.message = commandName(running.command) + " is still running: press s to stop it first";
+        return;
+    }
+    let file : string = targetFile(model);
+    if (file == "") {
+        model.message = "choose a .sqt file first";
+        model.focus = Pane.Folder;
+        return;
+    }
+    if (command == Command.Build && wouldOverwrite(file)) {
+        model.message = "not built: " + stem(file) + " is there already and is not a program";
+        return;
+    }
+    let job : Job = newJob(command, file, model.jobNumber, monotonicNanos());
+    job.phase = if (command == Command.Run) { yield Phase.Compiling; } else { yield Phase.Running; };
+    if (command == Command.Run) {
+        job.scratch = scratchPath(model, file) catch e {
+            model.message = "cannot run: " + e.message;
+            return;
+        };
+    }
+    begin(model, events, job);
+}
+
+export void stopCommand(model : Model) {
+    if (!isRunning(model)) {
+        model.message = "nothing is running";
+        return;
+    }
+    let job : Job = model.job else { return; };
+    job.stopped = true;
+    job.stoppedAt = monotonicNanos();
+    signalJob(job.pid, "TERM");
+}
+
+void removeScratch(job : Job) {
+    if (job.scratch != "" && existsFile(job.scratch)) {
+        removeFile(job.scratch) catch e {
+            addLine(job.log, "left behind: " + e.message);
+        };
+    }
+}
+
+// The process has ended and its output is read: the next phase, or the end.
+void finishPhase(model : Model, events : channel<Event>, job : Job) {
+    finishOutput(job.log);
+    if (job.command == Command.Run && job.phase == Phase.Compiling && job.code == 0 &&
+        !job.stopped) {
+        job.phase = Phase.Running;
+        job.compiled = monotonicNanos();
+        startPhase(model, events, job) catch e {
+            job.phase = Phase.Done;
+            job.code = 127;
+            addLine(job.log, "cannot start: " + e.message);
+            removeScratch(job);
+        };
+        return;
+    }
+    // a failed compilation: its messages are what there is to see
+    if (job.command == Command.Run && job.phase == Phase.Compiling) {
+        model.tab = Tab.Output;
+    }
+    job.phase = Phase.Done;
+    removeScratch(job);
+}
+
+// The job an event belongs to; null for a late event of an earlier one.
+opt<Job> jobOf(model : Model, number : int) {
+    let job : Job = model.job else {
+        return null;
+    };
+    if (job.number != number || job.phase == Phase.Done) {
+        return null;
+    }
+    return job;
+}
+
+export void jobData(model : Model, number : int, data : byte[]) {
+    let found : opt<Job> = jobOf(model, number);
+    if (found != null) {
+        let job : Job = found else { return; };
+        appendOutput(job.log, data);
+    }
+    model.taken.send(true);
+}
+
+export void jobStreamEnd(model : Model, events : channel<Event>, number : int) {
+    let job : Job = jobOf(model, number) else {
+        return;
+    };
+    job.openStreams -= 1;
+    if (job.openStreams == 0 && job.exited) {
+        finishPhase(model, events, job);
+    }
+}
+
+export void jobExit(model : Model, events : channel<Event>, number : int, code : int) {
+    let job : Job = jobOf(model, number) else {
+        return;
+    };
+    job.exited = true;
+    job.code = code;
+    job.ended = monotonicNanos();
+    // what the command left running goes too
+    signalJob(job.pid, "KILL");
+    if (job.openStreams == 0) {
+        finishPhase(model, events, job);
+    }
+}
+
+// Called on every tick while a command runs.
+export void jobTick(model : Model, events : channel<Event>) {
+    if (!isRunning(model)) {
+        return;
+    }
+    let job : Job = model.job else { return; };
+    let now : long = monotonicNanos();
+    if (job.exited) {
+        // something outside the session still holds the output: not waited for
+        if (now - job.ended > SECOND) {
+            finishPhase(model, events, job);
+        }
+        return;
+    }
+    if (job.stopped && now - job.stoppedAt > SECOND) {
+        signalJob(job.pid, "KILL");
+    }
+    if (job.command == Command.Run && job.phase == Phase.Running && now - job.compiled > SETTLE &&
+        now - job.metrics.takenAt >= SAMPLE_EVERY) {
+        let found : opt<Sample> = sampleProcess(job.pid);
+        if (found != null) {
+            let sample : Sample = found else { return; };
+            record(job.metrics, sample, now);
+        }
+    }
+}
+
+// The screen closes: nothing it started stays.
+export void endJob(model : Model) {
+    if (!isRunning(model)) {
+        return;
+    }
+    let job : Job = model.job else { return; };
+    signalJob(job.pid, "KILL");
+    removeScratch(job);
+}

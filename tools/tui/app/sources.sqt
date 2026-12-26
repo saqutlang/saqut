@@ -2,6 +2,7 @@
 import { read } from "stdin";
 import { sleep } from "thread";
 import { FileChange } from "fs";
+import { Process } from "process";
 import { Event, EventKind, event } from "event.sqt";
 
 export void readInput(events : channel<Event>) {
@@ -48,4 +49,21 @@ export void forwardChanges(changes : channel<FileChange>, events : channel<Event
     for (const change : FileChange in changes) {
         events.send(event(EventKind.FileChanged, change.path as byte[], number));
     }
+}
+
+// One piece at a time: the next is read only after the main loop took this one, so a program that
+// writes without end waits instead of filling the queue ahead of the keys.
+export void forwardOutput(parts : channel<byte[]>, events : channel<Event>, taken : channel<bool>,
+                          number : int) {
+    for (const part : byte[] in parts) {
+        events.send(event(EventKind.JobData, part.slice(0, part.length), number));
+        let next : opt<bool> = taken.receive();
+    }
+    events.send(event(EventKind.JobStreamEnd, number));
+}
+
+export void waitForJob(process : Process, events : channel<Event>, number : int) {
+    let ended : Event = event(EventKind.JobExit, number);
+    ended.code = process.wait() ?? -1;
+    events.send(ended);
 }

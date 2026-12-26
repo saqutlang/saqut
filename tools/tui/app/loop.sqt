@@ -4,11 +4,14 @@ import { size, Size } from "terminal";
 import { basename } from "path";
 import { TerminalScreen, enterScreen, leaveScreen, present } from "../screen/terminal_screen.sqt";
 import { Model, newModel } from "model.sqt";
-import { Event } from "event.sqt";
 import { readInput, forwardSignals } from "sources.sqt";
 import { update, keepTicking } from "update.sqt";
 import { stopServer } from "../data/lsp.sqt";
+import { endJob } from "commands.sqt";
+import { Event, EventKind } from "event.sqt";
 import { render } from "render.sqt";
+
+const BATCH : int = 64;
 
 // Stops the whole process group, as Ctrl+Z does outside raw mode; goes on after `fg`.
 Result<void> suspend(model : Model, screen : TerminalScreen) {
@@ -26,17 +29,20 @@ Result<void> loop(model : Model, screen : TerminalScreen, events : channel<Event
             break;
         };
         update(model, events, next);
+        // command output alone does not draw: the next tick does, a few times a second is enough
+        let visible : bool = next.kind != EventKind.JobData;
         // what is already waiting is handled before drawing: one frame for a fast wheel
-        while (events.length > 0 && !model.quit) {
+        for (let taken : int = 0; taken < BATCH && events.length > 0 && !model.quit; taken += 1) {
             let more : Event = events.receive() else {
                 break;
             };
             update(model, events, more);
+            visible = visible || more.kind != EventKind.JobData;
         }
         if (model.suspend) {
             suspend(model, screen)?;
         }
-        if (!model.quit) {
+        if (!model.quit && visible) {
             present(screen, render(model))?;
         }
     }
@@ -57,10 +63,12 @@ export Result<int> runScreen(screen : TerminalScreen, versions : string[], compi
     spawn forwardSignals(received, events);
     keepTicking(model, events);
     loop(model, screen, events) catch e {
+        endJob(model);
         stopServer(model.server);
         leaveScreen(screen)?;
         return Error("tui: " + e.message, e);
     };
+    endJob(model);
     stopServer(model.server);
     leaveScreen(screen)?;
     return model.exitCode;

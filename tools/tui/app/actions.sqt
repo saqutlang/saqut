@@ -1,12 +1,22 @@
 // What a key or a click does.
 import { InputEvent, Key, MouseAction } from "../input/event.sqt";
-import { HintSpot } from "../views/footer.sqt";
-import { layoutFor, scrolledTo, isInside, Layout, Box, Pane } from "../views/layout.sqt";
+import { Spot } from "../views/spot.sqt";
+import { Tab } from "../views/console.sqt";
+import { logoBox } from "../views/welcome.sqt";
+import { NO_SWEEP } from "../views/logo.sqt";
+import { isFile } from "fs";
+import { Job, Command } from "../data/job_state.sqt";
+import { lineCount, lineAt } from "../data/output_log.sqt";
+import { diagnosticOf, Diagnostic } from "../data/diagnostic.sqt";
+import { startCommand, stopCommand } from "commands.sqt";
+import { layoutOf, isSplit } from "queries.sqt";
+import { scrolledTo, isInside, bodyRows, Layout, Box, Pane } from "../views/layout.sqt";
 import { bodyOf } from "../views/panel.sqt";
 import { symbolRows } from "../views/symbols_view.sqt";
 import { isTooSmall } from "../views/too_small.sqt";
 import { newFrame } from "../screen/frame.sqt";
-import { Node, NodeKind, toggle, visibleRows } from "../data/tree.sqt";
+import { Node, NodeKind, toggle, visibleRows, readDirectory, countSources }
+    from "../data/tree.sqt";
 import { Document } from "../data/document.sqt";
 import { Model } from "model.sqt";
 import { Event } from "event.sqt";
@@ -25,7 +35,32 @@ int clamp(value : int, count : int) {
 }
 
 int bodyHeight(model : Model) {
-    return model.rows - 4;
+    return bodyRows(model.rows);
+}
+
+// Lines of output in sight: below the tabs and two status lines.
+int outputHeight(model : Model) {
+    return bodyRows(model.rows) - 2;
+}
+
+// Keeps the view at the end of the output while it is following.
+export void followOutput(model : Model) {
+    let job : Job = model.job else {
+        return;
+    };
+    if (model.follow) {
+        model.consoleTop = scrolledTo(lineCount(job.log), -1, outputHeight(model),
+                                      lineCount(job.log));
+    }
+}
+
+// Open folders are read again, and the files counted.
+export void refreshFolder(model : Model) {
+    readDirectory(model.root);
+    model.entries = visibleRows(model.root);
+    model.sources = countSources(model.root.path);
+    model.entry = clamp(model.entry, model.entries.length);
+    model.folderTop = scrolledTo(model.folderTop, -1, bodyHeight(model), model.entries.length);
 }
 
 void selectEntry(model : Model, index : int) {
@@ -77,27 +112,103 @@ void scrollSource(model : Model, amount : int) {
                                  document.lines.length);
 }
 
+bool inConsole(model : Model) {
+    return model.console && model.focus == Pane.Source && model.job != null &&
+           model.tab == Tab.Output;
+}
+
+void scrollOutput(model : Model, amount : int) {
+    let job : Job = model.job else {
+        return;
+    };
+    let count : int = lineCount(job.log);
+    model.consoleTop = scrolledTo(model.consoleTop + amount, -1, outputHeight(model), count);
+    model.follow = model.consoleTop >= count - outputHeight(model);
+}
+
+// In a list of diagnostics the arrows go from one to the next.
+void moveInOutput(model : Model, amount : int) {
+    let job : Job = model.job else {
+        return;
+    };
+    let count : int = lineCount(job.log);
+    let step : int = if (amount > 0) { yield 1; } else { yield -1; };
+    if (amount == 1 || amount == -1) {
+        let start : int = if (model.chosen < 0 && step < 0) { yield count; }
+                          else { yield model.chosen; };
+        for (let i : int = start + step; i >= 0 && i < count; i += step) {
+            if (diagnosticOf(lineAt(job.log, i)) != null) {
+                model.chosen = i;
+                model.consoleTop = scrolledTo(model.consoleTop, i, outputHeight(model), count);
+                model.follow = false;
+                return;
+            }
+        }
+    }
+    scrollOutput(model, amount);
+}
+
+// Shows the place a diagnostic line points at.
+void jumpTo(model : Model, events : channel<Event>, index : int) {
+    let job : Job = model.job else {
+        return;
+    };
+    if (index < 0 || index >= lineCount(job.log)) {
+        return;
+    }
+    let found : Diagnostic = diagnosticOf(lineAt(job.log, index)) else {
+        return;
+    };
+    // the compiler was given a full path, so it answers with full paths
+    if (!isFile(found.path)) {
+        model.message = "no such file: " + found.path;
+        return;
+    }
+    model.chosen = index;
+    openFile(model, events, found.path);
+    showLine(model, found.line);
+    model.focus = Pane.Source;
+}
+
 void moveBy(model : Model, amount : int) {
+    // on the welcome there is nothing to move in but the folder
+    if (model.focus == Pane.Source && !model.console && model.document == null) {
+        model.focus = Pane.Folder;
+    }
     if (model.focus == Pane.Folder) {
         selectEntry(model, model.entry + amount);
     } else if (model.focus == Pane.Symbols) {
         selectSymbol(model, model.symbol + amount);
-    } else {
+    } else if (inConsole(model)) {
+        moveInOutput(model, amount);
+    } else if (!model.console) {
         scrollSource(model, amount);
     }
 }
 
+void focusOn(model : Model, pane : Pane) {
+    if (pane == Pane.Folder && model.focus != Pane.Folder) {
+        refreshFolder(model);
+    }
+    model.focus = pane;
+}
+
 void nextPane(model : Model, step : int) {
+    if (!isSplit(model)) {
+        focusOn(model, if (model.focus == Pane.Folder) { yield Pane.Source; }
+                       else { yield Pane.Folder; });
+        return;
+    }
     let number : int = (model.focus as int + step + 3) % 3;
-    model.focus = Pane.from(number) ?? Pane.Folder;
+    focusOn(model, Pane.from(number) ?? Pane.Folder);
 }
 
 // Left on an open folder closes it, otherwise goes to the folder above.
 void goLeft(model : Model) {
     if (model.focus == Pane.Symbols) {
-        model.focus = Pane.Folder;
+        focusOn(model, Pane.Folder);
     } else if (model.focus == Pane.Source) {
-        model.focus = Pane.Symbols;
+        focusOn(model, if (isSplit(model)) { yield Pane.Symbols; } else { yield Pane.Folder; });
     } else {
         let node : Node = model.entries[model.entry];
         if (node.kind == NodeKind.Directory && node.open && node.depth > 0) {
@@ -121,7 +232,7 @@ void goRight(model : Model, events : channel<Event>) {
         if (node.kind == NodeKind.Directory && !node.open) {
             activate(model, events);
         } else {
-            model.focus = Pane.Symbols;
+            model.focus = if (isSplit(model)) { yield Pane.Symbols; } else { yield Pane.Source; };
         }
     } else {
         model.focus = Pane.Source;
@@ -134,16 +245,63 @@ void open(model : Model, events : channel<Event>) {
     } else if (model.focus == Pane.Symbols) {
         selectSymbol(model, model.symbol);
         model.focus = Pane.Source;
+    } else if (inConsole(model)) {
+        jumpTo(model, events, model.chosen);
     }
 }
 
-void runAction(model : Model, events : channel<Event>, action : string) {
+void showConsole(model : Model, tab : Tab) {
+    let job : Job = model.job else {
+        model.message = "nothing has been run yet";
+        return;
+    };
+    model.console = true;
+    model.focus = Pane.Source;
+    model.tab = if (job.command == Command.Run) { yield tab; } else { yield Tab.Output; };
+    followOutput(model);
+}
+
+void hideConsole(model : Model) {
+    model.console = false;
+    model.focus = Pane.Folder;
+}
+
+export void runAction(model : Model, events : channel<Event>, action : string) {
     switch (action) {
         case "quit": model.quit = true;
         case "down": moveBy(model, 1);
         case "open": open(model, events);
         case "panel": nextPane(model, 1);
+        case "run": startCommand(model, events, Command.Run);
+        case "build": startCommand(model, events, Command.Build);
+        case "bench": startCommand(model, events, Command.Bench);
+        case "check": startCommand(model, events, Command.Check);
+        case "stop": stopCommand(model);
+        case "monitor": showConsole(model, Tab.Monitor);
+        case "output": showConsole(model, Tab.Output);
+        case "console": {
+            if (model.console) {
+                hideConsole(model);
+            } else {
+                showConsole(model, model.tab);
+            }
+        }
     }
+}
+
+string actionOfKey(letter : string) {
+    switch (letter) {
+        case "q": return "quit";
+        case "r": return "run";
+        case "b": return "build";
+        case "n": return "bench";
+        case "c": return "check";
+        case "s": return "stop";
+        case "m": return "monitor";
+        case "o": return "output";
+        default: return "";
+    }
+    return "";
 }
 
 // The row of a pane's body under the pointer, or -1.
@@ -158,18 +316,15 @@ int rowIn(box : opt<Box>, input : InputEvent) {
 }
 
 void press(model : Model, events : channel<Event>, input : InputEvent) {
-    if (input.row == model.rows - 1) {
-        for (const spot : HintSpot in model.hintSpots) {
-            if (input.column >= spot.first && input.column <= spot.last) {
-                runAction(model, events, spot.action);
-                return;
-            }
+    for (const spot : Spot in model.spots) {
+        if (input.row == spot.row && input.column >= spot.first && input.column <= spot.last) {
+            runAction(model, events, spot.action);
+            return;
         }
-        return;
     }
-    let layout : Layout = layoutFor(model.columns, model.rows, model.focus);
+    let layout : Layout = layoutOf(model);
     if (isInside(layout.folder, input.column, input.row)) {
-        model.focus = Pane.Folder;
+        focusOn(model, Pane.Folder);
         let at : int = model.folderTop + rowIn(layout.folder, input);
         if (at >= model.folderTop && at < model.entries.length) {
             model.entry = at;
@@ -188,12 +343,35 @@ void press(model : Model, events : channel<Event>, input : InputEvent) {
         }
     } else if (isInside(layout.source, input.column, input.row)) {
         model.focus = Pane.Source;
+        let box : Box = layout.source else { return; };
+        // two status lines sit between the tabs and the output
+        if (inConsole(model) && rowIn(box, input) >= 2) {
+            jumpTo(model, events, model.consoleTop + rowIn(box, input) - 2);
+        } else {
+            hoverLogo(model, input, true);
+        }
     }
+}
+
+// The band crosses the logo again when the pointer comes onto it or clicks it.
+void hoverLogo(model : Model, input : InputEvent, clicked : bool) {
+    if (model.console || model.document != null) {
+        return;
+    }
+    let box : Box = layoutOf(model).source else {
+        return;
+    };
+    let logo : opt<Box> = logoBox(box);
+    let inside : bool = isInside(logo, input.column, input.row);
+    if (inside && (clicked || !model.onLogo) && model.sweep == NO_SWEEP) {
+        model.sweep = 0;
+    }
+    model.onLogo = inside;
 }
 
 // Dragging over the symbols moves the selection with the pointer.
 void drag(model : Model, input : InputEvent) {
-    let layout : Layout = layoutFor(model.columns, model.rows, model.focus);
+    let layout : Layout = layoutOf(model);
     let at : int = rowIn(layout.symbols, input);
     if (at >= 0 && model.symbolTop + at < model.outline.symbols.length) {
         selectSymbol(model, model.symbolTop + at);
@@ -202,7 +380,7 @@ void drag(model : Model, input : InputEvent) {
 
 // The wheel scrolls the pane under the pointer and selects nothing.
 void wheel(model : Model, input : InputEvent, amount : int) {
-    let layout : Layout = layoutFor(model.columns, model.rows, model.focus);
+    let layout : Layout = layoutOf(model);
     if (isInside(layout.folder, input.column, input.row)) {
         model.folderTop = scrolledTo(model.folderTop + amount, -1, bodyHeight(model),
                                      model.entries.length);
@@ -210,7 +388,11 @@ void wheel(model : Model, input : InputEvent, amount : int) {
         model.symbolTop = scrolledTo(model.symbolTop + amount, -1, bodyHeight(model),
                                      model.outline.symbols.length);
     } else if (isInside(layout.source, input.column, input.row)) {
-        scrollSource(model, amount);
+        if (model.console) {
+            scrollOutput(model, amount);
+        } else {
+            scrollSource(model, amount);
+        }
     }
 }
 
@@ -223,10 +405,16 @@ void mouse(model : Model, events : channel<Event>, input : InputEvent) {
         press(model, events, input);
     } else if (input.mouse == MouseAction.Drag && input.button == 0) {
         drag(model, input);
+    } else if (input.mouse == MouseAction.Move) {
+        hoverLogo(model, input, false);
     }
 }
 
 export void handleInput(model : Model, events : channel<Event>, input : InputEvent) {
+    // a message stays until the next key or click
+    if (input.key != Key.Mouse || input.mouse == MouseAction.Press) {
+        model.message = "";
+    }
     if (input.key == Key.Interrupt || (input.key == Key.Letter && input.letter == "q")) {
         model.quit = true;
         return;
@@ -251,8 +439,16 @@ export void handleInput(model : Model, events : channel<Event>, input : InputEve
         case Key.Enter: open(model, events);
         case Key.Tab: nextPane(model, 1);
         case Key.BackTab: nextPane(model, -1);
-        case Key.Escape: model.focus = Pane.Folder;
+        case Key.Escape: {
+            if (model.console) {
+                hideConsole(model);
+            } else {
+                focusOn(model, Pane.Folder);
+            }
+        }
         case Key.Mouse: mouse(model, events, input);
-        case Key.Letter, Key.Backspace, Key.Delete, Key.Interrupt, Key.Suspend: {}
+        case Key.FocusIn: refreshFolder(model);
+        case Key.Letter: runAction(model, events, actionOfKey(input.letter));
+        case Key.Backspace, Key.Delete, Key.Interrupt, Key.Suspend: {}
     }
 }

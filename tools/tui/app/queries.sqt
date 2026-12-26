@@ -1,0 +1,32 @@
+// Questions about the state that drawing, input and updates all ask.
+import { isFile } from "fs";
+import { childPath } from "../data/tree.sqt";
+import { Document } from "../data/document.sqt";
+import { Job, Phase } from "../data/job_state.sqt";
+import { layoutFor, Layout } from "../views/layout.sqt";
+import { Model } from "model.sqt";
+
+// Symbols and source side by side, or one area for the welcome or the console.
+export bool isSplit(model : Model) {
+    return model.document != null && !model.console;
+}
+
+export Layout layoutOf(model : Model) {
+    return layoutFor(model.columns, model.rows, model.focus, isSplit(model));
+}
+
+export bool isRunning(model : Model) {
+    let job : Job = model.job else {
+        return false;
+    };
+    return job.phase != Phase.Done;
+}
+
+// The file the commands work on: the one in the preview, else main.sqt of the folder, else "".
+export string targetFile(model : Model) {
+    let document : Document = model.document else {
+        let main : string = childPath(model.root.path, "main.sqt");
+        return if (isFile(main)) { yield main; } else { yield ""; };
+    };
+    return if (document.path.endsWith(".sqt")) { yield document.path; } else { yield ""; };
+}

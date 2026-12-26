@@ -1,0 +1,85 @@
+// The measurements of the running program.
+import { Frame, drawText, drawClipped, paint } from "../screen/frame.sqt";
+import { TEXT, DIM, BACKGROUND, PINK, BLUE, GREEN, ORANGE, STYLE_BOLD } from "../screen/color.sqt";
+import { Metrics } from "../data/metrics.sqt";
+import { Job, Phase } from "../data/job_state.sqt";
+import { drawGraph } from "graph.sqt";
+import { Box } from "layout.sqt";
+
+export string memoryText(kilobytes : long) {
+    if (kilobytes < 1024) {
+        return kilobytes.toString() + " KiB";
+    }
+    let tenths : long = kilobytes * 10 / 1024;
+    return (tenths / 10).toString() + "." + (tenths % 10).toString() + " MiB";
+}
+
+long highest(values : long[], atLeast : long) {
+    let top : long = atLeast;
+    for (const value : long in values) {
+        if (value > top) {
+            top = value;
+        }
+    }
+    return top;
+}
+
+long[] widened(values : int[]) {
+    let result : long[] = [];
+    for (const value : int in values) {
+        result.push(value as long);
+    }
+    return result;
+}
+
+long last(values : long[]) {
+    return if (values.isEmpty()) { yield 0 as long; } else { yield values[values.length - 1]; };
+}
+
+// A title line with the number now, and the chart below it.
+void drawMeasure(frame : Frame, box : Box, name : string, now : string, note : string,
+                 values : long[], ceiling : long, color : int) {
+    let right : int = box.column + box.width;
+    let column : int = drawText(frame, box.row, box.column, right, name,
+                                paint(color, BACKGROUND, STYLE_BOLD));
+    column = drawText(frame, box.row, column + 2, right, now,
+                      paint(TEXT, BACKGROUND, STYLE_BOLD));
+    drawClipped(frame, box.row, column + 2, right, note, paint(DIM, BACKGROUND));
+    let chart : Box = {row = box.row + 1, column = box.column, height = box.height - 1,
+                       width = box.width};
+    drawGraph(frame, chart, values, ceiling, color);
+}
+
+export void drawMonitor(frame : Frame, body : Box, job : Job) {
+    let left : int = body.column + 1;
+    let width : int = body.width - 2;
+    let right : int = left + width;
+    if (job.phase == Phase.Compiling) {
+        drawClipped(frame, body.row + 1, left, right,
+                    "compiling… measuring starts when the program runs", paint(ORANGE, BACKGROUND));
+        return;
+    }
+    let metrics : Metrics = job.metrics;
+    if (metrics.memory.isEmpty()) {
+        let text : string = if (job.phase == Phase.Running) { yield "waiting for the first measurement"; }
+                            else if (job.compiled == 0) { yield "the program did not start: see Output (o)"; }
+                            else { yield "the program ended before it could be measured"; };
+        drawClipped(frame, body.row + 1, left, right, text, paint(DIM, BACKGROUND));
+        return;
+    }
+    // three charts share what is left, each with one title line and a gap when there is room
+    let height : int = body.height / 3;
+    let gap : int = if (height > 3) { yield 1; } else { yield 0; };
+    let box : Box = {row = body.row, column = left, height = height - gap, width = width};
+    drawMeasure(frame, box, "memory ", memoryText(last(metrics.memory)),
+                "peak " + memoryText(metrics.peak), metrics.memory,
+                highest(metrics.memory, 1), BLUE);
+    let processor : long[] = widened(metrics.processor);
+    box.row += height;
+    drawMeasure(frame, box, "cpu    ", last(processor).toString() + " %",
+                "100 % = one core", processor, highest(processor, 100), PINK);
+    let threads : long[] = widened(metrics.threads);
+    box.row += height;
+    drawMeasure(frame, box, "threads", last(threads).toString(), "operating system threads",
+                threads, highest(threads, 4), GREEN);
+}

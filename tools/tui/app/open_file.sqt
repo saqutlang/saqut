@@ -59,6 +59,7 @@ void watchFolder(model : Model, events : channel<Event>, path : string) {
 export void openFile(model : Model, events : channel<Event>, path : string) {
     let document : Document = loadDocument(path);
     model.document = document;
+    model.console = false;
     model.sourceTop = 0;
     model.marked = -1;
     model.symbol = 0;

@@ -1,0 +1,63 @@
+// What the main area shows before a file is chosen.
+import { Frame, drawText, drawClipped, paint } from "../screen/frame.sqt";
+import { TEXT, DIM, BACKGROUND, PINK, GREEN, ORANGE, STYLE_BOLD } from "../screen/color.sqt";
+import { widthOf } from "../screen/text.sqt";
+import { isLargeLogo, logoHeight, logoWidth, drawLogo } from "logo.sqt";
+import { drawButtons } from "toolbar.sqt";
+import { Box } from "layout.sqt";
+import { Spot } from "spot.sqt";
+
+export struct Welcome {
+    versions : string;
+    files : string;
+    // The file the commands would work on, "" for none.
+    target : string;
+}
+
+// Where the name is drawn: the mouse asks the same.
+export Box logoBox(body : Box) {
+    let isLarge : bool = isLargeLogo(body.width, body.height);
+    let width : int = logoWidth(isLarge);
+    let used : int = logoHeight(isLarge) + 12;
+    let top : int = (body.height - used) / 2;
+    if (top < 0) {
+        top = 0;
+    }
+    let column : int = body.column + (body.width - width) / 2;
+    if (column < body.column) {
+        column = body.column;
+    }
+    return {row = body.row + top, column = column, height = logoHeight(isLarge), width = width};
+}
+
+void centered(frame : Frame, body : Box, row : int, text : string, color : int, style : int) {
+    if (row >= body.row + body.height) {
+        return;
+    }
+    let column : int = body.column + (body.width - widthOf(text)) / 2;
+    if (column < body.column + 1) {
+        column = body.column + 1;
+    }
+    drawClipped(frame, row, column, body.column + body.width, text,
+                paint(color, BACKGROUND, style));
+}
+
+export void drawWelcome(frame : Frame, body : Box, welcome : Welcome, sweep : int,
+                        spots : Spot[]) {
+    let logo : Box = logoBox(body);
+    drawLogo(frame, logo.row, logo.column, isLargeLogo(body.width, body.height), sweep);
+    let row : int = logo.row + logo.height + 1;
+    centered(frame, body, row, welcome.versions, DIM, 0);
+    centered(frame, body, row + 1, welcome.files, TEXT, 0);
+    let target : string = if (welcome.target == "") { yield "choose a .sqt file in the folder"; }
+                          else { yield "commands work on " + welcome.target; };
+    centered(frame, body, row + 2, target, if (welcome.target == "") { yield ORANGE; }
+                                           else { yield GREEN; }, 0);
+    let buttons : int = row + 4;
+    // the width of the four buttons with their gaps
+    if (buttons < body.row + body.height && body.width >= 44) {
+        drawButtons(frame, buttons, body.column + (body.width - 43) / 2, false, spots);
+    }
+    centered(frame, body, row + 6, "↑↓ choose · ⏎ open · tab next pane", DIM, 0);
+    centered(frame, body, row + 7, "o output · s stop · q quit", DIM, 0);
+}

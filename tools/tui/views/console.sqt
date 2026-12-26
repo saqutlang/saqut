@@ -1,0 +1,142 @@
+// The main area while a command runs or after it ran: tabs, then the measurements or the output.
+import { Frame, fill, drawText, drawClipped, paint } from "../screen/frame.sqt";
+import { TEXT, DIM, BACKGROUND, SURFACE, HIGHLIGHT, PINK, GREEN, ORANGE, STYLE_BOLD,
+         STYLE_SELECTED, STYLE_UNDERLINE } from "../screen/color.sqt";
+import { widthOf } from "../screen/text.sqt";
+import { basename } from "path";
+import { Job, Phase, Command, commandName } from "../data/job_state.sqt";
+import { lineCount, lineAt } from "../data/output_log.sqt";
+import { diagnosticOf, Diagnostic } from "../data/diagnostic.sqt";
+import { drawMonitor } from "monitor.sqt";
+import { Box } from "layout.sqt";
+import { Spot } from "spot.sqt";
+
+export enum Tab {
+    Monitor,
+    Output
+}
+
+export string seconds(nanos : long) {
+    let hundredths : long = nanos / 10000000;
+    let rest : string = (hundredths % 100).toString().padStart(2, "0");
+    return (hundredths / 100).toString() + "." + rest + " s";
+}
+
+// "running 2.10 s", "exit 1 after 0.30 s".
+export string jobStatus(job : Job, now : long) {
+    if (job.phase == Phase.Compiling) {
+        return "compiling " + seconds(now - job.started);
+    }
+    if (job.phase == Phase.Running) {
+        let since : long = if (job.compiled > 0) { yield job.compiled; } else { yield job.started; };
+        return "running " + seconds(now - since);
+    }
+    let since : long = if (job.compiled > 0) { yield job.compiled; } else { yield job.started; };
+    let how : string = if (job.stopped) { yield "stopped, exit "; } else { yield "exit "; };
+    return how + job.code.toString() + " after " + seconds(job.ended - since);
+}
+
+// Rows of output below the tabs and the status lines.
+export int outputRows(box : Box) {
+    return box.height - 3;
+}
+
+void drawTabs(frame : Frame, box : Box, job : Job, tab : Tab, focused : bool, spots : Spot[]) {
+    fill(frame, box.row, box.column, 1, box.width, paint(DIM, SURFACE));
+    let right : int = box.column + box.width;
+    if (focused) {
+        drawText(frame, box.row, box.column, right, "▌", paint(PINK, SURFACE));
+    }
+    let column : int = box.column + 2;
+    let tabs : Tab[] = [Tab.Output];
+    if (job.command == Command.Run) {
+        tabs = [Tab.Monitor, Tab.Output];
+    }
+    for (const one : Tab in tabs) {
+        let label : string = if (one == Tab.Monitor) { yield " m Monitor "; }
+                             else { yield " o Output "; };
+        let how_color : int = if (one == tab) { yield TEXT; } else { yield DIM; };
+        let style : int = if (one == tab) { yield STYLE_BOLD | STYLE_UNDERLINE; } else { yield 0; };
+        let next : int = drawText(frame, box.row, column, right, label,
+                                  paint(how_color, SURFACE, style));
+        spots.push({row = box.row, first = column, last = next - 1,
+                    action = if (one == Tab.Monitor) { yield "monitor"; }
+                             else { yield "output"; }});
+        column = next + 1;
+    }
+    drawClipped(frame, box.row, column + 1, right,
+                commandName(job.command) + " " + basename(job.file), paint(DIM, SURFACE));
+}
+
+int lineColor(text : string) {
+    let found : opt<Diagnostic> = diagnosticOf(text);
+    if (found != null) {
+        let one : Diagnostic = found else { return TEXT; };
+        return if (one.warning) { yield ORANGE; } else { yield PINK; };
+    }
+    return if (text.startsWith("panic:")) { yield PINK; }
+           else if (text.startsWith("  hint:")) { yield DIM; }
+           else { yield TEXT; };
+}
+
+// A diagnostic shows the file name only: the folder is on the left already.
+string shortened(text : string) {
+    let found : opt<Diagnostic> = diagnosticOf(text);
+    let one : Diagnostic = found else {
+        return text;
+    };
+    return basename(one.path) + text.slice(one.path.length, text.length);
+}
+
+void drawOutput(frame : Frame, box : Box, job : Job, top : int, selected : int) {
+    let right : int = box.column + box.width;
+    let count : int = lineCount(job.log);
+    for (let i : int = 0; i < outputRows(box) && top + i < count; i += 1) {
+        let row : int = box.row + 3 + i;
+        let text : string = lineAt(job.log, top + i);
+        let ground : int = BACKGROUND;
+        let style : int = 0;
+        if (top + i == selected) {
+            ground = HIGHLIGHT;
+            style = STYLE_SELECTED;
+            fill(frame, row, box.column, 1, box.width, paint(TEXT, ground, style));
+            drawText(frame, row, box.column, right, "▶", paint(PINK, ground, STYLE_BOLD));
+        }
+        drawClipped(frame, row, box.column + 1, right, shortened(text),
+                    paint(lineColor(text), ground, style));
+    }
+    if (count == 0 && job.phase == Phase.Done) {
+        drawText(frame, box.row + 3, box.column + 1, right, "(no output)", paint(DIM, BACKGROUND));
+    }
+}
+
+// The status lines under the tabs; then the tab's content.
+export void drawConsole(frame : Frame, box : Box, job : Job, tab : Tab, top : int, selected : int,
+                        focused : bool, now : long, spinner : string, spots : Spot[]) {
+    drawTabs(frame, box, job, tab, focused, spots);
+    let right : int = box.column + box.width;
+    let running : bool = job.phase != Phase.Done;
+    let color : int = if (running) { yield ORANGE; }
+                      else if (job.code == 0) { yield GREEN; }
+                      else { yield PINK; };
+    let mark : string = if (running) { yield spinner; }
+                        else if (job.code == 0) { yield "✓"; }
+                        else { yield "✗"; };
+    drawClipped(frame, box.row + 1, box.column + 1, right, mark + " " + jobStatus(job, now),
+                paint(color, BACKGROUND, STYLE_BOLD));
+    let note : string = "";
+    if (job.compiled > 0) {
+        note = "compiled in " + seconds(job.compiled - job.started) + " · input: empty";
+    }
+    if (job.log.dropped > 0 && tab == Tab.Output) {
+        note = job.log.dropped.toString() + " older lines dropped";
+    }
+    drawClipped(frame, box.row + 2, box.column + 1, right, note, paint(DIM, BACKGROUND));
+    if (tab == Tab.Monitor) {
+        let body : Box = {row = box.row + 3, column = box.column, height = box.height - 3,
+                          width = box.width};
+        drawMonitor(frame, body, job);
+    } else {
+        drawOutput(frame, box, job, top, selected);
+    }
+}
