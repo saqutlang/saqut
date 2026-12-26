@@ -1,0 +1,2 @@
+#!/bin/sh
+exec "$REAL_SAQUT" run "$(dirname "$0")/panic.sqt"
