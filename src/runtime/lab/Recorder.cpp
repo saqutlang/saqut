@@ -32,20 +32,33 @@ void Recorder::become(Node *node) {
         base = isFunction(node->number) ? counts[node->number] : 0;
 }
 
-void Recorder::enter(uint32_t number) {
+void Recorder::enter(uint32_t number, Site at) {
     settle();
     if (callers.size() == callers.capacity())
         stackHeadroom(); // a stack overflow must not come while the allocator is locked
     callers.push_back(current);
     Node *node = tree.enter(current, number);
     // saQut functions are counted by their own counters, which also see the inlined calls
-    if (!isFunction(number))
+    if (!isFunction(number)) {
         ++node->calls;
+        operation = number;
+        site = at;
+        object = nullptr;
+        operationWaited = 0;
+    }
     become(node);
 }
 
 void Recorder::leave() {
     settle();
+    if (operation != kRootNumber && !isFunction(current->number)) {
+        // however often the operation was woken, it waited once
+        if (operationWaited)
+            recordWait(*this, waitStart, operationWaited, false, false);
+        operation = kRootNumber;
+        site = nullptr;
+        object = nullptr;
+    }
     if (callers.empty())
         return;
     become(callers.back());
@@ -55,11 +68,20 @@ void Recorder::leave() {
 void Recorder::switchedOut() {
     settle();
     waiting = true;
+    switchedAt = last;
+    if (operation != kRootNumber && !operationWaited)
+        waitStart = last;
 }
 
 void Recorder::switchedIn() {
     settle();
     waiting = false;
+    uint64_t duration = last - switchedAt;
+    // mutation 1147: every wake-up of one operation is a wait of its own
+    if (operation != kRootNumber && compilerMutation() != 1147)
+        operationWaited += duration;
+    else // outside any operation: the thread was made to give up the processor
+        recordWait(*this, switchedAt, duration, operation == kRootNumber, false);
 }
 
 namespace {
@@ -83,10 +105,10 @@ void switchedIn(GreenThread *thread) {
 
 } // namespace saqut::rt::lab
 
-extern "C" void saqut_lab_enter(int32_t number) {
+extern "C" void saqut_lab_enter(int32_t number, const char *site) {
     using namespace saqut::rt;
     if (auto *recorder = lab::recorderOf(currentThread()))
-        recorder->enter(static_cast<uint32_t>(number));
+        recorder->enter(static_cast<uint32_t>(number), site);
 }
 
 extern "C" void saqut_lab_leave(int32_t) {

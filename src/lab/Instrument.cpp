@@ -16,6 +16,8 @@
 #include <llvm/IR/Instructions.h>
 #include <llvm/IR/Module.h>
 
+#include <algorithm>
+#include <filesystem>
 #include <map>
 #include <optional>
 #include <vector>
@@ -122,27 +124,46 @@ std::map<const llvm::Function *, unsigned> recursionGroups(llvm::Module &module)
 class Timers {
   public:
     explicit Timers(llvm::Module &module) : module_(module), builder_(module.getContext()) {
-        auto *type = llvm::FunctionType::get(builder_.getVoidTy(), {builder_.getInt32Ty()}, false);
-        enter_ = module.getOrInsertFunction("saqut_lab_enter", type);
-        leave_ = module.getOrInsertFunction("saqut_lab_leave", type);
+        llvm::Type *nothing = builder_.getVoidTy(), *word = builder_.getInt32Ty();
+        enter_ = module.getOrInsertFunction(
+            "saqut_lab_enter",
+            llvm::FunctionType::get(nothing, {word, builder_.getPtrTy()}, false));
+        leave_ = module.getOrInsertFunction("saqut_lab_leave",
+                                            llvm::FunctionType::get(nothing, {word}, false));
     }
 
-    void enter(llvm::Instruction *before, unsigned number) { call(enter_, before, number); }
-    void leave(llvm::Instruction *before, unsigned number) { call(leave_, before, number); }
+    // `site`: "file:line\tfunction" of a runtime operation; empty: none.
+    void enter(llvm::Instruction *before, unsigned number, const std::string &site = {}) {
+        builder_.SetInsertPoint(before);
+        llvm::Value *text = llvm::ConstantPointerNull::get(builder_.getPtrTy());
+        if (!site.empty()) {
+            llvm::Value *&known = sites_[site];
+            if (!known)
+                known = builder_.CreateGlobalString(site, "saqut.lab.site", 0, &module_);
+            text = known;
+        }
+        call(enter_, before, {builder_.getInt32(number), text});
+    }
+    void leave(llvm::Instruction *before, unsigned number) {
+        builder_.SetInsertPoint(before);
+        call(leave_, before, {builder_.getInt32(number)});
+    }
 
   private:
-    void call(llvm::FunctionCallee hook, llvm::Instruction *before, unsigned number) {
+    void call(llvm::FunctionCallee hook, llvm::Instruction *before,
+              llvm::ArrayRef<llvm::Value *> arguments) {
         builder_.SetInsertPoint(before);
         llvm::DILocation *place = nullptr;
         if (llvm::DISubprogram *program = before->getFunction()->getSubprogram())
             place = llvm::DILocation::get(module_.getContext(), 0, 0, program);
         builder_.SetCurrentDebugLocation(place);
-        builder_.CreateCall(hook, {builder_.getInt32(number)});
+        builder_.CreateCall(hook, arguments);
     }
 
     llvm::Module &module_;
     llvm::IRBuilder<> builder_;
     llvm::FunctionCallee enter_, leave_;
+    std::map<std::string, llvm::Value *> sites_;
 };
 
 // Where the function is left: before the return, or before a tail call that must stay one. Within
@@ -180,6 +201,28 @@ void timeFunctions(llvm::Module &module, Timers &timers) {
         for (llvm::Instruction *exit : exits)
             timers.leave(exit, number);
     }
+}
+
+// The innermost line of the program's own code that leads to `call`: what the user wrote, also
+// when the call is inside an inlined function of the standard library.
+std::string siteOf(const llvm::CallInst &call, const Plan &plan) {
+    for (const llvm::DILocation *at = call.getDebugLoc().get(); at; at = at->getInlinedAt()) {
+        std::filesystem::path file = at->getFilename().str();
+        if (file.is_relative() && !at->getDirectory().empty())
+            file = std::filesystem::path(at->getDirectory().str()) / file;
+        std::string full = std::filesystem::absolute(file).lexically_normal().string();
+        if (std::find(plan.ownFiles.begin(), plan.ownFiles.end(), full) == plan.ownFiles.end() ||
+            !at->getLine())
+            continue;
+        llvm::DISubprogram *function = at->getScope()->getSubprogram();
+        std::string name = function ? function->getName().str() : std::string();
+        if (name.find(".lambda.") != std::string::npos)
+            name = "lambda";
+        // mutation 1150: the line of the standard library instead of the program's
+        unsigned line = compilerMutation() == 1150 ? call.getDebugLoc().getLine() : at->getLine();
+        return file.filename().string() + ":" + std::to_string(line) + "\t" + name;
+    }
+    return {};
 }
 
 // The bytes of a string constant of the program.
@@ -237,7 +280,7 @@ void timeOperations(llvm::Module &module, Timers &timers, const Plan &plan) {
         for (auto [call, number] : calls) {
             if (call->getCalledFunction()->getName().starts_with("rt_foreign_call"))
                 number = externNumber(*call, plan).value_or(number);
-            timers.enter(call, number);
+            timers.enter(call, number, siteOf(*call, plan));
             call->setTailCallKind(llvm::CallInst::TCK_None);
             timers.leave(call->getNextNode(), number);
         }

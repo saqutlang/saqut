@@ -23,6 +23,7 @@ struct Plan {
     std::vector<Function> functions;           // the index is the function's number
     std::map<std::string, unsigned> symbols;   // IR symbol -> number (generic copies share one)
     std::vector<std::string> operations;       // runtime symbols, numbered after the functions
+    std::vector<std::string> ownFiles;         // the program's source files, for call sites
     std::vector<std::string> externs;          // C functions, numbered after the operations
     std::string output;                        // report file, absolute; empty: stderr
     std::string programFolder, compilerFolder; // for the libraries of `extern` blocks

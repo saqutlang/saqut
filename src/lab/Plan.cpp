@@ -176,6 +176,8 @@ Plan planOf(const hir::Module &module, const std::vector<std::string> &ownFiles)
         plan.symbols[function->name] = at->second;
     }
     plan.operations = runtimeOperations();
+    for (const std::string &file : ownFiles)
+        plan.ownFiles.push_back(std::filesystem::absolute(file).lexically_normal().string());
     plan.externs = externCalls(module);
     return plan;
 }

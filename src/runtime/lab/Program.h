@@ -28,6 +28,7 @@ struct Program {
     std::vector<uint64_t> totals; // calls of each function, over all threads
     std::vector<std::string> origins;
     std::vector<size_t> perOrigin; // how many threads
+    Waits waits;
     uint64_t folded = 0;
     size_t threads = 0;
 
@@ -38,6 +39,7 @@ struct Program {
 };
 
 // `milliseconds`: of the whole run; `ticksPerMillisecond` converts the tree's times.
-void writeReport(std::FILE *out, Program &program, double milliseconds, double ticksPerMillisecond);
+void writeReport(std::FILE *out, Program &program, double milliseconds, uint64_t startTicks,
+                 double ticksPerMillisecond);
 
 } // namespace saqut::rt::lab

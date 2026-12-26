@@ -2,6 +2,7 @@
 #pragma once
 
 #include "runtime/lab/Tree.h"
+#include "runtime/lab/Waits.h"
 
 #include <string>
 #include <vector>
@@ -13,7 +14,8 @@ inline uint64_t ticks() { return __builtin_ia32_rdtsc(); }
 struct Recorder {
     Recorder(size_t functions, size_t limit, std::string origin);
 
-    void enter(uint32_t number);
+    // `site`: where a runtime operation was called from (null for a function).
+    void enter(uint32_t number, Site site);
     void leave();
     void switchedOut();
     void switchedIn();
@@ -29,10 +31,25 @@ struct Recorder {
     uint64_t last;     // when the current entry was last charged
     uint64_t base = 0; // the current function's count at that moment
     bool waiting = false;
-    std::string origin; // "main thread", "thread spawned at ..."
+    // The runtime operation that is running, and what it has waited so far.
+    uint32_t operation = kRootNumber;
+    Site site = nullptr;
+    Object *object = nullptr; // the channel or mutex it works on
+    uint64_t operationWaited = 0, waitStart = 0, switchedAt = 0;
+    struct Held {
+        Object *mutex;
+        uint64_t since;
+        Site site;
+    };
+    std::vector<Held> held; // the mutexes this thread is inside
+    std::string origin;     // "main thread", "thread spawned at ..."
 
   private:
     void become(Node *node);
 };
+
+// Adds one finished or unfinished wait of `recorder` to what the program knows.
+void recordWait(Recorder &recorder, uint64_t start, uint64_t duration, bool preempted,
+                bool unfinished);
 
 } // namespace saqut::rt::lab

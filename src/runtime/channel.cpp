@@ -13,6 +13,7 @@
 #include "runtime/handle.h"
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
+#include "runtime/lab/Hooks.h"
 #include "runtime/resources.h"
 #include "support/CompilerMutation.h"
 
@@ -118,6 +119,7 @@ int64_t rt_channel_new(int64_t capacity, int64_t references) {
     handleBorn(*channel, rt_desc_channel, destroyChannel);
     channel->capacity = capacity;
     channel->references = references != 0;
+    lab::channelCreated(*channel);
     return reinterpret_cast<int64_t>(static_cast<Handle *>(channel));
 }
 
@@ -132,6 +134,7 @@ bool rt_channel_send(void *handle, int64_t value) {
         static int64_t sends;
         ++sends;
     }
+    lab::channelSending(channel);
     Lock guard(channel.lock);
     // a channel with a source is not sent to: a parked `receive` would not see it
     if (channel.source != nullptr) {
@@ -153,6 +156,7 @@ bool rt_channel_send(void *handle, int64_t value) {
     }
     channel.items.push_back(value);
     int64_t ticket = ++channel.sent;
+    lab::channelSent(channel);
     wake(channel);
     if (channel.capacity == 0) { // rendezvous: wait until this value was taken
         while (!channel.closed && channel.taken < ticket)
@@ -168,6 +172,7 @@ bool rt_channel_receive(void *handle) {
     stackHeadroom();
     auto &channel = *static_cast<Channel *>(static_cast<Handle *>(handle));
     GreenThread *self = currentThread();
+    lab::channelReceiving(channel);
     Lock guard(channel.lock);
     while (channel.items.empty()) {
         if (channel.closed) {
@@ -184,6 +189,7 @@ bool rt_channel_receive(void *handle) {
         guard.lock();
         if (got) {
             self->received = value;
+            lab::channelReceived(channel);
             return true;
         }
         channel.closed = true;
@@ -193,6 +199,7 @@ bool rt_channel_receive(void *handle) {
     claim(channel, self->received);
     channel.items.pop_front();
     ++channel.taken;
+    lab::channelReceived(channel);
     wake(channel);
     wakeSender(channel);
     return true;

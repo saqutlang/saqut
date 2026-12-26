@@ -2,10 +2,12 @@
 // report when the process does (DECISIONS.md K-179).
 #include "lab/Layout.h"
 #include "runtime/RuntimeFunctions.h"
+#include "runtime/channel.h"
 #include "runtime/foreign_library.h"
 #include "runtime/isolate.h"
 #include "runtime/lab/Hooks.h"
 #include "runtime/lab/Program.h"
+#include "runtime/mutex.h"
 #include "runtime/rt.h"
 #include "support/CompilerMutation.h"
 
@@ -80,6 +82,48 @@ std::vector<Entry> parseTable(const char *table, size_t &functions) {
     return entries;
 }
 
+// The shortest wait listed among the longest, in milliseconds.
+double leastWait() {
+    const char *text = std::getenv("SAQUT_LAB_MIN_WAIT");
+    double wanted = text ? std::atof(text) : -1;
+    return wanted >= 0 ? wanted : 1;
+}
+
+// Ticks per millisecond so far: the threshold and the seconds are needed before the run ends.
+double ticksSoFar(const Session &session) {
+    double milliseconds = monotonicMilliseconds() - session.startMilliseconds;
+    double rate = (ticks() - session.startTicks) / (milliseconds > 0 ? milliseconds : 1);
+    return rate > 0 ? rate : 1;
+}
+
+// The session's lock is held.
+void addWait(Session &session, Recorder &recorder, uint64_t start, uint64_t duration,
+             bool preempted, bool unfinished) {
+    Wait wait{WaitKind::Preempted, nullptr, nullptr, start, duration, &recorder.origin, unfinished};
+    if (!preempted) {
+        wait.kind = waitKindOf(session.program.entries[recorder.operation].name);
+        wait.object = recorder.object;
+        wait.site = recorder.site;
+    }
+    double rate = ticksSoFar(session);
+    session.program.waits.leastListed = static_cast<uint64_t>(leastWait() * rate);
+    double seconds = (monotonicMilliseconds() - session.startMilliseconds) / 1000;
+    session.program.waits.record(wait, static_cast<uint64_t>(seconds), rate * 1000);
+}
+
+// What was still waited for when the program ended.
+void addUnfinished(Session &session, Recorder &recorder) {
+    if (!recorder.waiting)
+        return;
+    bool preempted = recorder.operation == kRootNumber;
+    uint64_t now = ticks(), since = recorder.switchedAt;
+    uint64_t duration = (now > since ? now - since : 0) + recorder.operationWaited;
+    // mutation 1148: a wait the program ended in is left out
+    if (compilerMutation() != 1148)
+        addWait(session, recorder, preempted ? since : recorder.waitStart, duration, preempted,
+                true);
+}
+
 size_t nodeLimit() {
     const char *text = std::getenv("SAQUT_LAB_NODES");
     long long wanted = text ? std::atoll(text) : 0;
@@ -98,14 +142,107 @@ void writeOut(Session &session) {
             out = stderr;
         }
     }
-    writeReport(out, session.program, milliseconds, rate > 0 ? rate : 1);
+    writeReport(out, session.program, milliseconds, session.startTicks, rate > 0 ? rate : 1);
     if (out != stderr)
         std::fclose(out);
     else
         std::fflush(stderr);
 }
 
+Recorder *recorderHere() { return slot<Recorder>(currentThread(), saqut::lab::kRecorderSlot); }
+
+Object *newObject(bool channel, int64_t capacity) {
+    Recorder *recorder = recorderHere();
+    std::lock_guard<std::mutex> lock(gSession->lock);
+    return gSession->program.waits.newObject(channel, recorder ? recorder->site : nullptr,
+                                             capacity);
+}
+
+// The running operation works on `object`.
+void operatesOn(Object *object) {
+    if (Recorder *recorder = recorderHere())
+        recorder->object = object;
+}
+
+void atLeast(std::atomic<uint64_t> &most, uint64_t value) {
+    uint64_t seen = most.load(std::memory_order_relaxed);
+    while (seen < value && !most.compare_exchange_weak(seen, value, std::memory_order_relaxed)) {
+    }
+}
+
 } // namespace
+
+void recordWait(Recorder &recorder, uint64_t start, uint64_t duration, bool preempted,
+                bool unfinished) {
+    std::lock_guard<std::mutex> lock(gSession->lock);
+    addWait(*gSession, recorder, start, duration, preempted, unfinished);
+}
+
+void channelCreated(Channel &channel) {
+    if (gSession)
+        channel.lab = newObject(true, channel.capacity);
+}
+
+void channelSending(Channel &channel) {
+    if (!channel.lab)
+        return;
+    channel.lab->sends.fetch_add(1, std::memory_order_relaxed);
+    operatesOn(channel.lab);
+}
+
+void channelSent(Channel &channel) {
+    // mutation 1149: how full a channel got is not kept
+    if (channel.lab && compilerMutation() != 1149)
+        atLeast(channel.lab->mostHeld, channel.items.size());
+}
+
+void channelReceiving(Channel &channel) {
+    if (!channel.lab)
+        return;
+    channel.lab->receives.fetch_add(1, std::memory_order_relaxed);
+    if (channel.source)
+        channel.lab->fed.store(true, std::memory_order_relaxed);
+    operatesOn(channel.lab);
+}
+
+void channelReceived(Channel &channel) {
+    if (channel.lab)
+        channel.lab->values.fetch_add(1, std::memory_order_relaxed);
+}
+
+void mutexCreated(Mutex &mutex) {
+    if (gSession)
+        mutex.lab = newObject(false, 0);
+}
+
+void mutexLocking(Mutex &mutex) {
+    if (mutex.lab)
+        operatesOn(mutex.lab);
+}
+
+void mutexLocked(Mutex &mutex) {
+    Recorder *recorder = recorderHere();
+    if (!mutex.lab || !recorder)
+        return;
+    mutex.lab->locks.fetch_add(1, std::memory_order_relaxed);
+    recorder->held.push_back({mutex.lab, ticks(), recorder->site});
+}
+
+// Also how a mutex gets its first value: then nothing is held.
+void mutexUnlocking(Mutex &mutex) {
+    Recorder *recorder = recorderHere();
+    if (!mutex.lab || !recorder)
+        return;
+    for (size_t i = recorder->held.size(); i-- > 0;) {
+        if (recorder->held[i].mutex != mutex.lab)
+            continue;
+        uint64_t duration = ticks() - recorder->held[i].since;
+        std::lock_guard<std::mutex> lock(gSession->lock);
+        gSession->program.waits.held(*mutex.lab, recorder->held[i].site, duration);
+        recorder->held.erase(recorder->held.begin() + i);
+        return;
+    }
+}
 
 void threadStarted(GreenThread *thread) {
     Session *session = gSession;
@@ -147,8 +284,10 @@ void programEnding() {
         session->written = true;
         // mutation 1136: threads that have not ended are left out
         if (compilerMutation() != 1136)
-            for (Recorder *recorder : session->running)
+            for (Recorder *recorder : session->running) {
                 session->program.add(*recorder, true);
+                addUnfinished(*session, *recorder);
+            }
         writeOut(*session);
     }
     session->lock.unlock();

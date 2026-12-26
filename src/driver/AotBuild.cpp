@@ -117,7 +117,9 @@ std::unique_ptr<lir::Module> lowerProgram(const hir::Module &module,
                                           const backend::JitOptions &options) {
     StageTimer timer(CompileStage::Lower);
     std::string error;
-    auto lowered = lowerChecked(module, error, options.debugger, !options.profileOutput.empty());
+    // `lab` wants the lines of the calls, without changing the code
+    auto lowered = lowerChecked(module, error, options.debugger, !options.profileOutput.empty(),
+                                options.lab != nullptr);
     if (!lowered) {
         std::fprintf(stderr, "saqut: %s\n", error.c_str());
         return nullptr;

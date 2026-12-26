@@ -7,6 +7,8 @@
 namespace saqut::rt {
 
 struct GreenThread;
+struct Channel;
+struct Mutex;
 
 namespace lab {
 
@@ -20,12 +22,31 @@ void switchedOut(GreenThread *thread);
 void switchedIn(GreenThread *thread);
 // The process is about to end: the report is written, once.
 void programEnding();
+// The life of channels and mutexes.
+void channelCreated(Channel &channel);
+void channelSending(Channel &channel);
+void channelSent(Channel &channel); // under the channel's lock, after the value is in
+void channelReceiving(Channel &channel);
+void channelReceived(Channel &channel);
+void mutexCreated(Mutex &mutex);
+void mutexLocking(Mutex &mutex);
+void mutexLocked(Mutex &mutex);
+void mutexUnlocking(Mutex &mutex);
 #else
 inline void threadStarted(GreenThread *) {}
 inline void threadEnded(GreenThread *) {}
 inline void switchedOut(GreenThread *) {}
 inline void switchedIn(GreenThread *) {}
 inline void programEnding() {}
+inline void channelCreated(Channel &) {}
+inline void channelSending(Channel &) {}
+inline void channelSent(Channel &) {}
+inline void channelReceiving(Channel &) {}
+inline void channelReceived(Channel &) {}
+inline void mutexCreated(Mutex &) {}
+inline void mutexLocking(Mutex &) {}
+inline void mutexLocked(Mutex &) {}
+inline void mutexUnlocking(Mutex &) {}
 #endif
 
 } // namespace lab
@@ -33,6 +54,6 @@ inline void programEnding() {}
 
 #ifdef SAQUT_LAB
 // Called by the generated code around a function or a runtime operation.
-extern "C" void saqut_lab_enter(int32_t number);
+extern "C" void saqut_lab_enter(int32_t number, const char *site);
 extern "C" void saqut_lab_leave(int32_t number);
 #endif

@@ -178,7 +178,7 @@ void inlined(const Writer &writer, const std::vector<Flat> &flat) {
 
 } // namespace
 
-void writeReport(std::FILE *out, Program &program, double milliseconds,
+void writeReport(std::FILE *out, Program &program, double milliseconds, uint64_t startTicks,
                  double ticksPerMillisecond) {
     const Node &root = *program.tree.root();
     Sums all = sumsOf(root);
@@ -211,6 +211,7 @@ void writeReport(std::FILE *out, Program &program, double milliseconds,
     if (folded)
         std::fprintf(out, "node limit %zu reached: %llu entries were folded into (other)\n",
                      program.limit, (unsigned long long)folded);
+    program.waits.write(out, startTicks, ticksPerMillisecond);
     std::vector<Flat> flat(program.entries.size());
     collect(root, flat);
     mostCalled(writer, flat);
