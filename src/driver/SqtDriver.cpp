@@ -104,7 +104,7 @@ void printDiagnostics(const frontend::DiagnosticSink &sink, const compiler::Sour
 
 int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
                std::vector<std::string> *files, CheckerWarnings warnings, bool forDebugger,
-               std::vector<std::string> *libraries) {
+               std::vector<std::string> *libraries, bool checkOnly) {
     frontend::DiagnosticSink sink;
     ModuleLoader loader(sink);
     // tests/std_bodies.sh: every body of the standard library is parsed and checked
@@ -126,6 +126,7 @@ int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
     options.warnings = warnings != CheckerWarnings::Hidden || compilerMutation() == 572;
     options.warningsNeedCleanProgram = warnings != CheckerWarnings::Always;
     options.lazyStandard = lazyStandard;
+    options.wholeFileSet = checkOnly;
     compiler::CheckedProgram checked = [&] {
         StageTimer timer(CompileStage::Check);
         return compiler::checkProgram(loader.takeSources(), std::move(sink), options);
@@ -137,6 +138,8 @@ int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
                 files->push_back(source.file->name());
     if (checked.hasErrors())
         return 1;
+    if (checkOnly && checked.program().main == nullptr)
+        return 0; // a file without `main`: there is no program to emit
     if (libraries != nullptr)
         noteLibraries(checked.program(), *libraries);
     frontend::DiagnosticSink internal;
@@ -177,7 +180,7 @@ int sqtCheck(const char *path) {
     // mutation 571: `check` does not warn
     CheckerWarnings warnings =
         compilerMutation() == 571 ? CheckerWarnings::Hidden : CheckerWarnings::Always;
-    int code = sqtCompile(path, module, nullptr, warnings);
+    int code = sqtCompile(path, module, nullptr, warnings, false, nullptr, true);
     return compilerMutation() == 460 ? 0 : code; // mutation 460: `check` never fails
 }
 

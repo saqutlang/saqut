@@ -4,10 +4,21 @@
 > **Kural:** bir özellik `v2`'ye birleşirken satırı da aynı push'ta eklenir. "Site" sütunu `bekliyor` olan
 > satır varken sürüm çıkmaz. Kararlar `DECISIONS.md`'de, yapılacaklar `PLAN.md`'de durur.
 
-## Sonraki sürüm (hazırlanıyor)
+## 2.0.0 (hazırlanıyor)
 
 | Özellik | Örnek | Durum | Site: güncellenecek yer |
 |---|---|---|---|
+| Editörde tip adının üstüne gelince üyeleri listelenir | enum'un bütün değerleri, class'ın alan ve metot imzaları (gövdesiz), struct alanları, interface ve `extern` bloğu imzaları | birleşti, denetlendi | editor-setup |
+
+## 2.0.0-rc.1 (2026-12-26)
+
+| Özellik | Örnek | Durum | Site: güncellenecek yer |
+|---|---|---|---|
+| `check` her dosyayı denetler | `main` istemez (`run`, `build` ister); import edilen kendi dosyalarının uyarılarını da gösterir | birleşti, denetlendi | cli |
+| Yığın taşması uydurma yer yazmaz | `panic: stack overflow` (thread'de `(thread spawned at …)`); eskiden `at <unknown>:0:0` | birleşti, denetlendi | what-stops-when (stack overflow bölümü) |
+| Hata ayıklayıcı `Error.type`'ı adıyla gösterir | `type = ErrorType.NotFound` (eskiden `1`) | birleşti, denetlendi | anlatılmaz (sürüm notu) |
+| `saqut docs <ad>` çoğul adlı sayfayı üyeden önce gösterir | `saqut docs error` → `errors` sayfası, altında `Logger.error` | birleşti, denetlendi | anlatılmaz (sürüm notu) |
+| `Random` yöntemlerinin panic'i çağıran satırı gösterir | `r.randomInt(5, 1)` → `… at app.sqt:4:11` | birleşti, denetlendi | anlatılmaz (sürüm notu) |
 
 ## 2.0.0-beta.3 (2026-12-26)
 

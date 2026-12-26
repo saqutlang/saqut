@@ -1,0 +1,27 @@
+// A subclass of `Random` answers an interface with an inherited method: the table gets the method
+// without the hidden call site, and a direct call still works.
+// OUTPUT: 2
+// OUTPUT: 2
+// OUTPUT: 3
+import { Random } from "random";
+
+interface Dice {
+    int randomInt(low : int, high : int);
+}
+
+class Loaded extends Random implements Dice {
+    public Loaded() {
+        super(1);
+    }
+}
+
+int roll(dice : Dice) {
+    return dice.randomInt(2, 2);
+}
+
+int main() {
+    print(roll(new Loaded()));
+    print(new Loaded().randomInt(2, 2));
+    print(new Random(3).randomInt(3, 3));
+    return 0;
+}

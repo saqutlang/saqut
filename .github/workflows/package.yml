@@ -17,6 +17,7 @@ on:
       - src/driver/LibraryFolders.*
       - CMakeLists.txt
       - docs/site/**
+  workflow_dispatch:
 
 permissions:
   contents: read

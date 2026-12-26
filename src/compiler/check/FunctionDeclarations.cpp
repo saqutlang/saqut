@@ -124,7 +124,9 @@ void ModuleDeclarer::registerOverload(std::unique_ptr<FunctionInfo> info, const 
 void ModuleDeclarer::checkMain(const SyntaxNode &unit) {
     auto it = module_->functions.find("main");
     if (it == module_->functions.end() || it->second.empty()) {
-        if (!program_.editor || compilerMutation() == 282) // mutation 282: an editor needs main
+        // mutation 282: an editor needs main; mutation 1177: `check` needs it
+        if ((!program_.editor || compilerMutation() == 282) &&
+            (!program_.wholeFileSet || compilerMutation() == 1177))
             report(DiagnosticCode::MissingMain, unit,
                    "no main function: define `int main() { ... }`");
         return;

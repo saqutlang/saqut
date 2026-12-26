@@ -26,6 +26,8 @@ class CallSiteEmitter {
 
   private:
     bool callsPanic(const FunctionInfo &info) const;
+    // True when a subclass of the method's class puts it into an interface table.
+    bool inInterfaceTable(const FunctionInfo &info) const;
 
     EmitterContext &context_;
     const TypedProgram &program_;

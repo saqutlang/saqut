@@ -562,8 +562,8 @@ void testValues() {
         {"op", "null"},
         {"os", "\"q\""},
         {"r", "5"},
-        {"r2",
-         "Error {message = \"neg\", type = 0, code = \"\", cause = null, stack = \"half (program.sqt:37:16)\"}"},
+        {"r2", "Error {message = \"neg\", type = ErrorType.Other, code = \"\", cause = null, stack "
+               "= \"half (program.sqt:37:16)\"}"},
         {"ch", "channel (length 1, capacity 3)"},
         {"m", "mutex (unlocked)"},
         {"a", "atomic 11"},

@@ -384,6 +384,131 @@ class LspTest(unittest.TestCase):
         self.assertEqual(target(1)["uri"], "saqut-std:/math.sqt")
 
 
+    # ---- the hover of a type name lists its members
+
+    def hovered(self, uri, text, marked):
+        """The code of the hover at `|` of `marked`, a part of one line of `text`."""
+        column = marked.index("|")
+        piece = marked.replace("|", "")
+        for number, line in enumerate(text.split("\n")):
+            if piece in line:
+                character = len(line[:line.index(piece) + column].encode("utf-16-le")) // 2
+                result = self.server.request("textDocument/hover", {
+                    "textDocument": {"uri": uri},
+                    "position": {"line": number, "character": character}})["result"]
+                value = result["contents"]["value"]
+                self.assertTrue(value.startswith("```saqut\n"), value)
+                return value[len("```saqut\n"):value.index("\n```")]
+        self.fail("no " + piece)
+
+    def check_hover(self, text, marked, expected):
+        uri = self.open("a.sqt", text)
+        self.server.wait_for(uri, lambda params: True)
+        self.assertEqual(self.hovered(uri, text, marked), expected)
+
+    def test_hover_lists_every_value_of_an_enum(self):
+        text = ("// Commands.\nenum Command {\n    Run, // runs\n    Build = 0x10,\n    Test\n}\n"
+                "int main() { let c : Command = Command.Run; return 0; }\n")
+        expected = "enum Command {\n    Run,\n    Build = 0x10,\n    Test,\n}"
+        self.check_hover(text, "enum Com|mand", expected)
+        uri = uri_of(self.root / "a.sqt")
+        self.assertEqual(self.hovered(uri, text, "c : Com|mand"), expected)
+        self.assertEqual(self.hovered(uri, text, "= Com|mand.Run"), expected)
+        self.assertEqual(self.hovered(uri, text, "Command.R|un"), "Command.Run = 0")
+
+    def test_hover_does_not_shorten_a_long_enum(self):
+        names = ["V%d" % i for i in range(200)]
+        text = "enum Long { " + ", ".join(names) + " }\nint main() { return 0; }\n"
+        self.check_hover(text, "enum Lo|ng",
+                         "enum Long {\n" + "".join("    %s,\n" % n for n in names) + "}")
+
+    def test_hover_of_a_class_shows_signatures_only(self):
+        text = ("interface Named { string label(); }\nclass Base { public Base() {} }\n"
+                "class Item extends Base implements Named {\n    public name : string;\n"
+                "    count : int = 3; // not shown\n    public { size : int; }\n"
+                "    Item(name : string) { this.name = name; this.size = 1; }\n"
+                "    public string label() { return \"secret\"; }\n"
+                "    private void put(a : int,\n        // why\n        b : int) {}\n"
+                "    void put(a : string) {}\n}\n"
+                "int main() { let i : Item = new Item(\"x\"); return 0; }\n")
+        expected = ("class Item extends Base implements Named {\n    public name : string;\n"
+                    "    private count : int;\n    public size : int;\n"
+                    "    Item(name : string);\n    public string label();\n"
+                    "    private void put(a : int, b : int);\n"
+                    "    private void put(a : string);\n}")
+        self.check_hover(text, "class It|em", expected)
+        uri = uri_of(self.root / "a.sqt")
+        self.assertEqual(self.hovered(uri, text, "i : It|em"), expected)
+        self.assertNotIn("secret", expected)
+        self.assertEqual(self.hovered(uri, text, "implements Na|med"),
+                         "interface Named {\n    string label();\n}")
+
+    def test_hover_of_generic_empty_and_mutual_types(self):
+        text = ("class Box<T> {\n    public v : T;\n    Box(v : T) { this.v = v; }\n}\n"
+                "struct Empty {}\nstruct Tree { leaf : opt<Leaf>; } // ağaç 🌳\n"
+                "struct Leaf { root : opt<Tree>; }\n"
+                "int main() { let b : Box<int> = new Box<int>(1); let e : opt<Empty> = null;\n"
+                "    let a : opt<Tree> = null; return 0; }\n")
+        self.check_hover(text, "b : Bo|x<int>",
+                         "class Box<T> {\n    public v : T;\n    Box(v : T);\n}\n"
+                         "// here: Box<int>")
+        uri = uri_of(self.root / "a.sqt")
+        self.assertEqual(self.hovered(uri, text, "opt<Em|pty>"), "struct Empty {}")
+        self.assertEqual(self.hovered(uri, text, "opt<Tr|ee> = null"),
+                         "struct Tree {\n    leaf : opt<Leaf>;\n}")
+        self.assertEqual(self.hovered(uri, text, "leaf : opt<Le|af>"),
+                         "struct Leaf {\n    root : opt<Tree>;\n}")
+
+    def test_hover_of_an_imported_and_a_standard_type(self):
+        self.path("lib.sqt", "export enum Color { Red, Green }\n")
+        text = ('import { Color } from "lib.sqt";\nimport { File } from "fs";\n'
+                'import { Map, MapIterator } from "map";\n'
+                "int main() { let m : Map<int, int> = new Map<int, int>(); return 0; }\n")
+        self.check_hover(text, "{ Co|lor", "enum Color {\n    Red,\n    Green,\n}")
+        uri = uri_of(self.root / "a.sqt")
+        self.assertEqual(self.hovered(uri, text, "{ Fi|le"),
+                         "struct File {\n    id : long;\n    path : string;\n}")
+        shown = self.hovered(uri, text, "m : Ma|p<")
+        self.assertIn("public void set(", shown)
+        self.assertNotIn("private", shown)
+        self.assertNotIn("entryAt", shown)
+        self.assertNotIn("return", shown)
+        self.assertIn("public bool next();", self.hovered(uri, text, "Map, MapIte|rator"))
+
+    def test_hover_of_the_built_in_error_type(self):
+        text = "int main() { let e : ErrorType = ErrorType.Other; return 0; }\n"
+        uri = self.open("a.sqt", text)
+        self.server.wait_for(uri, none)
+        shown = self.hovered(uri, text, "e : Error|Type")
+        self.assertTrue(shown.startswith("enum ErrorType {\n    Other,\n    NotFound,\n"), shown)
+        self.assertTrue(shown.endswith("    LimitReached,\n}"), shown)
+
+    def test_hover_of_an_extern_block_lists_its_functions(self):
+        text = ('extern optional "libz.so.1" as z {\n    c_ulong compressBound(n : c_ulong);\n}\n'
+                "int main() { z.load() catch e { return 1; }; return 0; }\n")
+        expected = ('extern optional "libz.so.1" as z {\n'
+                    "    c_ulong compressBound(n : c_ulong);\n}")
+        self.check_hover(text, "as |z", expected)
+        self.assertEqual(self.hovered(uri_of(self.root / "a.sqt"), text, "{ |z.load"), expected)
+
+    def test_hover_of_a_half_written_class(self):
+        text = "class Half {\n    public a : ;\n    public void f( {\n    b :\n"
+        uri = self.open("a.sqt", text)
+        self.server.wait_for(uri, some)
+        shown = self.hovered(uri, text, "class Ha|lf")
+        self.assertTrue(shown.startswith("class Half"), shown)
+
+    def test_completion_keeps_a_type_on_one_line(self):
+        text = "enum Command { Run, Build }\nint main() { let c : Comm\n return 0; }\n"
+        uri = self.open("a.sqt", text)
+        self.server.wait_for(uri, some)
+        items = self.server.request("textDocument/completion", {
+            "textDocument": {"uri": uri}, "position": {"line": 1, "character": 25}})["result"]
+        items = items["items"] if isinstance(items, dict) else items
+        found = [i for i in items if i["label"] == "Command"]
+        self.assertEqual(found[0]["detail"], "enum Command")
+
+
 if __name__ == "__main__":
     SAQUT = os.path.abspath(sys.argv.pop(1))
     unittest.main(verbosity=2)

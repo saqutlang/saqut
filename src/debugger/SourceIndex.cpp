@@ -3,6 +3,8 @@
 
 #include "frontend/Diagnostic.h"
 #include "frontend/Parser.h"
+#include "runtime/error_kinds.h"
+#include "support/CompilerMutation.h"
 
 #include <algorithm>
 #include <fstream>
@@ -151,6 +153,17 @@ class SourceWalker {
     const std::string &key_;
     const frontend::SourceFile &file_;
 };
+
+SourceIndex::SourceIndex() {
+    // mutation 1173: the `type` of an Error shows as a number
+    if (compilerMutation() == 1173)
+        return;
+    int64_t next = 0;
+#define SAQUT_ERROR_KIND_NAME(name) enums_["ErrorType"].emplace(next++, #name);
+    SAQUT_ERROR_KINDS(SAQUT_ERROR_KIND_NAME)
+#undef SAQUT_ERROR_KIND_NAME
+    aggregates_["Error"].fields["type"] = "ErrorType";
+}
 
 void SourceIndex::load(const std::string &key, const std::string &path) {
     std::ifstream stream(path, std::ios::binary);

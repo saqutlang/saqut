@@ -1,4 +1,4 @@
-; PANIC: panic: stack overflow at <unknown>:0:0
+; PANIC: panic: stack overflow
 ; STACK_KB: 256
 ; Multiply and add: a release build (where integers wrap, K-80) cannot turn this into a loop.
 ; Unbounded recursion on a 256 KB stack: the guard region below the usable stack turns the fault into a panic.
