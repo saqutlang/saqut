@@ -1,0 +1,126 @@
+// The folder as a tree. A directory is read when it is opened, never before: a large or unreadable
+// folder costs nothing until then, and cannot freeze the screen.
+import { list, isDirectory } from "fs";
+
+// Entries of one directory that are shown; the rest is only counted.
+export const ENTRY_LIMIT : int = 1000;
+
+export enum NodeKind {
+    Directory,
+    File,
+    // A line that only says something: "no permission", "... 40 more".
+    Note
+}
+
+export struct Node {
+    name : string;
+    path : string;
+    kind : NodeKind;
+    depth : int;
+    open : bool;
+    children : Node[];
+}
+
+export Node newNode(name : string, path : string, kind : NodeKind, depth : int) {
+    let children : Node[] = [];
+    return {name = name, path = path, kind = kind, depth = depth, open = false,
+            children = children};
+}
+
+export string childPath(directory : string, name : string) {
+    if (directory.endsWith("/")) {
+        return directory + name;
+    }
+    return directory + "/" + name;
+}
+
+// Hidden entries and the folders tools fill: shown quietly.
+export bool isQuiet(name : string) {
+    return name.startsWith(".") || name == "build" || name == "node_modules" ||
+           name == "__pycache__";
+}
+
+void addEntries(node : Node, names : string[]) {
+    names.sort();
+    let shown : int = names.length;
+    if (shown > ENTRY_LIMIT) {
+        shown = ENTRY_LIMIT;
+    }
+    let files : Node[] = [];
+    for (let i : int = 0; i < shown; i += 1) {
+        let path : string = childPath(node.path, names[i]);
+        if (isDirectory(path)) {
+            node.children.push(newNode(names[i], path, NodeKind.Directory, node.depth + 1));
+        } else {
+            files.push(newNode(names[i], path, NodeKind.File, node.depth + 1));
+        }
+    }
+    for (const file : Node in files) {
+        node.children.push(file);
+    }
+    if (names.length > shown) {
+        let rest : string = "… " + (names.length - shown).toString() + " more not shown";
+        node.children.push(newNode(rest, node.path, NodeKind.Note, node.depth + 1));
+    }
+}
+
+opt<Node> childNamed(children : Node[], name : string) {
+    for (const child : Node in children) {
+        if (child.name == name && child.kind != NodeKind.Note) {
+            return child;
+        }
+    }
+    return null;
+}
+
+// Reads the directory again; what was open below stays open.
+export void readDirectory(node : Node) {
+    let before : Node[] = node.children;
+    let empty : Node[] = [];
+    node.children = empty;
+    node.open = true;
+    let names : string[] = list(node.path) catch e {
+        node.children.push(newNode("unreadable (" + e.code + ")", node.path, NodeKind.Note,
+                                   node.depth + 1));
+        return;
+    };
+    addEntries(node, names);
+    for (let i : int = 0; i < node.children.length; i += 1) {
+        let child : Node = node.children[i];
+        let old : opt<Node> = childNamed(before, child.name);
+        if (old != null && child.kind == NodeKind.Directory) {
+            let kept : Node = old ?? child;
+            if (kept.open) {
+                node.children[i] = kept;
+                readDirectory(kept);
+            }
+        }
+    }
+}
+
+export void toggle(node : Node) {
+    if (node.kind != NodeKind.Directory) {
+        return;
+    }
+    if (node.open) {
+        node.open = false;
+    } else {
+        readDirectory(node);
+    }
+}
+
+void collect(node : Node, rows : Node[]) {
+    rows.push(node);
+    if (node.open) {
+        for (const child : Node in node.children) {
+            collect(child, rows);
+        }
+    }
+}
+
+// The rows on screen, top to bottom; the root is the first.
+export Node[] visibleRows(root : Node) {
+    let rows : Node[] = [];
+    collect(root, rows);
+    return rows;
+}
