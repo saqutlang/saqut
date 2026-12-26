@@ -253,5 +253,33 @@ fold=1 same_as_run waiter.sqt
 tree | grep -q '|napper$'
 check "a function that only waits is not folded" $? "$report"
 
+# ---- the scheduler
+card() { section 'scheduler'; }
+number() { sed -n "s/.*$1: \([0-9]*\).*/\1/p" report.txt | head -1; }
+same_as_run busy.sqt
+grep -qE '^Threads were ready but waiting for a processor [0-9.]+ % of the time$' report.txt
+check "the summary line" $? "$report"
+at_least "ready threads waited" "$(sed -n 's/.*waiting for a processor \([0-9]*\)\..*/\1/p' report.txt)" 30
+at_least "forced switches" "$(number 'forced to give up the processor')" 3
+card | grep -q 'spin  busy.sqt:'
+check "the longest runs name the function" $? "$report"
+[ "$(card | awk '/^longest runs/ { getline; getline; print ($1 >= 5) }')" = 1 ]
+check "the longest run comes first" $? "$report"
+SAQUT_WORKERS=4 lab hop.sqt -o report.txt
+at_least "workers are listed" "$(card | awk 'NF >= 4 && $1 ~ /^[0-9]+$/' | grep -c .)" 4
+at_least "threads move between workers" "$(number 'moved to another worker')" 1
+at_least "threads are taken from other workers" "$(number "from another worker's queue")" 1
+at_least "idle beside ready threads is seen" "$(sed -n 's/^workers not running a thread while another was ready: \([0-9]*\)\..*/\1$/p' report.txt | tr -d '$')" 0
+[ "$(sed -n 's/^workers not running a thread while another was ready: \([0-9.]*\) ms.*/\1/p' report.txt)" != 0.000 ]
+check "workers were not running while threads were ready" $? "$report"
+
+# ---- waits of other kinds
+same_as_run others.sqt
+for kind in yield network 'wait for threads'; do
+  at_least "waits of kind $kind" "$(kind_waits "$kind")" 1
+done
+SAQUT_WORKERS=1 lab busy.sqt -o report.txt
+at_least "preempted waits" "$(kind_waits preempted)" 3
+
 echo "lab: $((checks - failures))/$checks checks passed"
 [ "$failures" = 0 ]

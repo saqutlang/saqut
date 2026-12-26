@@ -1,0 +1,20 @@
+// Three threads that never give up the processor by themselves, on fewer workers.
+import { setMaxRunning } from "thread";
+void spin(done : channel<int>) {
+    let sum : int = 0;
+    for (let i : int = 0; i < 30000000; i += 1) {
+        sum = (sum + i * 7) % 1000003;
+    }
+    done.send(sum);
+}
+int main() {
+    setMaxRunning(1);
+    let done : channel<int> = channel<int>(3);
+    for (let i : int = 0; i < 3; i += 1) {
+        spawn spin(done);
+    }
+    for (let i : int = 0; i < 3; i += 1) {
+        print(done.receive() ?? 0);
+    }
+    return 0;
+}

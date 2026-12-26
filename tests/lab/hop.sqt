@@ -1,0 +1,30 @@
+// Many short runs on several workers: threads wake each other and are moved around.
+import { setMaxRunning, yieldNow } from "thread";
+void work(input : channel<int>, done : channel<int>) {
+    let sum : int = 0;
+    for (let i : int = 0; i < 300; i += 1) {
+        sum += input.receive() ?? 0;
+        for (let k : int = 0; k < 2000; k += 1) {
+            sum = (sum + k) % 1000003;
+        }
+        yieldNow();
+    }
+    done.send(sum);
+}
+int main() {
+    setMaxRunning(4);
+    let input : channel<int> = channel<int>(0);
+    let done : channel<int> = channel<int>(16);
+    for (let i : int = 0; i < 16; i += 1) {
+        spawn work(input, done);
+    }
+    for (let i : int = 0; i < 4800; i += 1) {
+        input.send(1);
+    }
+    let sum : int = 0;
+    for (let i : int = 0; i < 16; i += 1) {
+        sum += done.receive() ?? 0;
+    }
+    print(sum > 0);
+    return 0;
+}
