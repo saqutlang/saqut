@@ -1,0 +1,33 @@
+// The file and line a place of the laboratory names: "shop.sqt:3", "main  big.sqt:11 via
+// openssl:107". Only a .sqt file that is there counts.
+import { isFile } from "fs";
+import { join, dirname } from "path";
+
+export struct SourcePlace {
+    path : string;
+    // From 0.
+    line : int;
+}
+
+// `program` is the file that was measured, `folder` the folder that was opened.
+export opt<SourcePlace> sourceOf(place : string, program : string, folder : string) {
+    for (const word : string in place.replace("(", " ").replace(")", " ").split(" ")) {
+        let at : int = word.indexOf(".sqt:") ?? -1;
+        if (at < 0) {
+            continue;
+        }
+        let name : string = word.slice(0, at + 4);
+        let rest : string = word.slice(at + 5, word.length);
+        let end : int = rest.indexOf(":") ?? rest.length;
+        let line : int = int.parse(rest.slice(0, end)) catch e {
+            continue;
+        };
+        let candidates : string[] = [join([dirname(program), name]), join([folder, name]), name];
+        for (const path : string in candidates) {
+            if (isFile(path)) {
+                return {path = path, line = line - 1};
+            }
+        }
+    }
+    return null;
+}

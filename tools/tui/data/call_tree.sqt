@@ -1,0 +1,161 @@
+// The call tree of a picture as rows on the screen: which are open, in what order, which match.
+import { Map } from "map";
+import { CallNode } from "lab_picture.sqt";
+
+export enum Column {
+    Total,
+    Own,
+    Waited,
+    Calls
+}
+
+export struct TreeRow {
+    // Into the nodes of the picture.
+    node : int;
+    depth : int;
+    // Stays the same from one picture to the next.
+    key : string;
+    hasChildren : bool;
+    open : bool;
+}
+
+export struct TreeShape {
+    keys : string[];
+    children : int[][];
+    roots : int[];
+}
+
+// The nodes come in tree order, each with its depth.
+export TreeShape shapeOf(nodes : CallNode[]) {
+    let keys : string[] = [];
+    let children : int[][] = [];
+    let roots : int[] = [];
+    let above : int[] = [];
+    for (let i : int = 0; i < nodes.length; i += 1) {
+        let node : CallNode = nodes[i];
+        while (above.length > node.depth && !above.isEmpty()) {
+            above = above.slice(0, above.length - 1);
+        }
+        let none : int[] = [];
+        children.push(none);
+        let own : string = node.name + "@" + node.place;
+        if (above.isEmpty()) {
+            roots.push(i);
+            keys.push(own);
+        } else {
+            let parent : int = above[above.length - 1];
+            children[parent].push(i);
+            keys.push(keys[parent] + "/" + own);
+        }
+        above.push(i);
+    }
+    return {keys = keys, children = children, roots = roots};
+}
+
+double working(node : CallNode) {
+    return node.total - node.waited;
+}
+
+int busiest(nodes : CallNode[], among : int[]) {
+    let best : int = -1;
+    for (const one : int in among) {
+        if (best < 0 || working(nodes[one]) > working(nodes[best])) {
+            best = one;
+        }
+    }
+    return best;
+}
+
+// The keys on the path that used the most running time: at each level the busiest child.
+export Map<string, bool> hotPath(nodes : CallNode[], shape : TreeShape) {
+    let open : Map<string, bool> = new Map<string, bool>();
+    let at : int = busiest(nodes, shape.roots);
+    while (at >= 0) {
+        open.set(shape.keys[at], true);
+        at = busiest(nodes, shape.children[at]);
+    }
+    return open;
+}
+
+double valueOf(node : CallNode, column : Column) {
+    switch (column) {
+        case Column.Total: return node.total;
+        case Column.Own: return node.own;
+        case Column.Waited: return node.waited;
+        case Column.Calls: return node.calls;
+    }
+    return 0.0;
+}
+
+// The largest first; equal ones stay in the order of the file.
+int[] ordered(nodes : CallNode[], among : int[], column : Column) {
+    let result : int[] = [];
+    for (const one : int in among) {
+        let at : int = result.length;
+        result.push(one);
+        while (at > 0 && valueOf(nodes[result[at - 1]], column) < valueOf(nodes[one], column)) {
+            result[at] = result[at - 1];
+            at -= 1;
+        }
+        result[at] = one;
+    }
+    return result;
+}
+
+// Marks the nodes to keep while searching: those that match and everything above them.
+bool keep(nodes : CallNode[], shape : TreeShape, at : int, words : string,
+          kept : Map<string, bool>) {
+    let found : bool = nodes[at].name.toLower().contains(words);
+    for (const child : int in shape.children[at]) {
+        if (keep(nodes, shape, child, words, kept)) {
+            found = true;
+        }
+    }
+    if (found) {
+        kept.set(shape.keys[at], true);
+    }
+    return found;
+}
+
+struct Walk {
+    nodes : CallNode[];
+    shape : TreeShape;
+    open : Map<string, bool>;
+    column : Column;
+    searching : bool;
+    kept : Map<string, bool>;
+    rows : TreeRow[];
+}
+
+void visit(walk : Walk, among : int[], depth : int) {
+    for (const at : int in ordered(walk.nodes, among, walk.column)) {
+        let key : string = walk.shape.keys[at];
+        if (walk.searching && !walk.kept.has(key)) {
+            continue;
+        }
+        let open : bool = walk.searching || walk.open.getOr(key, false);
+        let hasChildren : bool = !walk.shape.children[at].isEmpty();
+        walk.rows.push({node = at, depth = depth, key = key, hasChildren = hasChildren,
+                        open = open && hasChildren});
+        if (open) {
+            visit(walk, walk.shape.children[at], depth + 1);
+        }
+    }
+}
+
+// The rows to show. With `search` only what matches and the way to it, all open.
+export TreeRow[] visibleCalls(nodes : CallNode[], shape : TreeShape, open : Map<string, bool>,
+                              column : Column, search : string) {
+    let kept : Map<string, bool> = new Map<string, bool>();
+    let words : string = search.toLower();
+    if (words != "") {
+        for (const root : int in shape.roots) {
+            keep(nodes, shape, root, words, kept);
+        }
+    }
+    let rows : TreeRow[] = [];
+    let walk : Walk = {nodes = nodes, shape = shape, open = open, column = column,
+                       searching = words != "", kept = kept, rows = rows};
+    visit(walk, shape.roots, 0);
+    return walk.rows;
+}

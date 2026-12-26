@@ -1,0 +1,98 @@
+// What only the text report of `saqut lab -o` says, written when the program has ended: who waits on
+// a channel, the waits of the whole run, the totals of the C calls, who allocates.
+
+export struct Waiter {
+    channel : int;
+    // "senders wait most in main  m.sqt:15 (43 times, 18.661 ms)"
+    text : string;
+}
+
+export struct ReportRow {
+    first : string;
+    second : string;
+    name : string;
+}
+
+export struct LabReport {
+    waiters : Waiter[];
+    // waits, total ms, kind
+    kinds : ReportRow[];
+    // calls, total ms, function
+    cTotals : ReportRow[];
+    // allocations, bytes, function
+    allocators : ReportRow[];
+}
+
+string[] wordsOf(line : string) {
+    let words : string[] = [];
+    for (const word : string in line.trim().split(" ")) {
+        if (word != "") {
+            words.push(word);
+        }
+    }
+    return words;
+}
+
+bool isNumber(word : string) {
+    let value : double = double.parse(word) catch e {
+        return false;
+    };
+    return true;
+}
+
+// The rows under a table header: `numbers` numbers, then the name. Lines that are not rows
+// (notes under a row) are passed over; a line that is not indented ends the table.
+ReportRow[] tableAt(lines : string[], start : int, numbers : int) {
+    let rows : ReportRow[] = [];
+    for (let i : int = start; i < lines.length; i += 1) {
+        if (!lines[i].startsWith("  ")) {
+            break;
+        }
+        let words : string[] = wordsOf(lines[i]);
+        if (words.length <= numbers || !isNumber(words[0]) || !isNumber(words[1])) {
+            continue;
+        }
+        rows.push({first = words[0], second = words[1],
+                   name = words.slice(numbers, words.length).join(" ")});
+    }
+    return rows;
+}
+
+int channelOf(line : string) {
+    let at : int = line.indexOf("channel #") ?? -1;
+    if (at < 0) {
+        return -1;
+    }
+    let rest : string = line.slice(at + 9, line.length);
+    let end : int = rest.indexOf(" ") ?? rest.length;
+    return int.parse(rest.slice(0, end)) catch e {
+        yield -1;
+    };
+}
+
+export LabReport parseReport(source : string) {
+    let lines : string[] = source.split("\n");
+    let waiters : Waiter[] = [];
+    let kinds : ReportRow[] = [];
+    let cTotals : ReportRow[] = [];
+    let allocators : ReportRow[] = [];
+    let report : LabReport = {waiters = waiters, kinds = kinds, cTotals = cTotals,
+                              allocators = allocators};
+    let channel : int = -1;
+    for (let i : int = 0; i < lines.length; i += 1) {
+        let line : string = lines[i].trim();
+        if (lines[i].startsWith("waiting (a wait")) {
+            report.kinds = tableAt(lines, i + 2, 2);
+        } else if (lines[i] == "calls into C") {
+            report.cTotals = tableAt(lines, i + 2, 3);
+        } else if (lines[i].startsWith("allocations:")) {
+            report.allocators = tableAt(lines, i + 2, 2);
+        } else if (channelOf(line) >= 0 && !line.startsWith("channel ")) {
+            channel = channelOf(line);
+        } else if (channel >= 0 && (line.startsWith("senders wait most") ||
+                                    line.startsWith("receivers wait most"))) {
+            report.waiters.push({channel = channel, text = line});
+        }
+    }
+    return report;
+}
