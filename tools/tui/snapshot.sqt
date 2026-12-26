@@ -1,6 +1,7 @@
 // Writes one frame of the screen to a web page, without a terminal:
-//     saqut run tools/tui/snapshot.sqt -- <directory> <columns> <rows> <out.html> [file [line]]
-// `file` is opened and its symbols are waited for; `line` marks that source line.
+//     saqut run tools/tui/snapshot.sqt -- <directory> <columns> <rows> <out.html> [file [line [action [count]]]]
+// `file` is opened and its symbols are waited for; `line` marks that source line (0: none).
+// `action` is a command (run, check, ...): a check is waited for, a run until `count` measurements.
 import { args } from "sys";
 import { exit } from "process";
 import { writeFile, realPath } from "fs";
@@ -9,7 +10,10 @@ import { Model, newModel } from "app/model.sqt";
 import { Event } from "app/event.sqt";
 import { update, keepTicking } from "app/update.sqt";
 import { openFile } from "app/open_file.sqt";
-import { showLine } from "app/actions.sqt";
+import { showLine, runAction } from "app/actions.sqt";
+import { isRunning } from "app/queries.sqt";
+import { endJob } from "app/commands.sqt";
+import { Job } from "data/job_state.sqt";
 import { NO_SWEEP } from "views/logo.sqt";
 import { render } from "app/render.sqt";
 import { frameToHtml } from "screen/html.sqt";
@@ -49,10 +53,27 @@ Result<void> snapshot(arguments : string[]) {
         };
         update(model, events, next);
     }
-    if (arguments.length > 5) {
+    if (arguments.length > 5 && int.parse(arguments[5])? > 0) {
         showLine(model, int.parse(arguments[5])? - 1);
     }
+    if (arguments.length > 6) {
+        runAction(model, events, arguments[6]);
+        let wanted : int = if (arguments.length > 7) { yield int.parse(arguments[7])?; }
+                           else { yield 1000000; };
+        keepTicking(model, events);
+        while (isRunning(model)) {
+            let job : Job = model.job else { break; };
+            if (job.metrics.memory.length >= wanted) {
+                break;
+            }
+            let next : Event = events.receive() else {
+                break;
+            };
+            update(model, events, next);
+        }
+    }
     writeFile(arguments[3], frameToHtml(render(model), "saQut screen") as byte[])?;
+    endJob(model);
     stopServer(model.server);
     return;
 }

@@ -131,6 +131,9 @@ export void drawConsole(frame : Frame, box : Box, job : Job, tab : Tab, top : in
     if (job.log.dropped > 0 && tab == Tab.Output) {
         note = job.log.dropped.toString() + " older lines dropped";
     }
+    if (job.command == Command.Check && job.phase == Phase.Done && job.code != 0) {
+        note = "click a line, or ↑↓ and ⏎, to go there";
+    }
     drawClipped(frame, box.row + 2, box.column + 1, right, note, paint(DIM, BACKGROUND));
     if (tab == Tab.Monitor) {
         let body : Box = {row = box.row + 3, column = box.column, height = box.height - 3,

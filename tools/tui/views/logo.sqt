@@ -8,12 +8,12 @@ export const SWEEP_TICKS : int = 40;
 export const NO_SWEEP : int = -1;
 
 const large : string[] = [
-    "               ████             ██  ",
-    " █████  ████  ██  ██ ██  ██   ██████",
-    "██         ██ ██  ██ ██  ██     ██  ",
-    " ████   █████ ██  ██ ██  ██     ██  ",
-    "    ██ ██  ██ ██ ██  ██  ██     ██  ",
-    "█████   █████  ██ ██  █████      ███"
+    "                 ▄████▄                 ",
+    "                ██    ██            ██  ",
+    " ▄████   ▀▀▀█▄  ██    ██  ██  ██  ██████",
+    "▀█▄▄     ▄▄▄██  ██    ██  ██  ██    ██  ",
+    "  ▀▀█▄  ██  ██  ██  █▄██  ██  ██    ██  ",
+    "████▀   ▀█████   ▀████▀█  ▀█████    ▀███"
 ];
 
 const small : string[] = [
@@ -23,7 +23,7 @@ const small : string[] = [
 ];
 
 export bool isLargeLogo(width : int, height : int) {
-    return width >= 44 && height >= 19;
+    return width >= 46 && height >= 19;
 }
 
 export int logoHeight(isLarge : bool) {

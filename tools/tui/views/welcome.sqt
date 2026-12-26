@@ -18,7 +18,8 @@ export struct Welcome {
 export Box logoBox(body : Box) {
     let isLarge : bool = isLargeLogo(body.width, body.height);
     let width : int = logoWidth(isLarge);
-    let used : int = logoHeight(isLarge) + 12;
+    // the name, then nine rows of text, buttons and gaps
+    let used : int = logoHeight(isLarge) + 9;
     let top : int = (body.height - used) / 2;
     if (top < 0) {
         top = 0;

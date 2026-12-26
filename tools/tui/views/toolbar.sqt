@@ -29,7 +29,7 @@ int drawButton(frame : Frame, row : int, column : int, button : Button, ground :
 export int drawButtons(frame : Frame, row : int, column : int, running : bool, spots : Spot[]) {
     let buttons : Button[] = [
         {mark = "▶", key = "r", label = "Run", color = GREEN, action = "run"},
-        {mark = "◆", key = "b", label = "Build", color = BLUE, action = "build"},
+        {mark = "▲", key = "b", label = "Build", color = BLUE, action = "build"},
         {mark = "≡", key = "n", label = "Bench", color = ORANGE, action = "bench"},
         {mark = "✓", key = "c", label = "Check", color = GREEN, action = "check"}
     ];
