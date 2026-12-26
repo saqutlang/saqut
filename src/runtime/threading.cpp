@@ -6,6 +6,7 @@
 #include "runtime/config.h"
 #include "runtime/cycles.h"
 #include "runtime/graph.h"
+#include "runtime/lab/Hooks.h"
 #include "runtime/resources.h"
 #include "runtime/rt.h"
 #include "runtime/scheduler.h"
@@ -33,6 +34,7 @@ void arrived([[maybe_unused]] GreenThread *thread) {
 
 void threadEntry(GreenThread *self) {
     arrived(self);
+    lab::threadStarted(self);
     if (self->entryWithArgument)
         self->entryWithArgument(self->argument);
     else
@@ -49,7 +51,9 @@ struct MainCall {
 void mainEntry(GreenThread *self) {
     arrived(self);
     auto *call = reinterpret_cast<MainCall *>(self->argument);
+    lab::threadStarted(self);
     call->function(call->argument);
+    lab::threadEnded(self);
     switchToScheduler(SwitchReason::ProgramEnd);
     std::abort();
 }
@@ -134,6 +138,7 @@ int64_t spawn(Isolate *isolate, void (*entry)(), void (*withArgument)(int64_t), 
         resourceDisown(self->memory);
     }
     releaseMemory(self->isolate, self->memory, !panicked);
+    lab::threadEnded(self);
     switchToScheduler(SwitchReason::Finish);
     std::abort();
 }
@@ -177,7 +182,9 @@ void switchToScheduler(SwitchReason reason) {
                                    worker->stackBottom, worker->stackSize);
 #endif
     tsanSwitchTo(worker->tsanFiber);
+    lab::switchedOut(self);
     contextSwitch(&self->savedStackPointer, &worker->savedStackPointer);
+    lab::switchedIn(self);
     arrived(self);
 }
 

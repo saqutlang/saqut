@@ -238,6 +238,8 @@ SAQUT_INTERNAL_FUNCTION(I64, rt_aot_run)
 SAQUT_INTERNAL_FUNCTION(I32, rt_aot_finish, I64)
 // only in libsaqutrt-profile.a (runtime/profile/Threads.cpp)
 SAQUT_INTERNAL_FUNCTION(VOID, rt_profile_start, TEXT)
+// `saqut lab` (runtime/lab/, DECISIONS.md K-179): report file, function table, library folders
+SAQUT_INTERNAL_FUNCTION(VOID, rt_lab_start, TEXT, TEXT, TEXT, TEXT)
 
 #undef SAQUT_CALL_RUNTIME
 #undef SAQUT_RUNTIME_FUNCTION

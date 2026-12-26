@@ -1,5 +1,6 @@
 // .sqt driver (issue #312): read -> parse (frontend) -> compile (type check + HeavyIR) -> rc-opt
 // -> JIT. Errors are printed as `path:line:column: error: message [Code]` on stderr.
+#include "lab/Plan.h"
 #include "driver/SqtDriver.h"
 
 #include "compiler/Compiler.h"
@@ -269,6 +270,25 @@ int sqtBuildProfiled(const char *path, const backend::JitOptions &options, const
     if (compilerMutation() != 896) // mutation 896: the sampling executable is counted too
         clock.stop();
     return buildModule(*module, options, profilePath);
+}
+
+int sqtBuildMeasured(const char *path, const backend::JitOptions &options, const char *outPath,
+                     const std::string &report) {
+    std::unique_ptr<hir::Module> module;
+    std::vector<std::string> files;
+    if (int code = sqtCompile(path, module, &files, CheckerWarnings::IfNoErrors))
+        return code;
+    if (!report.empty() && !checkOutputPath(report, files))
+        return 2;
+    LibrarySearch search = librarySearchFor(path);
+    auto plan = std::make_shared<lab::Plan>(lab::planOf(*module, files));
+    plan->output = report;
+    plan->programFolder = search.program;
+    plan->compilerFolder = search.compiler;
+    applyRcOpt(*module, options);
+    backend::JitOptions measured = options;
+    measured.lab = plan;
+    return buildModule(*module, measured, outPath);
 }
 
 int sqtDebugRun(const char *path, const std::vector<std::string> &arguments, void (*beforeMain)()) {

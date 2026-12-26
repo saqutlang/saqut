@@ -63,6 +63,11 @@ int sqtBuildProfiled(const char *path, const backend::JitOptions &options, const
                      const char *profilePath, std::vector<std::string> &files,
                      double &compileMilliseconds, CompileClock &clock);
 
+// `saqut lab`: the measured executable at `outPath`, with the plan of what it measures. `report`
+// is the report file (empty: stderr) and must not be a source of the program.
+int sqtBuildMeasured(const char *path, const backend::JitOptions &options, const char *outPath,
+                     const std::string &report);
+
 // The program as the debugger runs it: -O0 with debug information and overflow checks.
 int sqtDebugRun(const char *path, const std::vector<std::string> &arguments, void (*beforeMain)());
 

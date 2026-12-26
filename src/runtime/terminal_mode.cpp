@@ -3,6 +3,7 @@
 
 #include "runtime/ffi.h"
 #include "support/CompilerMutation.h"
+#include "runtime/lab/Hooks.h"
 
 #include <atomic>
 #include <cerrno>
@@ -142,6 +143,7 @@ void restoreTerminal() {
 }
 
 void endProcess(int code) {
+    lab::programEnding();
     gEnding.store(true);
     if (compilerMutation() != 901)
         restoreTerminal();

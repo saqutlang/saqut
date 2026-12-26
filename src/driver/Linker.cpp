@@ -26,6 +26,12 @@ namespace saqut::driver {
 
 namespace {
 
+const std::string &libraryOf(const Installation &installation, RuntimeKind kind) {
+    if (kind == RuntimeKind::Profile)
+        return installation.profileLibrary;
+    return kind == RuntimeKind::Lab ? installation.labLibrary : installation.runtimeLibrary;
+}
+
 bool present(const std::string &path, const char *what) {
     std::error_code ignored;
     // mutation 501: a missing file of the installation is left to the linker
@@ -93,7 +99,8 @@ std::string loadedLibrary(const char *name) {
 }
 
 bool linkWithLinker(const Installation &installation, const std::string &object,
-                    const std::string &out, bool profile) {
+                    const std::string &out, RuntimeKind kind) {
+    bool profile = kind == RuntimeKind::Profile;
     // mutation 503: the path of libm is the one of this distribution
     std::string math =
         compilerMutation() == 503 ? "/nonexistent/libm.so.6" : loadedLibrary("libm.so.6");
@@ -118,8 +125,7 @@ bool linkWithLinker(const Installation &installation, const std::string &object,
                                           kit("crti.o"),
                                           kit("crtbeginS.o"),
                                           object,
-                                          profile ? installation.profileLibrary
-                                                  : installation.runtimeLibrary,
+                                          libraryOf(installation, kind),
                                           kit("libstdc++.a"),
                                           math,
                                           kit("libgcc.a"),
@@ -137,14 +143,14 @@ bool linkWithLinker(const Installation &installation, const std::string &object,
 #else
 
 bool linkWithCompiler(const Installation &installation, const std::string &object,
-                      const std::string &out, bool profile) {
+                      const std::string &out, RuntimeKind kind) {
+    bool profile = kind == RuntimeKind::Profile;
     std::string lld = "-B" + std::filesystem::path(installation.linker).parent_path().string();
     std::vector<std::string> arguments = {"c++",
                                           "-fuse-ld=lld",
                                           lld,
                                           object,
-                                          profile ? installation.profileLibrary
-                                                  : installation.runtimeLibrary,
+                                          libraryOf(installation, kind),
                                           "-o",
                                           out};
     // --wrap reaches only what is linked in: with a shared libstdc++ the pthread_create of
@@ -165,11 +171,13 @@ bool linkWithCompiler(const Installation &installation, const std::string &objec
 
 } // namespace
 
-bool checkLinkerFiles(bool profile) {
+bool checkLinkerFiles(RuntimeKind kind) {
     Installation installation = findInstallation();
     if (!present(installation.linker, "linker") ||
         !present(installation.runtimeLibrary, "runtime library") ||
-        (profile && !present(installation.profileLibrary, "profiling runtime library")))
+        (kind != RuntimeKind::Plain &&
+         !present(libraryOf(installation, kind),
+                  kind == RuntimeKind::Lab ? "lab runtime library" : "profiling runtime library")))
         return false;
 #ifndef SAQUT_LINK_WITH_COMPILER
     for (const char *file : kKitFiles)
@@ -179,12 +187,12 @@ bool checkLinkerFiles(bool profile) {
     return true;
 }
 
-bool linkExecutable(const std::string &object, const std::string &out, bool profile) {
+bool linkExecutable(const std::string &object, const std::string &out, RuntimeKind kind) {
     Installation installation = findInstallation();
 #ifdef SAQUT_LINK_WITH_COMPILER
-    bool linked = linkWithCompiler(installation, object, out, profile);
+    bool linked = linkWithCompiler(installation, object, out, kind);
 #else
-    bool linked = linkWithLinker(installation, object, out, profile);
+    bool linked = linkWithLinker(installation, object, out, kind);
 #endif
     if (!linked)
         std::fprintf(stderr, "saqut: linking failed (lld)\n");

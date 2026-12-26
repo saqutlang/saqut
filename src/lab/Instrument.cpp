@@ -1,0 +1,201 @@
+// The counters and time stamps of a measured program (lab/Instrument.h).
+#include "lab/Instrument.h"
+
+#include "lab/Layout.h"
+#include "lab/Plan.h"
+#include "support/CompilerMutation.h"
+
+#include <llvm/ADT/SCCIterator.h>
+#include <llvm/Analysis/CallGraph.h>
+#include <llvm/IR/DebugInfoMetadata.h>
+#include <llvm/IR/IRBuilder.h>
+#include <llvm/IR/InlineAsm.h>
+#include <llvm/IR/InstIterator.h>
+#include <llvm/IR/Instructions.h>
+#include <llvm/IR/Module.h>
+
+#include <map>
+#include <vector>
+
+namespace saqut::lab {
+
+namespace {
+
+constexpr const char *kNumber = "saqut-lab-id";
+
+int numberOf(const llvm::Function *function) {
+    if (!function || !function->hasFnAttribute(kNumber))
+        return -1;
+    int number = -1;
+    function->getFnAttribute(kNumber).getValueAsString().getAsInteger(10, number);
+    return number;
+}
+
+// A function that now writes memory must not stay marked as one that does not: its calls could be
+// merged or removed with the counter or the time stamps in them.
+void forgetMemoryPromises(llvm::Function &function) {
+    function.removeFnAttr(llvm::Attribute::Memory);
+    function.removeFnAttr(llvm::Attribute::Speculatable);
+    for (llvm::User *user : function.users())
+        if (auto *call = llvm::dyn_cast<llvm::CallBase>(user))
+            call->removeFnAttr(llvm::Attribute::Memory);
+}
+
+llvm::Instruction *bodyStart(llvm::Function &function) {
+    return &*function.getEntryBlock().getFirstNonPHIOrDbgOrAlloca();
+}
+
+void addCounter(llvm::Function &function, unsigned number) {
+    llvm::IRBuilder<> builder(bodyStart(function));
+    llvm::Type *word = builder.getInt64Ty();
+    // without side effects: one green thread keeps one record for its whole life
+    auto *read =
+        llvm::InlineAsm::get(llvm::FunctionType::get(word, false), "movq %rsp, $0", "=r", false);
+    llvm::Value *stack = builder.CreateCall(read);
+    llvm::Value *record = builder.CreateAnd(stack, ~uint64_t(rt::config::kStackAlignBytes - 1));
+    llvm::Value *slot = builder.CreateIntToPtr(
+        builder.CreateAdd(record, builder.getInt64(kCountsSlot)), builder.getPtrTy());
+    llvm::Value *counts = builder.CreateLoad(builder.getPtrTy(), slot);
+    llvm::Value *count = builder.CreateConstInBoundsGEP1_64(word, counts, number);
+    llvm::Value *old = builder.CreateLoad(word, count);
+    builder.CreateStore(builder.CreateAdd(old, builder.getInt64(1)), count);
+}
+
+// Called by code the compiler made (the body of a spawned thread, a callback, the start of the
+// program): kept a call, or a thread's own function would have no entry in its tree.
+bool startsFromGeneratedCode(const llvm::Function &function) {
+    for (const llvm::User *user : function.users())
+        if (const auto *call = llvm::dyn_cast<llvm::CallBase>(user))
+            if (call->getCalledFunction() == &function && numberOf(call->getFunction()) < 0)
+                return true;
+    return false;
+}
+
+// The functions of one recursion cycle share a group.
+std::map<const llvm::Function *, unsigned> recursionGroups(llvm::Module &module) {
+    std::map<const llvm::Function *, unsigned> groups;
+    llvm::CallGraph graph(module);
+    unsigned next = 0;
+    for (auto it = llvm::scc_begin(&graph); !it.isAtEnd(); ++it) {
+        if (!it.hasCycle())
+            continue;
+        ++next;
+        for (llvm::CallGraphNode *node : *it)
+            if (node->getFunction())
+                groups[node->getFunction()] = next;
+    }
+    return groups;
+}
+
+class Timers {
+  public:
+    explicit Timers(llvm::Module &module) : module_(module), builder_(module.getContext()) {
+        auto *type = llvm::FunctionType::get(builder_.getVoidTy(), {builder_.getInt32Ty()}, false);
+        enter_ = module.getOrInsertFunction("saqut_lab_enter", type);
+        leave_ = module.getOrInsertFunction("saqut_lab_leave", type);
+    }
+
+    void enter(llvm::Instruction *before, unsigned number) { call(enter_, before, number); }
+    void leave(llvm::Instruction *before, unsigned number) { call(leave_, before, number); }
+
+  private:
+    void call(llvm::FunctionCallee hook, llvm::Instruction *before, unsigned number) {
+        builder_.SetInsertPoint(before);
+        llvm::DILocation *place = nullptr;
+        if (llvm::DISubprogram *program = before->getFunction()->getSubprogram())
+            place = llvm::DILocation::get(module_.getContext(), 0, 0, program);
+        builder_.SetCurrentDebugLocation(place);
+        builder_.CreateCall(hook, {builder_.getInt32(number)});
+    }
+
+    llvm::Module &module_;
+    llvm::IRBuilder<> builder_;
+    llvm::FunctionCallee enter_, leave_;
+};
+
+// Where the function is left: before the return, or before a tail call that must stay one. Within
+// a recursion a lost tail call would make the stack grow where it does not under `run`.
+llvm::Instruction *leavingPoint(llvm::ReturnInst &ret,
+                                const std::map<const llvm::Function *, unsigned> &groups) {
+    llvm::Instruction *previous = ret.getPrevNode();
+    while (previous && llvm::isa<llvm::BitCastInst>(previous))
+        previous = previous->getPrevNode();
+    auto *call = llvm::dyn_cast_or_null<llvm::CallInst>(previous);
+    if (!call)
+        return &ret;
+    if (call->isMustTailCall())
+        return call;
+    llvm::Function *callee = call->getCalledFunction();
+    if (!call->isTailCall() || numberOf(callee) < 0)
+        return &ret;
+    auto own = groups.find(ret.getFunction()), other = groups.find(callee);
+    bool recursion = own != groups.end() && other != groups.end() && own->second == other->second;
+    return recursion ? static_cast<llvm::Instruction *>(call) : &ret;
+}
+
+void timeFunctions(llvm::Module &module, Timers &timers) {
+    auto groups = recursionGroups(module);
+    for (llvm::Function &function : module) {
+        int number = numberOf(&function);
+        if (number < 0 || function.isDeclaration())
+            continue;
+        forgetMemoryPromises(function);
+        std::vector<llvm::Instruction *> exits;
+        for (llvm::BasicBlock &block : function)
+            if (auto *ret = llvm::dyn_cast<llvm::ReturnInst>(block.getTerminator()))
+                exits.push_back(leavingPoint(*ret, groups));
+        timers.enter(bodyStart(function), number);
+        for (llvm::Instruction *exit : exits)
+            timers.leave(exit, number);
+    }
+}
+
+void timeOperations(llvm::Module &module, Timers &timers, const Plan &plan) {
+    std::map<const llvm::Function *, unsigned> operations;
+    for (size_t i = 0; i < plan.operations.size(); ++i)
+        if (llvm::Function *function = module.getFunction(plan.operations[i]))
+            operations[function] = plan.functions.size() + i;
+    for (llvm::Function &function : module) {
+        // the C `main` runs before there is a green thread
+        if (function.isDeclaration() || function.getName() == "main")
+            continue;
+        std::vector<std::pair<llvm::CallInst *, unsigned>> calls;
+        for (llvm::Instruction &instruction : llvm::instructions(function))
+            if (auto *call = llvm::dyn_cast<llvm::CallInst>(&instruction))
+                if (auto at = operations.find(call->getCalledFunction()); at != operations.end())
+                    if (!call->isMustTailCall() && !call->doesNotReturn())
+                        calls.push_back({call, at->second});
+        for (auto [call, number] : calls) {
+            timers.enter(call, number);
+            call->setTailCallKind(llvm::CallInst::TCK_None);
+            timers.leave(call->getNextNode(), number);
+        }
+    }
+}
+
+} // namespace
+
+void addCounters(llvm::Module &module, const Plan &plan) {
+    for (const auto &[symbol, number] : plan.symbols) {
+        llvm::Function *function = module.getFunction(symbol);
+        if (!function || function->isDeclaration())
+            continue;
+        function->addFnAttr(kNumber, std::to_string(number));
+        forgetMemoryPromises(*function);
+        addCounter(*function, number);
+    }
+    for (llvm::Function &function : module)
+        if (numberOf(&function) >= 0 && startsFromGeneratedCode(function)) {
+            function.removeFnAttr(llvm::Attribute::AlwaysInline);
+            function.removeFnAttr(llvm::Attribute::InlineHint);
+            function.addFnAttr(llvm::Attribute::NoInline);
+        }
+}
+
+void addTimers(llvm::Module &module, const Plan &plan) {
+    Timers timers(module);
+    timeFunctions(module, timers);
+    timeOperations(module, timers, plan);
+}
+
+} // namespace saqut::lab
