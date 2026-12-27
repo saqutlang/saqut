@@ -76,11 +76,15 @@ frontend::Diagnostic withImportHint(frontend::Diagnostic diagnostic,
 void noteLibraries(const compiler::TypedProgram &program, std::vector<std::string> &libraries) {
     for (bool optional : {false, true})
         for (const auto &library : program.externLibraries) {
-            if (library.optional != optional)
+            // mutation 1377: a library the program cannot reach is listed
+            if (library.optional != optional || (!library.used && compilerMutation() != 1377))
                 continue;
             std::string text;
             for (const std::string &name : library.names)
                 text += (text.empty() ? "" : " or ") + name;
+            // mutation 1378: what goes with the library is not said
+            if (compilerMutation() != 1378)
+                text += library.note;
             std::string required = "needs at run time: " + text;
             // mutation 1093: an optional library is listed as a needed one
             std::string line =

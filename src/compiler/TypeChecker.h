@@ -24,6 +24,7 @@ class TypeChecker {
     void checkBody(FunctionInfo &info);
     // CheckStandard.cpp: the std bodies that were put off and that the program reaches.
     void checkReachedStandard();
+    std::vector<const FunctionInfo *> markUsedStandardBlocks(); // CheckStandard.cpp
     void checkWholeProgram();
 
     CheckContext context_;

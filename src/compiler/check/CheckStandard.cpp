@@ -37,6 +37,7 @@ void TypeChecker::checkReachedStandard() {
 
     std::unordered_set<const void *> elementText;
     bool textsFollowed = compilerMutation() == 975; // mutation 975: `__element_text` finds nothing
+    auto drain = [&] {
     while (!work.empty()) {
         const void *target = work.back();
         work.pop_back();
@@ -58,6 +59,40 @@ void TypeChecker::checkReachedStandard() {
         checkBody(info);
         follow(target);
     }
+    };
+    drain();
+    for (const FunctionInfo *closer : markUsedStandardBlocks())
+        work.push_back(closer);
+    drain();
+}
+
+// An `extern optional` block of the standard library is part of a program only when checked code
+// calls `load()` or a function of it (the TLS of `http`: a server or a program without the client
+// gets nothing of it). The closers of the handles of the used ones, to be checked as well.
+std::vector<const FunctionInfo *> TypeChecker::markUsedStandardBlocks() {
+    std::unordered_set<const void *> called;
+    for (const auto &[owner, uses] : program_.useGraph)
+        for (const auto &call : uses.calls)
+            called.insert(call.target);
+    std::vector<const FunctionInfo *> closers;
+    for (size_t i = 0; i < program_.externLibraries.size(); ++i) {
+        TypedProgram::ExternLibrary &library = program_.externLibraries[i];
+        if (!library.standard || !library.optional)
+            continue;
+        bool used = false;
+        for (const auto &[node, block] : program_.externLoads)
+            used = used || block == i;
+        for (const FunctionInfo *function : library.functions)
+            used = used || called.count(function) != 0;
+        // mutation 1376: a block that nothing reaches is built in all the same
+        library.used = used || compilerMutation() == 1376;
+        if (!library.used || library.functions.empty())
+            continue;
+        for (const StructInfo *handle : program_.externHandles)
+            if (handle->module == library.functions.front()->module && handle->closer != nullptr)
+                closers.push_back(handle->closer);
+    }
+    return closers;
 }
 
 } // namespace saqut::compiler

@@ -90,10 +90,17 @@ hir::Function *ForeignEmitter::emitOptionalLoader(size_t index) {
 
 void ForeignEmitter::emitLoader() {
     emitHandleHelpers(); // a block may declare handles and no function
-    // a program with an `extern` block, of any kind, starts by keeping `main` where it is (K-172)
-    bool startup = !closers_.empty() || !program_.externLibraries.empty();
+    // a program with an `extern` block starts by keeping `main` where it is (K-172); not for an
+    // `optional` block of std/*.sqt, whose libraries (OpenSSL) need no particular thread, and not
+    // at all for one that the program does not use
+    bool startup = false;
+    bool reserveMain = false;
     for (size_t i = 0; i < program_.externLibraries.size(); ++i) {
         const TypedProgram::ExternLibrary &library = program_.externLibraries[i];
+        if (!library.used)
+            continue;
+        startup = true;
+        reserveMain = reserveMain || !library.standard || !library.optional;
         if (!library.optional) {
             declarePointers(library);
             continue;
@@ -107,13 +114,18 @@ void ForeignEmitter::emitLoader() {
         }
         optionalLoaders_[i] = emitOptionalLoader(i);
     }
+    // a user's block of handles only still keeps `main`
+    for (const StructInfo *handle : program_.externHandles)
+        if (!handle->module->isStandard)
+            startup = reserveMain = true;
     if (!startup)
         return;
     loader_ = builder_.declareFunction("sqt.load_libraries", builder_.voidType(), {});
     context_.state = {};
     builder_.beginFunction(loader_);
     builder_.clearCurrentLocation();
-    runtime(builder_.voidType(), "rt_foreign_reserve_main", {});
+    if (reserveMain)
+        runtime(builder_.voidType(), "rt_foreign_reserve_main", {});
     if (!optionalLoaders_.empty())
         runtime(builder_.voidType(), "rt_foreign_optional_blocks",
                 {number(static_cast<int64_t>(program_.externLibraries.size()))});
@@ -123,7 +135,7 @@ void ForeignEmitter::emitLoader() {
                 builder_.voidType(), "rt_foreign_handle_type",
                 {number(static_cast<int64_t>(type)), builder_.functionReference(closers_[type])});
     for (const TypedProgram::ExternLibrary &library : program_.externLibraries)
-        if (!library.optional)
+        if (!library.optional && library.used)
             emitBlockOpening(library);
     runtime(builder_.voidType(), "rt_foreign_loaded", {});
     builder_.retVoid();
