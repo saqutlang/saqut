@@ -518,6 +518,7 @@ SyntaxNode *Parser::parseStaticMember(size_t begin, std::string_view access) {
     if (looksLikeGenericFunction())
         return parseUnsupported("generic method declarations are");
     error(DiagnosticCode::UnsupportedSyntax, keyword.span,
+          "`static` cannot be written here; the construct is skipped",
           "`static` is written before a method or a `const`");
     skipConstruct();
     return makeNode(NodeKind::ErrorStatement, begin);

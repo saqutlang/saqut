@@ -1,0 +1,15 @@
+// A panic inside a `static` function points at its line.
+class Numbers {
+    public static int last() {
+        let a : int[] = [1];
+        return a[5];
+    }
+}
+
+int main() {
+    print("start");
+    return Numbers.last();
+}
+// OUTPUT: start
+// PANIC: array index out of bounds
+// PANIC_AT: static_panic.sqt:5:16

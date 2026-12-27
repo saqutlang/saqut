@@ -1,0 +1,26 @@
+// Where `static` cannot be written (DECISIONS.md K-188).
+struct S { static x : int; }
+interface I { static int f(); }
+class A {
+    static public int f() { return 1; }
+    public static virtual int g() { return 1; }
+    public virtual static int h() { return 1; }
+    public static x : int = 0;
+    public static let y : int = 0;
+    static A() {}
+    static struct Q {}
+    static virtual int v() { return 1; }
+}
+static int top() { return 1; }
+int main() { static x : int = 0; return 0; }
+// ERROR: 2:12: error: `static` cannot be written here; the construct is skipped [UnsupportedSyntax]
+// ERROR: 3:15: error: `static` cannot be written here; the construct is skipped [UnsupportedSyntax]
+// ERROR: 5:12: error: `static` is written after the access level [AccessModifierMisplaced]
+// ERROR: 6:19: error: a `static` member cannot be `virtual` or `override`: it is not inherited [UnsupportedSyntax]
+// ERROR: 7:20: error: a `static` member cannot be `virtual` or `override`: it is not inherited [UnsupportedSyntax]
+// ERROR: 8:12: error: a class has no `static` variables, only `static const` and `static` functions [UnsupportedSyntax]
+// ERROR: 9:12: error: a class has no `static` variables, only `static const` and `static` functions [UnsupportedSyntax]
+// ERROR: 11:5: error: `static` cannot be written here; the construct is skipped [UnsupportedSyntax]
+// ERROR: 12:12: error: a `static` member cannot be `virtual` or `override`: it is not inherited [UnsupportedSyntax]
+// ERROR: 14:1: error: `static` cannot be written here; the construct is skipped [UnsupportedSyntax]
+// ERROR: 15:14: error: `static` cannot be written here; the construct is skipped [UnsupportedSyntax]

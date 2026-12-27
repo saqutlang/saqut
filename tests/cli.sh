@@ -186,7 +186,7 @@ run check lone.sqt; expect "a lone comma in an enum" 1 'lone.sqt:1:10: error: an
 
 # the hint of a reserved word
 printf 'static int count = 0;\nint main() { return 0; }\n' > static.sqt
-run check static.sqt; expect "static says what to write instead" 1 "hint: there are no static members: instead of a static method write a function at file level"
+run check static.sqt; expect "static says what to write instead" 1 "hint: \`static\` marks a member of a class"
 printf 'int main() { let copy : int = 1; return copy; }\n' > keyword.sqt
 run check keyword.sqt; expect "a keyword as a name says it is reserved" 1 "hint: the word is reserved: choose another name"
 printf 'import { Set } from "set";\nint main() { let a : string[] = new Set<string>(); return a.length; }\n' > set_hint.sqt
