@@ -235,6 +235,15 @@ const SyntaxNode *Parser::parseDefer() {
     if (at(TokenKind::LeftBrace)) {
         body = parseBlock();
     } else {
+        // `defer();` is a method of that name written without `this.`
+        if (at(TokenKind::LeftParen) && lookahead(1).kind == TokenKind::RightParen) {
+            error(DiagnosticCode::UnexpectedToken, current().span,
+                  "`defer` takes a call or a block", "a member is reached as `this.defer()`");
+            advance();
+            advance();
+            expectSemicolon();
+            return makeNode(NodeKind::EmptyStatement, begin);
+        }
         size_t start = current().span.begin;
         const SyntaxNode *expression = parseExpression();
         const SyntaxNode *inner = expression;

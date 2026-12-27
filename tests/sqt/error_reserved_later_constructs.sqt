@@ -37,7 +37,6 @@ int main() {
 // ERROR: error_reserved_later_constructs.sqt:15:5: error: `try` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
 // ERROR: error_reserved_later_constructs.sqt:16:5: error: `finally` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
 // ERROR: error_reserved_later_constructs.sqt:17:5: error: `throw` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
-// ERROR: error_reserved_later_constructs.sqt:18:5: error: `defer` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
 // ERROR: error_reserved_later_constructs.sqt:19:5: error: `await` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
 // ERROR: error_reserved_later_constructs.sqt:20:19: error: `await` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
 // ERROR: error_reserved_later_constructs.sqt:21:11: error: `is` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]

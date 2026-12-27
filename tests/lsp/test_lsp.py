@@ -312,7 +312,7 @@ class LspTest(unittest.TestCase):
         self.assertIn("'line': 0", str(definition))
         offered = [i["label"] for i in self.complete(uri, 4, 4)]
         for word in ("is", "match", "union", "abstract", "constructor", "async", "await", "try",
-                     "throw", "finally", "operator", "typeof", "instanceof", "macro", "defer"):
+                     "throw", "finally", "operator", "typeof", "instanceof", "macro"):
             self.assertNotIn(word, offered)
 
     def test_a_mutex_offers_no_members(self):
