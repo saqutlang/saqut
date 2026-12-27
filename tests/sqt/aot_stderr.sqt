@@ -1,0 +1,12 @@
+// What a program writes to stderr stays, also when it looks like a diagnostic; `run` warns about
+// `unused` in front of it (tests/aot_compare.py takes exactly that out before it compares).
+// OUTPUT: done
+import { write as writeError } from "stderr";
+
+int main() {
+    let unused : int = 1;
+    writeError("other.sqt:1:1: warning: `x` is never read [UnusedVariable]\n") catch e { };
+    writeError("  hint: remove it, or start its name with `_` to keep it\n") catch e { };
+    print("done");
+    return 0;
+}

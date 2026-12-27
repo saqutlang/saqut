@@ -36,7 +36,9 @@ void HirEmitter::emit() {
     foreign_.emitLoadResults();
     spawns_.emitSpawnThunks();
     callbacks_.emitCallbackLoops();
-    bodies_.emitMainWrapper();
+    // `check` compiles a file without `main` as well (DECISIONS.md K-182)
+    if (context_.program.main != nullptr)
+        bodies_.emitMainWrapper();
     nameTemporaries(context_.module);
 }
 

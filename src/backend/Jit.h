@@ -5,6 +5,7 @@
 #include "backend/Remarks.h"
 #include "lightir/IR.h"
 
+#include <functional>
 #include <map>
 
 #include <memory>
@@ -39,6 +40,9 @@ struct JitOptions {
     std::map<std::string, std::string> perfNames;
     // AOT and listings only, `--cpu` (backend/CpuTarget.h). Null: this computer's processor.
     const CpuTarget *cpu = nullptr;
+    // `run`, JIT only: LLVM's remarks about the module, given once it is optimized and before it
+    // runs (driver/LoopNotes.h). Empty: none are collected.
+    std::function<void(const std::vector<Remark> &)> onRemarks;
     // `build --trace`: time the optimization passes into this (backend/PassTimes.h).
     PassTimes *passTimes = nullptr;
 };

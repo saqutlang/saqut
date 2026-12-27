@@ -5,7 +5,7 @@ import { isInside, scrolledTo, Box } from "../views/layout.sqt";
 import { menuBox, logoBox, MENU_ENTRIES, PROFILING } from "../views/menu.sqt";
 import { optionsBox, pickerHeight } from "../views/options.sqt";
 import { NO_SWEEP } from "../views/logo.sqt";
-import { Task, Form, FormRow, RowKind, rowsOf, newForm, chooseFile, requestOf }
+import { Task, FormRow, RowKind, rowsOf, newForm, chooseFile, requestOf }
     from "../data/form.sqt";
 import { CPU_NAMES } from "../data/request.sqt";
 import { findSources } from "../data/find_sources.sqt";

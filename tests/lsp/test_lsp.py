@@ -88,6 +88,20 @@ class LspTest(unittest.TestCase):
         self.assertEqual(found[0]["range"], {"start": {"line": 1, "character": start},
                                              "end": {"line": 1, "character": start + 7}})
 
+    def test_unused_code_is_tagged_as_unnecessary(self):
+        text = ('void main() {\n    let never : int = 1;\n    return;\n'
+                '    print(2);\n}\n')
+        uri = self.open("a.sqt", text)
+        found = self.server.wait_for(uri, some)
+        self.assertEqual(sorted(d["code"] for d in found),
+                         ["UnreachableCode", "UnusedVariable"])
+        for one in found:
+            self.assertEqual(one["severity"], 2)
+            self.assertEqual(one["tags"], [1])
+        unused = [d for d in found if d["code"] == "UnusedVariable"][0]
+        self.assertEqual(unused["range"], {"start": {"line": 1, "character": 8},
+                                           "end": {"line": 1, "character": 13}})
+
     def test_an_error_after_many_warnings_is_published(self):
         text = "int main() {\n" + ";;\n" * 110 + 'let a : int = "x";\nreturn a; }\n'
         uri = self.open("a.sqt", text)
@@ -106,7 +120,7 @@ class LspTest(unittest.TestCase):
         self.server.wait_for(uri, at_version(3, none))
 
     def test_utf16_columns_and_crlf(self):
-        text = 'int main() {\r\n    let s : string = "ı😀"; nothing();\r\n    return 0;\r\n}\r\n'
+        text = 'int main() {\r\n    let _s : string = "ı😀"; nothing();\r\n    return 0;\r\n}\r\n'
         uri = self.open("u.sqt", text)
         found = self.server.wait_for(uri, some)
         line = text.split("\r\n")[1]
@@ -476,10 +490,10 @@ class LspTest(unittest.TestCase):
         self.assertIn("public bool next();", self.hovered(uri, text, "Map, MapIte|rator"))
 
     def test_hover_of_the_built_in_error_type(self):
-        text = "int main() { let e : ErrorType = ErrorType.Other; return 0; }\n"
+        text = "int main() { let _e : ErrorType = ErrorType.Other; return 0; }\n"
         uri = self.open("a.sqt", text)
         self.server.wait_for(uri, none)
-        shown = self.hovered(uri, text, "e : Error|Type")
+        shown = self.hovered(uri, text, "_e : Error|Type")
         self.assertTrue(shown.startswith("enum ErrorType {\n    Other,\n    NotFound,\n"), shown)
         self.assertTrue(shown.endswith("    LimitReached,\n}"), shown)
 

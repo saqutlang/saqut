@@ -64,7 +64,8 @@ int checkDescriptors() {
 bool compileForRun(const hir::Module &module, const backend::JitOptions &options, bool dumpLIR,
                    CompiledProgram &program) {
     std::string error;
-    program.lowered = lowerChecked(module, error, options.debugger);
+    program.lowered = lowerChecked(module, error, options.debugger, false,
+                                   static_cast<bool>(options.onRemarks));
     if (!program.lowered) {
         std::fprintf(stderr, "saqut: %s\n", error.c_str());
         return false;

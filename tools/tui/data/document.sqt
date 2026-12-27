@@ -1,6 +1,6 @@
 // The file in the preview: its lines, read once and again when it changes on disk.
 import { openRead, fileInfo, File, FileInfo, FileKind } from "fs";
-import { Letter, lettersOf } from "../screen/text.sqt";
+import { lettersOf } from "../screen/text.sqt";
 import { highlight, Highlighted } from "highlight.sqt";
 
 // More than this is not read: the preview is for source files.

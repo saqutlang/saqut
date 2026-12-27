@@ -1,4 +1,5 @@
 #include "language/ProtocolConversion.h"
+#include "support/CompilerMutation.h"
 
 #include <algorithm>
 #include <map>
@@ -153,11 +154,18 @@ json::Value diagnosticJson(const LineIndex &lines, const frontend::Diagnostic &d
     int severity = diagnostic.severity == frontend::Severity::Error     ? 1
                    : diagnostic.severity == frontend::Severity::Warning ? 2
                                                                         : 3;
-    return json::Object{{"range", rangeJson(lines, diagnostic.span)},
+    json::Object result{{"range", rangeJson(lines, diagnostic.span)},
                         {"severity", severity},
                         {"code", jsonText(frontend::diagnosticCodeName(diagnostic.code))},
                         {"source", "saqut"},
                         {"message", jsonText(message)}};
+    // DiagnosticTag.Unnecessary: the editor shows the range faded
+    bool unused = diagnostic.code == frontend::DiagnosticCode::UnusedVariable ||
+                  diagnostic.code == frontend::DiagnosticCode::UnusedImport ||
+                  diagnostic.code == frontend::DiagnosticCode::UnreachableCode;
+    if (unused && compilerMutation() != 1269) // mutation 1269: nothing is faded
+        result["tags"] = json::Array{1};
+    return result;
 }
 
 json::Value definitionJson(const Definition &definition, const UriOf &uriOf, bool links) {

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Every tests/sqt program twice, `saqut run` and `saqut build` + the executable: output, stderr and
-exit code must be equal; a program that does not compile must fail `build` with `run`'s text.
+exit code must be equal (but for the warnings and notes that `run` puts in front of stderr and an
+executable does not have); a program that does not compile must fail `build` with `run`'s text.
 
 usage: tests/aot_compare.py <saqut> [--subset] [--jobs N] [name...]
 --subset (ctest): the first two programs of every name prefix.
@@ -75,6 +76,35 @@ def execute(command, text, environment):
         return (result[0],) + tuple(s.replace(str(base).encode(), b"<dir>") for s in result[1:])
 
 
+def diagnostic_blocks(checked):
+    """The warnings and notes in what `saqut check` wrote, each with its hint."""
+    start = rb"(?m)^(?=[^\n]+:\d+:\d+: (?:warning|note): )"
+    return [block for block in re.split(start, checked) if block]
+
+
+def without_diagnostics(err, blocks):
+    """`err` without the diagnostics in front of it. Only a whole block that `check` reports for
+    this program is taken out, and each one once: the program's own output is not touched."""
+    left = list(blocks)
+    while True:
+        found = next((block for block in left if err.startswith(block)), None)
+        if found is None:
+            return err
+        left.remove(found)
+        err = err[len(found):]
+
+
+def self_test():
+    warning = b"a.sqt:1:2: warning: unused [UnusedVariable]\n  hint: remove it\n"
+    note = b"a.sqt:3:4: note: read again [RereadInLoop]\n  hint: copy it\n"
+    blocks = diagnostic_blocks(warning + note)
+    assert blocks == [warning, note]
+    for own in (b"", b"boom\n", warning, b"b" + warning[1:]):
+        assert without_diagnostics(warning + note + own, blocks) == own
+    assert without_diagnostics(b"boom\n" + warning, blocks) == b"boom\n" + warning
+    assert without_diagnostics(warning, []) == warning
+
+
 def comparable(result, several, any_order):
     """With several workers the order of the lines of stderr (panics of threads that run at the
     same time) is not fixed; that of stdout only where the program says `// ANY_ORDER`. One worker
@@ -103,6 +133,10 @@ def compare(saqut, program, scratch):
     if threaded:
         workers.append(4)
     problems = []
+    # from the scratch directory: a note names its file relative to the current one
+    checked = subprocess.run([saqut, "check", str(program)], cwd=scratch, capture_output=True,
+                             timeout=TIMEOUT)
+    blocks = diagnostic_blocks(checked.stderr)
     for debug in debug_modes:
         mode = flags + (["--debug"] if debug else [])
         output = scratch / (program.stem + ("-debug" if debug else ""))
@@ -122,6 +156,7 @@ def compare(saqut, program, scratch):
             for attempt in range(3 if count > 1 else 1):
                 jit = execute([saqut, "run", str(program)] + mode, text, environment)
                 aot = execute([str(output)], text, compiled)
+                jit = (jit[0], jit[1], without_diagnostics(jit[2], blocks))
                 # KERNEL_ORDER: the kernel wakes the waiting threads, also for one worker
                 kernel = flag_line(text, "KERNEL_ORDER")
                 order = (count > 1 or kernel, kernel or flag_line(text, "ANY_ORDER"))
@@ -158,6 +193,7 @@ def main():
             if seen[prefix] <= 2:
                 chosen.append(program)
         programs = chosen
+    self_test()
     started = time.monotonic()
     scratch = Path(tempfile.mkdtemp(prefix="saqut-aot-out-"))
     ran = errors = failed = skipped = 0

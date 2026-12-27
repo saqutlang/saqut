@@ -368,8 +368,15 @@ static std::unique_ptr<llvm::Module> buildModule(const lir::Module &m, llvm::LLV
 bool Jit::add(const lir::Module &m, std::string &error) {
     auto &I = *impl_;
     auto ctx = std::make_unique<llvm::LLVMContext>();
+    std::vector<Remark> remarks;
+    if (I.opts.onRemarks)
+        ctx->setDiagnosticHandler(remarkCollector(remarks));
     auto mod = buildModule(m, *ctx, I.target, I.tm.get(), I.opts, error);
     if (!mod) return false;
+    if (I.opts.onRemarks) { // code generation, which comes later, says nothing that is listened to
+        ctx->setDiagnosticHandler(std::make_unique<llvm::DiagnosticHandler>());
+        I.opts.onRemarks(remarks);
+    }
     if (auto e = I.jit->addIRModule(
             llvm::orc::ThreadSafeModule(std::move(mod), llvm::orc::ThreadSafeContext(std::move(ctx))))) {
         error = errStr(std::move(e));

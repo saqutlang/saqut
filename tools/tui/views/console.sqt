@@ -2,7 +2,6 @@
 import { Frame, fill, drawText, drawClipped, paint } from "../screen/frame.sqt";
 import { TEXT, DIM, BACKGROUND, SURFACE, SELECTION, ACCENT, ERROR, WARNING, STYLE_BOLD,
          STYLE_SELECTED, STYLE_UNDERLINE } from "../screen/color.sqt";
-import { widthOf } from "../screen/text.sqt";
 import { basename } from "path";
 import { Job, Phase } from "../data/job_state.sqt";
 import { Command, commandText } from "../data/request.sqt";

@@ -10,7 +10,7 @@ import { layoutOf, consoleBox } from "queries.sqt";
 import { Screen } from "screens.sqt";
 import { openResult, scrollResult, onResult } from "bench_actions.sqt";
 import { numberOf } from "menu_actions.sqt";
-import { runAction, selectEntry, activate, selectSymbol, showLine, scrollSource, scrollOutput,
+import { runAction, activate, selectSymbol, showLine, scrollSource, scrollOutput,
          jumpTo, focusOn, inConsole, bodyHeight } from "actions.sqt";
 
 const WHEEL_ROWS : int = 3;

@@ -1,10 +1,9 @@
 // Keys and clicks in the laboratory.
 import { writeFile, isFile, isDirectory } from "fs";
 import { join } from "path";
-import { Map } from "map";
 import { InputEvent, Key, MouseAction } from "../input/event.sqt";
 import { LabState, LabTab, TAB_COUNT } from "../data/lab_state.sqt";
-import { LabPicture, ExternRow, ChannelRow } from "../data/lab_picture.sqt";
+import { LabPicture } from "../data/lab_picture.sqt";
 import { LabReport } from "../data/lab_report.sqt";
 import { TreeRow, TreeShape, Column, shapeOf } from "../data/call_tree.sqt";
 import { callRows, openRows, channelRows, externRows, channelPlace } from "../data/lab_rows.sqt";
@@ -12,7 +11,6 @@ import { sourceOf, SourcePlace } from "../data/source_place.sqt";
 import { lineCount } from "../data/output_log.sqt";
 import { Job } from "../data/job_state.sqt";
 import { labBox } from "../views/lab_view.sqt";
-import { Box } from "../views/layout.sqt";
 import { Model } from "model.sqt";
 import { Event } from "event.sqt";
 import { Screen } from "screens.sqt";

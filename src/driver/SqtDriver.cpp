@@ -7,8 +7,10 @@
 #include "compiler/Compiler.h"
 #include "compiler/ProgramInfo.h"
 #include "driver/HirDriver.h"
+#include "driver/HirSource.h"
 #include "driver/ImportHint.h"
 #include "driver/LibraryFolders.h"
+#include "driver/LoopNotes.h"
 #include "driver/ModuleLoader.h"
 #include "driver/OutputFile.h"
 #include "driver/SourceNames.h"
@@ -142,8 +144,6 @@ int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
         return 1;
     if (inspect)
         inspect(checked);
-    if (checkOnly && checked.program().main == nullptr)
-        return 0; // a file without `main`: there is no program to emit
     if (libraries != nullptr)
         noteLibraries(checked.program(), *libraries);
     frontend::DiagnosticSink internal;
@@ -161,7 +161,17 @@ int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, b
     // mutation 1019: `run` does not warn
     CheckerWarnings warnings =
         compilerMutation() == 1019 ? CheckerWarnings::Hidden : CheckerWarnings::IfNoErrors;
-    if (int code = sqtCompile(path, module, nullptr, warnings, options.debugger))
+    // LLVM's notes about loops: only in an optimized run, and only for a program that has a place
+    // one could be about, so that every other run compiles as it did
+    std::vector<LoopSite> sites;
+    bool noted = options.optLevel > 0 && !options.debugger &&
+                 compilerMutation() != 1278; // mutation 1278: `run` has no notes
+    auto readSites = [&](const compiler::CheckedProgram &checked) {
+        if (noted)
+            sites = loopSites(checked);
+    };
+    if (int code = sqtCompile(path, module, nullptr, warnings, options.debugger, nullptr, false,
+                              readSites))
         return code; // the program never runs when there is a compile error
     if (dumpHir) {
         std::fputs(hir::print(*module).c_str(), stdout);
@@ -174,17 +184,47 @@ int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, b
         std::fflush(stdout);
     }
     backend::JitOptions run = options;
+    if (!sites.empty())
+        run.onRemarks = [&sites](const std::vector<backend::Remark> &remarks) {
+            printLoopNotes(loopNotes(remarks, sites));
+        };
     if (run.perfMap)
         run.perfNames = sourceNames(*module);
     return runModule(*module, run, dumpLIR, timing, arguments);
 }
+
+namespace {
+
+// What `check` does beyond the types: the program is compiled as far as LLVM optimizes it, without
+// running or writing anything, and its notes about loops are printed.
+int optimizeAndNote(hir::Module &module, const std::vector<LoopSite> &sites) {
+    backend::JitOptions options;
+    applyRcOpt(module, options);
+    std::string error;
+    std::vector<backend::Remark> remarks;
+    auto lowered = lowerChecked(module, error, false, false, true);
+    if (!lowered || !backend::collectRemarks(*lowered, options, remarks, error)) {
+        std::fprintf(stderr, "saqut: %s\n", error.c_str());
+        return 1;
+    }
+    printLoopNotes(loopNotes(remarks, sites));
+    return 0;
+}
+
+} // namespace
 
 int sqtCheck(const char *path) {
     std::unique_ptr<hir::Module> module;
     // mutation 571: `check` does not warn
     CheckerWarnings warnings =
         compilerMutation() == 571 ? CheckerWarnings::Hidden : CheckerWarnings::Always;
-    int code = sqtCompile(path, module, nullptr, warnings, false, nullptr, true);
+    std::vector<LoopSite> sites;
+    int code =
+        sqtCompile(path, module, nullptr, warnings, false, nullptr, true,
+                   [&](const compiler::CheckedProgram &checked) { sites = loopSites(checked); });
+    // mutation 1279: `check` stops at the types
+    if (code == 0 && compilerMutation() != 1279)
+        code = optimizeAndNote(*module, sites);
     return compilerMutation() == 460 ? 0 : code; // mutation 460: `check` never fails
 }
 

@@ -10,6 +10,9 @@
 |---|---|---|---|
 | `static` fonksiyon ve `static const` (K-188) | `Color.black()`, `Color.max`, `Box<int>.empty()`; `private` kurucu artık kullanılabilir | dalda, birleşmedi | classes, coming-from (bu depoda yazıldı; site deposuna işlenecek) |
 | Kod biçimlendirici (K-187) | `saqut fmt app.sqt`, `saqut fmt klasör`, `saqut fmt --check`; editörde Format Document | dalda, birleşmedi | cli (yazıldı) |
+| `check` ve `run`: kullanılmayan kod uyarıları (K-186) | okunmayan yerel, kullanılmayan `import`, erişilemeyen kod; editörde soluk | dalda, birleşmedi | cli (yazıldı) |
+| `check` LLVM iyileştirmesine kadar derler; döngü notu (K-186) | `note: \`totals.step\` is read from memory again on every turn of this loop`; `run` da gösterir | dalda, birleşmedi | cli (yazıldı) |
+| `saqut lint` (K-186) | `saqut lint app.sqt`, `saqut lint klasör` | dalda, birleşmedi | cli (yazıldı) |
 
 ## 2.0.0 (2026-12-27)
 

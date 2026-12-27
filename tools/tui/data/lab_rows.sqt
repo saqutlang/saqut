@@ -1,6 +1,6 @@
 // The rows each tab lists, in the order shown: drawing and the keys use the same ones.
 import { Map } from "map";
-import { LabState, LabTab } from "lab_state.sqt";
+import { LabState } from "lab_state.sqt";
 import { LabPicture, ChannelRow, ExternRow, CallNode, WorkerRow, PlaceWait, Held }
     from "lab_picture.sqt";
 import { TreeRow, TreeShape, shapeOf, hotPath, visibleCalls } from "call_tree.sqt";
