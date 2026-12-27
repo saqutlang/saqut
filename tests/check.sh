@@ -157,5 +157,80 @@ printf 'import { Map } from "map";\nvoid main() { let m : Map<string, int> = new
 run check std.sqt
 [ "$code" = 0 ] && [ -z "$err" ]; check "nothing about the standard library" $? "$code $err"
 
+# ---- LLVM's notes about loops ----
+# the values named by the notes of the last command, as "a b "
+noted() { grep -o 'note: `[^`]*`' .err | cut -d'`' -f2 | tr '\n' ' '; }
+notes() { # name, file, the values
+  run check "$2"
+  [ "$code" = 0 ] && [ -z "$out" ] && [ "$(noted)" = "$3" ]
+  check "$1" $? "exit $code, notes '$(noted)', expected '$3'
+$err"
+}
+
+cat >field.sqt <<'SQT'
+class Totals { public sum : int = 0; public step : int = 3; }
+void work(t : Totals, values : int[]) {
+    for (let i : int = 0; i < values.length; i += 1) {
+        t.sum += values[i] * t.step;
+    }
+}
+void main() { let t : Totals = new Totals(); work(t, int.create(100, 1)); print(t.sum); }
+SQT
+notes "a field read on every turn" field.sqt "t.sum t.step "
+[[ "$err" == "field.sqt:4:9: note: \`t.sum\` is read from memory again on every turn of this loop [RereadInLoop]
+  hint: copy it into a local before the loop"* ]]
+check "a note names its place and what to do" $? "$err"
+sed 's/    for (let i/    let sum : int = t.sum;\n    const step : int = t.step;\n    for (let i/; s/t.sum += values\[i\] \* t.step;/sum += values[i] * step;/; s/^}$/    t.sum = sum;\n}/' field.sqt >copied.sqt
+notes "copied into a local" copied.sqt ""
+
+printf 'let hits : long = 0;\nvoid work(n : int) { for (let i : int = 0; i < n; i += 1) { if (i %% 3 == 0) { hits += 1; } } }\nvoid main() { work(100); print(hits); }\n' >global.sqt
+notes "a global written in a loop" global.sqt "hits "
+printf 'const STEP : int = 3;\nlong work(n : int) { let s : long = 0; for (let i : int = 0; i < n; i += 1) { if (i %% 3 == 0) { s += STEP as long; } } return s; }\nvoid main() { print(work(100)); }\n' >const.sqt
+notes "a const is not read again" const.sqt ""
+printf 'let factor : int = 3;\nvoid work(v : int[]) { for (let i : int = 0; i < v.length; i += 1) { v[i] += factor; } }\nvoid main() { let v : int[] = int.create(100, 1); work(v); print(v[5]); }\n' >fast.sqt
+notes "a loop LLVM made fast anyway" fast.sqt ""
+printf 'class Totals { public sum : int = 0; public step : int = 3; }\nvoid work(t : Totals, v : int[]) { for (let i : int = 0; i < v.length; i += 1) { t.sum += v[i] * t.step; print(t.sum); } }\nvoid main() { work(new Totals(), int.create(3, 1)); }\n' >called.sqt
+notes "a loop with a call" called.sqt ""
+printf 'class Cell { public v : int = 1; }\nint work(cells : Cell[]) { let s : int = 0; for (let i : int = 0; i < cells.length; i += 1) { s += cells[i].v; cells[i].v = s; } return s; }\nvoid main() { print(work([new Cell(), new Cell()])); }\n' >moving.sqt
+notes "a value that changes with the turn" moving.sqt ""
+printf 'int work(v : int[]) { let s : int = 0; for (let i : int = 0; i < v.length; i += 1) { v[i] += s; s += 1; } return s; }\nvoid main() { print(work(int.create(100, 1))); }\n' >length.sqt
+notes "the length of an array is not one" length.sqt ""
+
+sed 's/^void work/export void work/; /^void main/d' field.sqt >library.sqt
+notes "a file without main: an exported function" library.sqt "t.sum t.step "
+sed '/^void main/d' field.sqt >private.sqt
+notes "a file without main: another function" private.sqt "t.sum t.step "
+printf 'class Totals { public sum : int = 0; }\nvoid work<T>(t : Totals, v : T[]) { for (let i : int = 0; i < v.length; i += 1) { t.sum += i; } }\n' >generic_loop.sqt
+notes "a generic nobody calls has no code" generic_loop.sqt ""
+printf 'import { work } from "library.sqt";\nvoid main() { }\n' >importer.sqt
+run check importer.sqt
+[ "$code" = 0 ] && [[ "$err" == *"library.sqt:4:9: note: "* ]]; check "a note of an imported file" $? "$code $err"
+printf 'import { Map } from "map";\nimport { Set } from "set";\nvoid main() { let m : Map<int, int> = new Map<int, int>(); let s : Set<int> = new Set<int>(); for (let i : int = 0; i < 100; i += 1) { m.set(i, i); s.add(i); } for (const k : int, v : int in m) { if (s.has(k)) { print(v); } } print("a,b".split(",").join(";")); }\n' >library_loops.sqt
+notes "nothing about the standard library" library_loops.sqt ""
+printf 'void main() { let a : int = "x"; }\n' >wrong.sqt
+sed '/^void main/d' field.sqt >>wrong.sqt
+run check wrong.sqt
+[ "$code" = 1 ] && [[ "$err" != *"note:"* ]]; check "with an error LLVM is not asked" $? "$code $err"
+
+# run shows the same notes, on stderr, before the program; nothing else does
+run check field.sqt; checked=$err
+run run field.sqt
+[ "$code" = 0 ] && [ "$out" = 300 ] && [ "$err" = "$checked" ]; check "run shows the notes of check" $? "$code '$out' $err"
+"$SAQUT" field.sqt >both.txt 2>&1
+[ "$(head -c 10 both.txt)" = field.sqt: ] && [ "$(tail -1 both.txt)" = 300 ]; check "the notes come before the output" $? "$(cat both.txt)"
+for flags in -O0 --debug; do
+  run run field.sqt $flags
+  [ "$code" = 0 ] && [ "$out" = 300 ] && [[ "$err" != *"note:"* ]]; check "no notes with $flags" $? "$code $err"
+done
+run build field.sqt -o field.elf
+[ "$code" = 0 ] && [ -z "$err" ]; check "build has no notes" $? "$code $err"
+run bench field.sqt --runs 1
+[[ "$err$out" != *"note:"* ]]; check "bench has no notes" $? "$code $out $err"
+run ir field.sqt
+[ "$code" = 0 ] && [ -z "$err" ]; check "ir has no notes" $? "$code $err"
+printf 'int main() { return 7; }\n' >seven.sqt
+run run seven.sqt
+[ "$code" = 7 ] && [ -z "$err$out" ]; check "a program without such a loop is silent" $? "$code $err"
+
 echo "check: $checks checks, $failures failed"
 [ "$failures" = 0 ]
