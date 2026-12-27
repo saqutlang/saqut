@@ -1,0 +1,20 @@
+// More threads that only compute than may run at once: each is made to give up the processor
+// inside `crunch`, again and again, and waits long for its next turn.
+import { setMaxRunning } from "thread";
+int crunch(n : int) {
+    let s : int = 0;
+    for (let i : int = 0; i < n; i += 1) { s = (s * 31 + i) % 1000003; }
+    return s;
+}
+void worker(results : channel<int>) {
+    results.send(crunch(20000000));
+}
+int main() {
+    setMaxRunning(1);
+    let results : channel<int> = channel<int>(4);
+    for (let i : int = 0; i < 4; i += 1) { spawn worker(results); }
+    let sum : int = 0;
+    for (let i : int = 0; i < 4; i += 1) { sum = (sum + (results.receive() ?? 0)) % 1000; }
+    print(sum);
+    return 0;
+}
