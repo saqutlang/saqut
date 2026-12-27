@@ -71,8 +71,16 @@ void noteLoop(const LoopSite &site, const Verdict &verdict, std::vector<LoopNote
                 return;
         notes.push_back({site.file, value.at, code, std::move(message), std::move(hint)});
     };
+    // `a.b` inside `a.b.c` starts at the same place: only the whole of it is worth copying.
+    auto partOfLonger = [&](const LoopSite::Value &value) {
+        return std::any_of(site.reads.begin(), site.reads.end(), [&](const LoopSite::Value &other) {
+            return other.at == value.at && other.text.size() > value.text.size();
+        });
+    };
     for (const LoopSite::Value &read : site.reads)
-        if (std::find(verdict.reread.begin(), verdict.reread.end(), read.at) !=
+        // mutation 1375: the parts of a value are named as well
+        if ((!partOfLonger(read) || compilerMutation() == 1375) &&
+            std::find(verdict.reread.begin(), verdict.reread.end(), read.at) !=
             verdict.reread.end())
             add(read, DiagnosticCode::RereadInLoop,
                 "`" + read.text + "` is read from memory again on every turn of this loop",

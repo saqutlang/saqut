@@ -188,5 +188,17 @@ printf 'void main() { let Upper : int = 1; print(Upper); }\n' >runs.sqt
 run run runs.sqt
 [ "$code" = 0 ] && [ "$out" = 1 ] && [ -z "$err" ]; check "run says nothing about the look" $? "$code $err"
 
+# `static` members
+{
+  printf 'class Util {\n    public static const LIMIT : int = 1;\n    public static const Bad : int = 2;\n'
+  printf '    public static int Run(a : int, b : int, c : int, d : int, e : int, f : int, g : int) {\n'
+  for _ in $(seq 81); do printf '        print(a);\n'; done
+  printf '        return 0;\n    }\n}\n'
+} >statics.sqt
+run lint statics.sqt
+expect "a static const may be in capitals, not mixed" value-name "3 4 "
+expect "a long static function" long-function "4 "
+expect "a static function with many parameters" many-parameters "4 "
+
 echo "lint: $checks checks, $failures failed"
 [ "$failures" = 0 ]

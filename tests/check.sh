@@ -193,6 +193,13 @@ printf 'class Totals { public sum : int = 0; public step : int = 3; }\nvoid work
 notes "a loop with a call" called.sqt ""
 printf 'class Totals { public step : int = 3; }\nvoid work(t : Totals, m : mutex<int>) { for (let i : int = 0; i < 100; i += 1) { lock (m as n) { n += t.step; } } }\nvoid main() { work(new Totals(), mutex<int>(0)); }\n' >locked.sqt
 notes "a loop that locks on every turn" locked.sqt ""
+cat >chain.sqt <<'SQT'
+class S { public n : int = 1; public m : int = 2; }
+class T { public s : S = new S(); }
+void f(o : T, d : int[]) { for (let i : int = 0; i < 1000; i += 1) { d[i % 10] = o.s.n; } }
+void main() { f(new T(), int.create(10, 0)); }
+SQT
+notes "of a chain only the whole is named" chain.sqt "o.s.n "
 printf 'class Cell { public v : int = 1; }\nint work(cells : Cell[]) { let s : int = 0; for (let i : int = 0; i < cells.length; i += 1) { s += cells[i].v; cells[i].v = s; } return s; }\nvoid main() { print(work([new Cell(), new Cell()])); }\n' >moving.sqt
 notes "a value that changes with the turn" moving.sqt ""
 printf 'int work(v : int[]) { let s : int = 0; for (let i : int = 0; i < v.length; i += 1) { v[i] += s; s += 1; } return s; }\nvoid main() { print(work(int.create(100, 1))); }\n' >length.sqt
@@ -233,6 +240,30 @@ run ir field.sqt
 printf 'int main() { return 7; }\n' >seven.sqt
 run run seven.sqt
 [ "$code" = 7 ] && [ -z "$err$out" ]; check "a program without such a loop is silent" $? "$code $err"
+
+# `static` members: their bodies are read like any function, and a class used only for one is used
+printf 'export class Lib { public static const n : int = 1; public static int one() { return 1; } }\n' >statics_lib.sqt
+printf 'import { Lib } from "statics_lib.sqt";\nvoid main() { print(Lib.one()); }\n' >statics_call.sqt
+run check statics_call.sqt
+[ "$code" = 0 ] && [ -z "$err" ]; check "an import used for a static function" $? "$code $err"
+printf 'import { Lib } from "statics_lib.sqt";\nvoid main() { print(Lib.n); }\n' >statics_const.sqt
+run check statics_const.sqt
+[ "$code" = 0 ] && [ -z "$err" ]; check "an import used for a static const" $? "$code $err"
+cat >statics.sqt <<'SQT'
+class Util {
+    private static const spare : int = 5;
+    public static int twice(a : int) {
+        let dead : int = 1;
+        return a * 2;
+        print(a);
+    }
+}
+void main() { print(Util.twice(1)); }
+SQT
+file=statics.sqt
+run check $file
+expect "an unread local of a static function" UnusedVariable "4 "
+expect "unreachable code of a static function" UnreachableCode "6 "
 
 echo "check: $checks checks, $failures failed"
 [ "$failures" = 0 ]
