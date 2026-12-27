@@ -28,8 +28,8 @@ Hello, saQut
 
 ## Status
 
-saQut 2 is in beta. "Stable" means implemented and covered by tests, not that the
-syntax is frozen.
+saQut 2.0 is out. "Stable" means implemented and covered by tests. "Beta" parts work
+and are tested too, but their details may still change.
 
 | Feature | Status |
 |---|---|
