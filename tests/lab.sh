@@ -444,5 +444,11 @@ is "the largest function first" "$(listed 'largest functions' | awk 'NR == 2 { p
 is "files by lines" "$(listed 'largest files' | awk 'NR > 1 { print $2 }' | tr '\n' ' ')" \
   "unused.sqt unusedlib.sqt "
 
+# ---- a thread that was made to give up the processor says in which function
+SAQUT_LAB_MIN_WAIT=1 lab preempted.sqt -o report.txt
+is "preempted: exit" "$code" 0
+at_least "preempted waits are listed" "$(grep -c '  preempted, ' report.txt)" 3
+is "each in its function" "$(grep '  preempted, ' report.txt | grep -vc ', crunch (preempted.sqt:4), ')" 0
+
 echo "lab: $((checks - failures))/$checks checks passed"
 [ "$failures" = 0 ]
