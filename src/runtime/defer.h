@@ -1,4 +1,4 @@
-// `defer` at run time (DECISIONS.md K-191): the generated code lists a body when it reaches the
+// `defer` at run time (DECISIONS.md K-192): the generated code lists a body when it reaches the
 // `defer` and takes it off on every ordinary way out, so that only a panic ever finds one here. A
 // panic runs them, latest first, on top of the dead stack, whose frames are still in place.
 #pragma once

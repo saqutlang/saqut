@@ -17,7 +17,7 @@ thread'ler sürer), **program ölür** (çıkış kodu 101 ya da sinyal).
 | Aynısı, ama başka bir thread ağda bekliyor (`accept`) | **kimse ölmez, `main` sonsuza kadar bekler**: kilitlenme görülmez | aynı |
 | Başlatılan ayrı süreç çöker (`startProcess`, `exec`) | **hata bile değil**: çıkış kodu gelir, program sürer | kodu denetle |
 
-## `defer` ne zaman çalışır (K-191)
+## `defer` ne zaman çalışır (K-192)
 
 | Durum | Sonuç |
 |---|---|

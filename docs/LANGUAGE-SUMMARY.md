@@ -43,7 +43,7 @@ Frontend → **HeavyIR** (HIR) → **LightIR** → LLVM (JIT). Backend'e *kavram
 - `if/else`, `while`, `for(;;)`, `switch` (düşme yok, enum'da tüm değerler), `break/continue/return`; `if/switch/while/for` **ifade** olabilir, değer `yield` ile (`else` yoksa `opt<T>`, döngü ifadesi `T[]`). Koşullar parantezli. for-each `for (const|let e : T in dizi)`: T birebir eleman tipi, **döngüde dizi boyu değişirse panic (L-6.7, kalır)**, K-77: for-each eleman erişiminde sınır kontrolü üretmez. String for-each: `uint` (kod noktası), `string` (tek harf), `s.bytes()` (kopyasız bayt gezme, yalnız for-each başlığında).
 - `??`/`else`/`catch`/`x?`/değer-if ifade içinde blok açar; operandlar blok geçişinde `$değişken`'e taşınır (`mayBranch`).
 
-- **`defer` (K-191):** `defer close();` / `defer { … }`; blok sonunda, ters sırada; `return`, `break`, `continue`, `?`, `yield` hepsi çalıştırır; panic de (yığın taşması, `exit()`, sinyal hariç). Gövdeden dışarı atlanmaz; okuduğu yerel blok bitene kadar başka thread'e verilemez.
+- **`defer` (K-192):** `defer close();` / `defer { … }`; blok sonunda, ters sırada; `return`, `break`, `continue`, `?`, `yield` hepsi çalıştırır; panic de (yığın taşması, `exit()`, sinyal hariç). Gövdeden dışarı atlanmaz; okuduğu yerel blok bitene kadar başka thread'e verilemez.
 
 ## 8. Struct, class, enum, generics, modüller
 - **struct:** yalnız alan, referans tipi, nominal, `{x = 1, y = 2}` isimli sabit, `==` yok, tuple yok. **class:** public/private, tek yapıcı, `new`, `extends`/`implements`, `virtual`/`override` zorunlu, `this.` zorunlu, `super(...)`. Class tasarımı 2.0.1'de ayrıca (kurucu, `toString` ezme, `create`). `copy` yalnız thread gönderimi (K-61), değer kopyası için ileride `clone`.

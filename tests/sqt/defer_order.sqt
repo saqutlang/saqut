@@ -1,4 +1,4 @@
-// `defer` (DECISIONS.md K-191): latest first, at the end of the block it is written in, only when
+// `defer` (DECISIONS.md K-192): latest first, at the end of the block it is written in, only when
 // it was reached.
 void note(text : string) {
     print(text);

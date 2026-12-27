@@ -47,7 +47,7 @@ struct Local {
     Ty slotType; // the variable's type: T, or opt<T> for a boxed array/struct local
 };
 
-struct DeferredCall { // a `defer` reached in a scope (DECISIONS.md K-191)
+struct DeferredCall { // a `defer` reached in a scope (DECISIONS.md K-192)
     const frontend::SyntaxNode *node = nullptr;
     std::vector<Binding> captures; // as the names were bound where it is written
 };
