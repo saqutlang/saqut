@@ -41,13 +41,13 @@ printf 'int helper() { return 1; }\n' > nomain.sqt
 
 # help and version
 run --help; expect "--help" 0 ""; help_text=$out
-for command in run build check ir bench exec docs lsp dap help; do
+for command in run build check ir bench fmt exec docs lsp dap help; do
   [[ "$help_text" == *$'\n  '"$command "* ]]; check "help lists the command $command" $? "$help_text"
 done
 for word in -o --fn --asm -O0 --debug --version ' -- '; do
   [[ "$help_text" == *"$word"* ]]; check "help names $word" $? "$help_text"
 done
-for word in .hir .lir fmt lower --dump --cycles --no-rc-opt --time --preempt DECISIONS; do
+for word in .hir .lir lower --dump --cycles --no-rc-opt --time --preempt DECISIONS; do
   [[ "$help_text" != *"$word"* ]]; check "help does not name $word" $? "$help_text"
 done
 run help; [ "$code" = 0 ] && [ "$out" = "$help_text" ]; check "help command" $? "$code $out"
@@ -72,7 +72,7 @@ run run args.sqt -- -- -o x --help --version; [ "$out" = $'<-->\n<-o>\n<x>\n<--h
 run run args.sqt extra; expect "an argument without --" 2 "saqut run <file.sqt> -- extra"
 run args.sqt extra; expect "an argument without -- (shorthand)" 2 "-- extra"
 run run app.sqt --frobnicate; expect "unknown flag" 2 "unknown option --frobnicate (usage: saqut [command] [file] [flags]"
-run frobnicate; expect "unknown command" 2 "unknown command 'frobnicate' (run, build, check, ir, bench, exec, docs"
+run frobnicate; expect "unknown command" 2 "unknown command 'frobnicate' (run, build, check, ir, bench, fmt, exec, docs"
 run frobnicate app.sqt; expect "unknown command with a file" 2 "unknown command 'frobnicate'"
 run run; expect "run without a file" 2 "saqut run <file.sqt>"
 run run missing.sqt; expect "run a missing file" 2 "cannot open file 'missing.sqt'"
