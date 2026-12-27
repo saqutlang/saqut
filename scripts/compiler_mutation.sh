@@ -558,7 +558,7 @@ SQ_TSAN=${3:-build-tsan-mutation/saqut}
 # `build --cpu` (tests/cpu.sh; 1029: saqut-cpu-tests, 1030: tests/cli.sh): 1027 `build` without --cpu builds for this computer   1028 no start-up check
 # 1029 the system's register support is not looked at   1030 `run` drops --cpu silently
 # `extern` (tests/ffi.sh; 1126: tests/std_c.sh): 1070-1075, 1080-1101, 1122-1126, 1128-1130; each is described where it is in src/
-# `saqut lab` (tests/lab.sh): 1131-1169, 1181-1186; each is described where it is in src/
+# `saqut lab` (tests/lab.sh): 1131-1169, 1181-1186, 1197-1199; each is described where it is in src/
 # `bench --profile` on short programs (tests/profile.sh): 1191-1196
 # 1171 a stack overflow of `main` names a made-up place   1172 the same for a thread (tests/cli.sh)
 # 1173 the debugger shows the `type` of an Error as a number (tests/dap)
@@ -686,7 +686,7 @@ for n in $MUTATIONS; do
     90[0-7]) binary="$(dirname "$0")/../tests/terminal.py"; suite=$saqut; label='^terminal tests' ;;
     1126) binary="$(dirname "$0")/../tests/std_c.sh"; suite=$saqut; label='^std-c: ' ;;
     107[0-5]|108[0-9]|109[0-9]|110[01]|112[2-589]|1130) binary="$(dirname "$0")/../tests/ffi.sh"; suite=$saqut; label='^ffi: ' ;;
-    113[1-9]|11[456][0-9]|118[1-6]) binary="$(dirname "$0")/../tests/lab.sh"; suite=$saqut; label='^lab: ' ;;
+    113[1-9]|11[456][0-9]|118[1-6]|119[7-9]) binary="$(dirname "$0")/../tests/lab.sh"; suite=$saqut; label='^lab: ' ;;
     102[78]) binary="$(dirname "$0")/../tests/cpu.sh"; suite=$saqut; label='^cpu: .* checks' ;;
     1029) binary="$(dirname "$saqut")/saqut-cpu-tests"; suite=; label='^cpu-features: ' ;;
     1030) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
