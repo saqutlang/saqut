@@ -1,0 +1,56 @@
+// `x += v` on a narrowed opt works with the value and keeps `x` narrowed, also in loops
+// (DECISIONS.md K-194).
+// OUTPUT: 7 6 24 4 1
+// OUTPUT: false
+// OUTPUT: false
+// OUTPUT: false
+// OUTPUT: false
+// OUTPUT: loop 12 12
+// OUTPUT: text abccc 5
+// OUTPUT: param 11
+// OUTPUT: self 40
+opt<int> none() { return null; }
+
+int bump(n : opt<int>) {
+    if (n == null) { return 0; }
+    n += 1;
+    return n;
+}
+
+int main() {
+    let a : opt<int> = 5;
+    a += 2;
+    const first : int = a;
+    a -= 1;
+    const second : int = a;
+    a *= 4;
+    const third : int = a;
+    a /= 5;
+    const fourth : int = a;
+    a %= 3;
+    print(first.toString() + " " + second.toString() + " " + third.toString() + " "
+        + fourth.toString() + " " + a.toString());
+
+    let total : opt<int> = 0;
+    let rounds : int = 0;
+    while (total < 10) {
+        total += 3;
+        print(total + 0 > 100);
+        rounds += 1;
+    }
+    for (let i : int = 0; i < total; total += 0) {
+        i += total;
+    }
+    print("loop " + total.toString() + " " + (rounds * 3).toString());
+
+    let text : opt<string> = "a";
+    text += "b";
+    for (let i : int = 0; i < 3; i += 1) { text += "c"; }
+    print("text " + text + " " + text.length.toString());
+    print("param " + bump(10).toString());
+    let own : opt<int> = none();
+    own = 20;
+    own += own;
+    print("self " + own.toString());
+    return 0;
+}

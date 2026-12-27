@@ -165,12 +165,21 @@ void FlowChecker::checkAssignment(const SyntaxNode &node) {
         report(DiagnosticCode::UninitializedVariable, target,
                "`" + std::string(target.text) + "` is read before it is assigned on every path",
                "assign it with `=` first");
+    Symbol *optional = target.kind == NodeKind::Name && targetType.is(TyKind::Optional)
+                           ? check_.scopes.lookupLocal(std::string(target.text))
+                           : nullptr;
+    // `x += 1` on a narrowed opt computes with its value and leaves one there
+    bool compound = optional != nullptr && node.text != "=" && optional->narrowed;
+    if (compound) {
+        targetType = targetType.element();
+        program_.narrowedCompounds.insert(&node);
+    }
     Ty value = check_.expressions.checkValue(*node.children[1], targetType);
-    if (target.kind == NodeKind::Name && targetType.is(TyKind::Optional))
-        if (Symbol *symbol = check_.scopes.lookupLocal(std::string(target.text)))
-            symbol->narrowed = node.text == "=" && symbol->narrowable &&
-                               (check_.expressions.cannotBeNull(*node.children[1]) ||
-                                compilerMutation() == 1441); // mutation 1441: any value narrows
+    if (optional != nullptr)
+        optional->narrowed =
+            compound || (node.text == "=" && optional->narrowable &&
+                         (check_.expressions.cannotBeNull(*node.children[1]) ||
+                          compilerMutation() == 1441)); // mutation 1441: any value narrows
     if (late != nullptr) // assigning makes a late local readable (after its value is checked)
         late->assigned = true;
     if (target.kind == NodeKind::Member && target.children[0]->kind == NodeKind::This)

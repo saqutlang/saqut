@@ -20,6 +20,8 @@ struct NullFacts {
 // The names assigned below a node (by name: a shadowing declaration only makes this stricter).
 struct AssignedNames {
     std::unordered_set<std::string_view> anywhere;
+    // by `=` or `out`: a compound assignment (`x += 1`) leaves a value there
+    std::unordered_set<std::string_view> emptying;
     std::unordered_set<std::string_view> inLambda;
 };
 

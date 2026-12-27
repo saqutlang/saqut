@@ -1,0 +1,41 @@
+// The declared type is tried first, then the value of a narrowed name: a call that compiled
+// before picks what it picked (DECISIONS.md K-194).
+// OUTPUT: opt opt value
+// OUTPUT: int string
+// OUTPUT: max 9 5 9
+// OUTPUT: keep opt
+// OUTPUT: items 2 2
+import { max } from "math";
+
+string which(x : opt<int>) { return "opt"; }
+string which(x : int) { return "value"; }
+string only(x : int) { return "int"; }
+string only(x : string) { return "string"; }
+
+T larger<T : Comparable>(a : T, b : T) {
+    if (a > b) { return a; }
+    return b;
+}
+string keep<T>(a : T, b : T) { return "keep"; }
+string shape<T>(a : opt<T>) { return "opt"; }
+int count<T>(items : T[], extra : T) { return items.length + 1; }
+
+opt<int> number() { return 9; }
+
+int main() {
+    let n : opt<int> = null;
+    n = 9;
+    let m : opt<int> = number();
+    if (m != null) {
+        print(which(n) + " " + which(m) + " " + which(9));
+    }
+    let s : opt<string> = null;
+    s = "x";
+    print(only(n) + " " + only(s));
+    print("max " + larger(n, 5).toString() + " " + larger(5, 2).toString() + " "
+        + max(n, 5).toString());
+    print(keep(n, n) + " " + shape(n));
+    let items : int[] = [1];
+    print("items " + count(items, n).toString() + " " + count([1], 2).toString());
+    return 0;
+}

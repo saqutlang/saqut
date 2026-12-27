@@ -1,0 +1,13 @@
+// ERROR: found opt<int> and int
+// ERROR: found opt<string> and string
+opt<int> number() { return null; }
+int main() {
+    let n : opt<int> = 1;
+    for (let i : int = 0; i < 3; i += 1) {
+        n += 1;
+        n = number();
+    }
+    let text : opt<string> = null;
+    text += "a";
+    return 0;
+}
