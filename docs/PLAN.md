@@ -435,4 +435,6 @@ Hepsi `2.0.1` dalına birleşir (K-193).
 6. **OpenSSL ile HTTPS:** OpenSSL bizimle gelir, `extern` ile bağlanır; sistemde varsa sistemdeki, yoksa bizdeki kullanılır (K-188).
 7. **Derlenmiş std önbelleği:** o işlemci için bir kez derlenir, diskte saklanır (K-188).
 
+**Editörde yeniden adlandırma (kullanıcı bildirdi, 2026-12-28; acil değil):** F2 çalışmıyor, dil sunucusunda hiç yazılmadı. 2.1'de ya da araya sığarsa daha önce. Önce "kullanımları bul" açık dosyayı import eden dosyaları da görmeli; yoksa ad öteki dosyalarda eski kalır ve program bozulur.
+
 **2.2'ye:** `is` ve birleşik tipler (`string | int | null`; yazımı konuşulacak). **Yapılmayacak:** struct'ın `Map` anahtarı olması.
