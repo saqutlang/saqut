@@ -693,7 +693,7 @@ Result<RxNode> rxSequenceOf(parser : RxParser) {
         let at : int = parser.at;
         let repeat : opt<RxNode> = rxQuantifier(parser)?;
         if (repeat != null) {
-            let outer : RxNode = repeat ?? rxNode(rxRepeat, 0);
+            let outer : RxNode = repeat;
             if (bare) {
                 return Error(rxAt(at, "nothing to repeat"), ErrorType.InvalidArgument);
             }

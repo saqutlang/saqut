@@ -260,9 +260,7 @@ Result<Stmt> statementFor(db : Db, sql : string, values : Value[]) {
         return Error("only one statement can be run at a time", ErrorType.InvalidArgument);
     };
     if (second != null) {
-        let extra : Stmt = second else {
-            return Error("unreachable");
-        };
+        let extra : Stmt = second;
         extra.close();
         statement.close();
         return Error("only one statement can be run at a time", ErrorType.InvalidArgument);
