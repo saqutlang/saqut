@@ -84,7 +84,8 @@ Ty MemberChecker::checkClassField(const SyntaxNode &node, Ty base, bool writes) 
                                "` belongs to the base class: call `super(...)` first"
                          : "`this." + std::string(node.text) +
                                "` is read before it is assigned on every path");
-        return Ty::Error;
+        // as for a local, the type stays known for the editor (mutation 1434)
+        return compilerMutation() == 1434 ? Ty(Ty::Error) : type;
     }
     return type;
 }

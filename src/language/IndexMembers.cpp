@@ -1,5 +1,6 @@
 // What the name after a `.` (or a field initializer) means: from the checker's call targets, and
 // otherwise from the type of the object, so a call with wrong arguments still finds its method.
+#include "compiler/BuiltinMembers.h"
 #include "language/IndexWalker.h"
 #include "support/CompilerMutation.h"
 
@@ -42,8 +43,9 @@ const SyntaxNode *IndexWalker::memberDeclaration(const SyntaxNode &node,
     const compiler::StructInfo *structure = nullptr;
     compiler::Ty subject =
         type != program.types.end() ? type->second : compiler::Ty(compiler::Ty::Error);
-    // a member of what an opt holds, as in the completion list; mutation 1433: not looked into
-    while (subject.is(TyKind::Optional) && compilerMutation() != 1432)
+    // a member of what an opt or a Result holds, as in the completion list; mutation 1433: not
+    // looked into
+    while (compiler::holdsValue(subject) && compilerMutation() != 1432)
         subject = subject.element();
     if (subject.is(TyKind::Struct))
         structure = subject.structInfo();

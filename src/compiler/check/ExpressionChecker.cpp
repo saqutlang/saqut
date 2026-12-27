@@ -183,7 +183,9 @@ Ty ExpressionChecker::checkName(const SyntaxNode &node, bool functionAllowed) {
         report(DiagnosticCode::UninitializedVariable, node,
                "`" + std::string(node.text) + "` is read before it is assigned on every path",
                "assign it on every path before this point");
-        return record(node, Ty::Error);
+        // the type stays known, so the editor lists the members after `name.`; the error above
+        // still refuses the program. mutation 1434: the type is lost
+        return record(node, compilerMutation() == 1434 ? Ty(Ty::Error) : symbol->type);
     }
     return record(node, symbol->type);
 }

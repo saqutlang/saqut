@@ -105,9 +105,9 @@ void valueMembers(CompletionItems &items, const compiler::CheckedProgram &checke
                   const compiler::Probe &probe) {
     Ty base = probe.subject;
     ownMembers(items, checked, base, probe.currentClass);
-    // The editor also offers what an opt holds, though the checker refuses it there: the user
-    // picks the member first and takes the value out after. mutation 1431: the opt's own only
-    while (base.is(TyKind::Optional) && compilerMutation() != 1431) {
+    // The editor also offers what an opt or a Result holds, though the checker refuses it there:
+    // the user picks the member first and takes the value out after. mutation 1431: its own only
+    while (compiler::holdsValue(base) && compilerMutation() != 1431) {
         base = base.element();
         ownMembers(items, checked, base, probe.currentClass); // a name listed once stays
     }

@@ -1,5 +1,5 @@
-// The hint for a member asked of an `opt<T>` when `T` has it: the language does not narrow after
-// `if (x != null)`, so the value has to be taken out first.
+// The hint for a member asked of an `opt<T>` or a `Result<T>` when `T` has it: the language does
+// not narrow after a test, so the value has to be taken out first.
 #include "compiler/BuiltinMembers.h"
 #include "compiler/check/BodyChecker.h"
 #include "support/CompilerMutation.h"
@@ -28,16 +28,22 @@ bool MemberChecker::hasMember(Ty type, const std::string &name) const {
 
 std::string MemberChecker::heldMemberHint(const frontend::SyntaxNode &object, Ty base,
                                           const std::string &name) const {
-    if (!base.is(TyKind::Optional))
+    if (!holdsValue(base))
         return "";
     Ty held = base;
-    while (held.is(TyKind::Optional))
+    while (holdsValue(held))
         held = held.element();
     if (!hasMember(held, name) && compilerMutation() != 1433) // mutation 1433: always hinted
         return "";
     std::string source = object.kind == frontend::NodeKind::Name ? std::string(object.text) : "...";
-    return "the value may be `null`: take it out first with `const value : " +
-           tyName(base.element()) + " = " + source + " else { ... };`";
+    std::string declared = "`const value : " + tyName(base.element()) + " = " + source;
+    if (base.is(TyKind::Optional))
+        return "the value may be `null`: take it out first with " + declared + " else { ... };`";
+    std::string caught = declared + " catch e { ... };`";
+    if (!body_.function.current->returnType.is(TyKind::Result))
+        return "take the value out first with " + caught +
+               " (`?` needs a function that returns a Result)";
+    return "take the value out first with " + declared + "?;` or " + caught;
 }
 
 } // namespace saqut::compiler
