@@ -16,6 +16,7 @@ thread'ler sürer), **program ölür** (çıkış kodu 101 ya da sinyal).
 | `main` ölen thread'in kanala yazmasını bekliyor, başka çalışan yok | **program ölür** (101): `all green threads are asleep (deadlock)` | thread'den `Result` gönder; panic'e bırakma |
 | Aynısı, ama başka bir thread ağda bekliyor (`accept`) | **kimse ölmez, `main` sonsuza kadar bekler**: kilitlenme görülmez | aynı |
 | Başlatılan ayrı süreç çöker (`startProcess`, `exec`) | **hata bile değil**: çıkış kodu gelir, program sürer | kodu denetle |
+| `https://` isteğinde sertifika kabul edilmez, el sıkışma başarısız, bağlantı `close_notify`'sız ve gövde bitmeden kesilir, OpenSSL yok | **hata**: `Result` döner; program sürer, `http://` çalışır | iletiyi oku; kendi sertifikan için `certificates` |
 
 ## `extern` ile C kütüphanesi (TASARIM; kod 2.0'dan sonra yazılacak, denenmedi)
 
