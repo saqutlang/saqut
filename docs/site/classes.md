@@ -326,6 +326,109 @@ iteronevar.sqt:39:5: error: `Team` gives a key and a value in each round [TypeMi
   hint: write a name for the key and one for the value
 ```
 
+## static: members of the class itself
+
+So far every field and method belonged to an object: you made one with `new` and then asked it. A member marked `static` belongs to the class itself. You need no object, and you reach it with the name of the class: `Temperature.freezing`, `Temperature.describe(5)`.
+
+There are two kinds: a `static` method (a function that lives in a class) and a `static const` (a value that never changes).
+
+```saqut title="temperature.sqt"
+class Temperature {
+    public static const freezing : int = 0;
+
+    public static string describe(degrees : int) {
+        if (degrees <= Temperature.freezing) {
+            return "ice";
+        }
+        return "water";
+    }
+}
+
+int main() {
+    print(Temperature.freezing);
+    print(Temperature.describe(-3));
+    print(Temperature.describe(20));
+    return 0;
+}
+```
+
+```text output
+0
+ice
+water
+```
+
+Write the class name even inside the class (`Temperature.freezing`, not `freezing`). A `static` method has no `this`, because there is no object.
+
+A common use is to decide how objects are made. A constructor marked `private` can be used only inside its class (and one marked `protected` also by child classes), so a `static` method of the class is the way to get an object:
+
+```saqut title="settings.sqt"
+class Settings {
+    private size : int;
+
+    private Settings(size : int) {
+        this.size = size;
+    }
+
+    public static Settings small() {
+        return new Settings(10);
+    }
+
+    public int getSize() {
+        return this.size;
+    }
+}
+
+int main() {
+    let s : Settings = Settings.small();
+    print(s.getSize());
+    return 0;
+}
+```
+
+```text output
+10
+```
+
+Writing `new Settings(10)` outside the class is still an error:
+
+```saqut title="private_constructor.sqt"
+class Settings {
+    private Settings() {
+    }
+}
+
+int main() {
+    let s = new Settings();
+    return 0;
+}
+```
+
+```text error
+private_constructor.sqt:7:13: error: the constructor of `Settings` is private [InvalidOperandType]
+```
+
+`public`, `private` and `protected` mean the same as for other members, and `private` is what you get when you write nothing. `static` comes after them: `public static`. A generic class can have `static` methods, and you write the type when you call one: `Box<int>.empty()`. It cannot have a `static const`.
+
+A `static` member is not passed on to child classes: write the name of the class that declares it. It also cannot be `virtual` or `override`.
+
+A `static const` follows the rules of a `const` at the top of a file. There is no `static` variable: for a value that changes, write a `let` at the top of the file.
+
+```saqut title="variable.sqt"
+class Counter {
+    static count : int = 0;
+}
+
+int main() {
+    return 0;
+}
+```
+
+```text error
+variable.sqt:2:5: error: a class has no `static` variables, only `static const` and `static` functions [UnsupportedSyntax]
+hint: write `static const`, or for a value that changes a file-level `let`
+```
+
 ## Common mistakes
 
 ```saqut title="private.sqt"
@@ -383,65 +486,6 @@ int main() {
 ```text error
 missing.sqt:5:1: error: `Square` does not implement `Shape.area` [TypeMismatch]
 hint: add a public method with the same signature
-```
-
-A constructor marked `private` can be used only inside its class, and one marked `protected` also by child classes. saQut has no `static` members yet, so for now no object can be made from a class with a `private` constructor:
-
-```saqut title="settings.sqt"
-class Settings {
-    private Settings() {
-    }
-}
-
-int main() {
-    let s = new Settings();
-    return 0;
-}
-```
-
-```text error
-settings.sqt:7:13: error: the constructor of `Settings` is private [InvalidOperandType]
-```
-
-There are no `static` members: a word such as `static` is reserved.
-
-```saqut title="static.sqt"
-class Counter {
-    static int next() {
-        return 1;
-    }
-}
-
-int main() {
-    return 0;
-}
-```
-
-```text error
-static.sqt:2:5: error: `static` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
-hint: there are no static members: instead of a static method write a function at file level (outside the class), instead of a static field a file-level `let` or `const`
-```
-
-Instead of a static method, write a function outside the class; instead of a static field, a `let` or `const` at the top of the file:
-
-```saqut title="nostatic.sqt"
-let count = 0;
-
-int next() {
-    count += 1;
-    return count;
-}
-
-int main() {
-    print(next());
-    print(next());
-    return 0;
-}
-```
-
-```text output
-1
-2
 ```
 
 ## Printing an object

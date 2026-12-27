@@ -31,6 +31,7 @@ bool canConstruct(const compiler::ModuleScope &module, const std::string &name,
 
 void valueMembers(CompletionItems &items, const compiler::CheckedProgram &checked,
                   const compiler::Probe &probe);
+void staticMembers(CompletionItems &items, const compiler::Probe &probe);
 void typeMembers(CompletionItems &items, const compiler::CheckedProgram &checked,
                  compiler::Ty type);
 void fieldNames(CompletionItems &items, compiler::Ty type);

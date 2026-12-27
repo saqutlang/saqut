@@ -94,7 +94,12 @@ std::unordered_set<std::string_view> readGenericNames(const std::vector<Token> &
 bool Parser::atExplicitTypeArguments(std::string_view name) const {
     bool expressions = false;
     size_t end = typeListEnd(tokens_, position_, expressions);
-    if (end == 0 || end >= tokens_.size() || tokens_[end].kind != TokenKind::LeftParen)
+    if (end == 0 || end >= tokens_.size())
+        return false;
+    // `Box<int>.empty()`: no comparison goes on with `.`, so this has one reading
+    if (tokens_[end].kind == TokenKind::Dot)
+        return true;
+    if (tokens_[end].kind != TokenKind::LeftParen)
         return false;
     // mutation 970: two comparisons are read as type arguments
     return !expressions || genericNames_.count(name) != 0 || compilerMutation() == 970;
@@ -104,7 +109,7 @@ bool Parser::atExplicitTypeArguments(std::string_view name) const {
 const SyntaxNode *Parser::parseExplicitTypeArguments(const SyntaxNode *name) {
     SyntaxNode *generic = makeNodeSpan(NodeKind::Name, name->span, name->text);
     parseTypeArguments(generic);
-    return parseCallArguments(generic);
+    return at(TokenKind::Dot) ? generic : parseCallArguments(generic);
 }
 
 } // namespace saqut::frontend

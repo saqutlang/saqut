@@ -105,6 +105,9 @@ std::vector<Completion> listCompletions(const compiler::CheckedProgram &checked)
     case Probe::Kind::TypeMember:
         typeMembers(items, checked, probe.subject);
         break;
+    case Probe::Kind::StaticMember:
+        staticMembers(items, probe);
+        break;
     case Probe::Kind::Name:
         names(items, probe);
         break;

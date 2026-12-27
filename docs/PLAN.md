@@ -63,7 +63,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
    - **`run`:** testler `main`'den önce koşar, toplam süre sınırı vardır (öneri 1 sn), geçerse sessizdir. Bedeli: test kodu her `run`'da derlenir; ölçülmeden açılmaz.
    - **Etkileri:** formatter, LSP (belge simgesi, blok içinde tamamlama), `check` (test bloklarını da denetler), `ir`, hata ayıklayıcı ve eklentinin renkleri bloğu tanımalı; yalnız testin kullandığı `import`, `build`'de uyarı vermemeli.
    - **Açık (kullanıcıya):** blokta aynı imzayla yazılan `writeFile` gerçeğinin yerine geçsin mi? Kullanıcı fikri önerdi, aynı mesajda "çok zorlama, unut" dedi. Her test ayrı süreçte olunca karışma derdi kalkar, yapılabilir hâle gelir. İlk sürüme girmez.
-   **Linter (2.1, K-183; kod yok):** ilk kurallar: hiç okunmayan yerel, boşuna `let x = f() catch …`, kullanılmayan `import`, erişilemeyen kod. Uyarıdır, `run`'ı durdurmaz; `check` ve editör gösterir, düzeltmesi editörde tek tuş. Adı `_` ile başlayan sayılmaz (öneri). Ayrı komuttur: `saqut lint` (K-186); buradaki dört kural `check`'in uyarısıdır, `lint`'in kuralları planlanacak. Önce std, `examples/` ve site örnekleri temizlenir.
+   **Linter (2.1, K-183; üç kural `check`'te yazıldı, `let x = f() catch …` kuralı yazılmadı, düzeltme tuşu yok):** ilk kurallar: hiç okunmayan yerel, boşuna `let x = f() catch …`, kullanılmayan `import`, erişilemeyen kod. Uyarıdır, `run`'ı durdurmaz; `check` ve editör gösterir, düzeltmesi editörde tek tuş. Adı `_` ile başlayan sayılmaz (öneri). Ayrı komuttur: `saqut lint` (K-186); buradaki dört kural `check`'in uyarısıdır, `lint`'in kuralları planlanacak. Önce std, `examples/` ve site örnekleri temizlenir.
    **Formatter (2.1, K-183; kod yok):** tek stil, ayar yok (öneri). `tests/`'teki ayrıştırıcı altın testinin `fmt`'i (`fmt(fmt(x)) == fmt(x)`) başlangıçtır; eksiği yorumlar ve boş satırlar. Yarım ya da hatalı dosyaya dokunmaz. Komut yazımı kullanıcıya.
    **Bench'te kısa programın payları (`tui` dalı, 2026-12-26):** ilk örnek hemen istenir, kaç kez koşacağını kullanıcı seçer (K-184); 1,3 ms'lik `examples/table.sqt` ~1000 koşuda 60–90 kendi örneği verir, paylar koşudan koşuya 20–35 arası oynar. *Not, gerekirse:* daha sık örnek için işlemcinin sayacı (`perf_event_open`, bu makinede saniyede 79 000'e kadar; her sistemde açık değildir), o da yoksa laboratuvarın sayımı.
 4. **İyileştirme özeti, grafikle.**
@@ -191,8 +191,6 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - **beta.1 yayımlandı (2026-12-24):** `v2.0.0-beta.1`, commit `6e2f112`; paket, eklenti 0.2.3 ve SHA256SUMS sürümde; README güncel. Site `v2` dalında hazır, yüklemesini kullanıcı yapar. Sırada (beta sonrası, dallarda hazır ya da sürüyor): küçük eksikler, `decimal` yuvaları, harf okuma, dizi döngüleri, çok çekirdek zamanlayıcı (birleşmeden önce TSan); sonra bulunan hatalar ve rc.
 - **beta.2 (2026-12-25, kullanıcı: "hemen derlesin, paketlesin ve release alsın"):** beta.1'den sonra birleşen her şey. Kaynak açılırken ölen thread'in sızıntısı, sondaki virgül ve `run`/`build` uyarıları `uyari-virgul` dalında, bu sürümde yok.
 - **Tanı eksikleri (2026-12-24):** dördü bitti ve birleşti (`var`/`def` ipuçları, `check` import ipucu, bilinmeyen tip, `[1, 2].map(...)`). Kalan küçükler: yazım hatasında "did you mean"; `for (var i = 0; ...)` doğru ipucundan sonra üç ek hata daha yazıyor; `run` uyarıları göstermiyor.
-- **`static` gelene kadar** `private` kurucusu olan sınıftan nesne üretilemez; `static` işinde hatırlanacak.
-- **`static` (beta'dan sonra; zamanı kullanıcıyla konuşuldu, 2026-12-23):** mimarın önerisi beta'dan sonraki ilk dil özelliği olması ve yalnız `static` metot ile `static const`; değişebilen `static` alan yok (dosya düzeyinde `let` var). Kapsam ve yazım başlamadan önce kullanıcıya sorulur. `static` zaten ayrılmış sözcük, sonradan eklemek kod bozmaz.
 - **Şimdi (2026-12-24):** TCP ve HTTP sunucusu bitti (kullanıcının sırası). Yeni optimizasyon işi açılmaz. JSON, XML ve CSV başladı (`json`, `xml`, `csv` dalları); sonra TLS (OpenSSL, `dlopen`).
 - **`saqut docs` denemesi (kullanıcının isteği, 2026-12-24):** Sonnet 5.6 low, yalnız `saqut docs` okuyarak JSON çözen ve yazan bir kütüphane yazdı (476 satır, kendi 59 denetimi geçiyor; `saqut-laboratory/belge-denemesi`). İlk derlemede altı hatanın altısı metindeki tek `{` idi; belgede yoktu, yazıldı. `json.sqt`'te hiç `catch` yok, hata hep `?` ile çıkıyor. Kaçış yolu `??`: dört yerde `indexOf(x) ?? -1` ile `null` gizli sayıya çevrildi (belge sayfası `opt`'un `if` ile açılışını `indexOf` örneğiyle göstermeli).
   - Bulduğu derleyici hatası: bozuk UTF-8'de `for..in`, `length` ve `at` ile uyuşmuyor (`harf-dongusu` dalı).
@@ -412,8 +410,8 @@ Modül sayfaları bir fonksiyonun ne aldığını ve ne verdiğini tam yazmıyor
 
 Hepsi `2.0.1` dalına birleşir (K-189).
 
-1. **Laboratuvar (Profiling sayfası):** `tui` dalındaki iş `2.0.1`'e girer; adımlar yukarıdaki "Laboratuvar" maddesinde.
-2. **Formatter:** tek stil, ayar yok; örnek `pseudo/` (K-187). Oradaki 66 dosyadan çıkan düzen:
+1. **Laboratuvar (Profiling sayfası), bitti:** `tui` dalındaki iş `2.0.1`'e girer; adımlar yukarıdaki "Laboratuvar" maddesinde.
+2. **Formatter, bitti:** tek stil, ayar yok; örnek `pseudo/` (K-187). Oradaki 66 dosyadan çıkan düzen:
    - 4 boşluk girinti, sekme yok; `{` satır sonunda, `} else {` aynı satırda; `if (`, `for (`, `while (`, `switch (` boşlukla.
    - `ad : Tip` (iki yanda boşluk), virgülden sonra boşluk, işleçlerin iki yanında boşluk; `import { a, b }` boşluklu, struct değeri `{x = 1, y = 2}` bitişik.
    - Tek ifadelik lambda ve `yield` bloğu tek satırda kalabilir: `bool(n : int) { return n > 5; }`; `if`, döngü ve fonksiyon gövdesi her zaman alt satıra açılır.
@@ -422,13 +420,17 @@ Hepsi `2.0.1` dalına birleşir (K-189).
    - Üst üste en çok bir boş satır; yazılanın sırası ve yorumların metni değişmez, uzun yorum bölünmez.
    - Kabul testleri: `fmt(fmt(x)) == fmt(x)`; `pseudo/`, `std/` ve `examples/` biçimlendirilince üretilen kod aynı kalır; yorum kaybolmaz; hatalı dosyaya dokunulmaz.
    - **Komut (kullanıcı onayladı, 2026-12-27):** `saqut fmt app.sqt` dosyayı doğrudan düzeltir; `saqut fmt klasör` içindeki bütün `.sqt` dosyalarını; `saqut fmt --check` değiştirmez, düzeni bozuk dosyaları söyler. Editörde "Belgeyi Biçimlendir" aynı işi yapar.
-3. **Linter:** `saqut lint`, kodun görünüşüne bakar; mekanik sorunlar `saqut check`'tedir (K-186).
+3. **Linter, bitti:** `saqut lint`, kodun görünüşüne bakar; mekanik sorunlar `saqut check`'tedir (K-186).
    - **`lint`'in ilk kuralları (kullanıcı onayladı, 2026-12-27):** adlar (class ve struct büyük, değişken ve fonksiyon küçük harfle başlar); çok uzun fonksiyon ve dosya, çok parametre; üst üste binen `if` ve döngüler; `x == true`, `return`'den sonraki `else`, yorum satırına alınmış kod. Sınır sayıları planlanırken belirlenir.
    - **`check` LLVM'in iyileştirmesine kadar derler (kullanıcı, 2026-12-27).** Hata varsa LLVM'e gidilmez. Bugün `ir --why`, `benchmark/algorithms/*/v2.sqt` ve `examples/*.sqt` üzerinde 725 "yapılamadı" notu veriyor; 258'i "fonksiyon büyük, gömülmedi".
-   - **Öneri, sorun sayılacaklar:** döngünün her turunda yeniden okunan değer; en iç döngüde vektörleşmeyi engelleyen çağrı; dizi döngüsünü ortadan bırakan çıkış. Ölçüt: kullanıcı kodunu değiştirerek düzeltebilmeli. Sayılmayacaklar: büyük ya da özyineli fonksiyonun gömülmemesi, LLVM'in "hızlanmazdı" dediği döngü. Liste gerçek programlarda denenip kesinleşir.
+   - **Sorun sayılan not (ölçümle kesinleşti):** yalnız döngünün her turunda yeniden okunan alan ya da global. Ölçüt: kullanıcı kodunu değiştirerek düzeltebilmeli. `tools/tui`'den üç gerçek not uygulanınca süre 3,98 → 3,74 s, 1,43 → 1,31 s, 2,44 → 1,63 s (`makine/olc.sh`, döngüler deneme dosyasına kopyalandı; `examples/` ve benchmark'larda gerçek not yok). Vektörleşen, çağrılı ya da kilit alan döngüde ve dizi uzunluğunda susar.
+     - Çıkarılan "çağrı vektörleşmeyi engelliyor": gerçek programlardaki notların (`paint`, `isRunning`, özyineli `build`) önerisi uygulanamıyor ya da programı bozuyordu.
+     - Çıkarılan "erken çıkış": yapay örnekte 0,56 → 0,15 s, gerçek tek örneğinde (UTF-8 çözme) 0,12 → 0,12 s; üç gerçek not bulunamadı.
+     - Sayılmayanlar: büyük ya da özyineli fonksiyonun gömülmemesi, LLVM'in "hızlanmazdı" dediği döngü.
+     - `run`'da notun derleme bedeli yaklaşık %6 (1–4 ms), yalnız adayı olan programda; kabul edildi.
    - **Dikkat:** çağrılmayan fonksiyon ve hiç kullanılmayan generic için kod üretilmez, `main`'siz dosyada `export` edilenler kök sayılmalı. LLVM notları yalnız `run` ve `check`'te görünür, editörde hiç görünmez (kullanıcı, 2026-12-27); editör LLVM çalıştırmaz, hata ve uyarıları bugünkü gibi gösterir. `run`'da stderr'e yazılır, programın çıktısına karışmaz.
-   - **Durum (`lint` dalı):** üç dilim yazıldı. Döngü notlarından yalnız "her turda yeniden okunan alan ya da global" gösteriliyor (vektörleşen döngüde, çağrılı döngüde ve dizi uzunluğunda susar). *Açık soru:* "çağrı vektörleşmeyi engelliyor" gerçek programlarda düzeltilebilir bir not vermedi (`paint`, `isRunning`, özyineli `build`); "ortadan çıkış" yalnız yapay örnekte hızlandırdı (3,7 kat), gerçek tek örneğinde (UTF-8 çözme) süre değişmedi. İkisi de çıkarıldı; geri istenirse koşulları konuşulacak. *Açık soru:* bir `lint` kuralını satırda susturma yazımı. *Açık:* `tests/language` içindeki "sqt programlarında hiçbir tanı yok" sınaması yeni uyarılar yüzünden 175 programda düşüyor.
-4. **`static`:** yalnız fonksiyon ve `static const`; değişebilen `static` alan yok (K-188).
+   - **Durum, bitti** (`lint` dalı). `check`: kullanılmayan yerel, kullanılmayan `import`, erişilemeyen kod; `saqut lint` ilk kurallarıyla. *Açık soru (kullanıcıya sorulacak):* bir `lint` kuralını satırda susturma yazımı.
+4. **`static`, bitti** (K-190).
 5. **`defer`**
 6. **OpenSSL ile HTTPS:** OpenSSL bizimle gelir, `extern` ile bağlanır; sistemde varsa sistemdeki, yoksa bizdeki kullanılır (K-188).
 7. **Derlenmiş std önbelleği:** o işlemci için bir kez derlenir, diskte saklanır (K-188).

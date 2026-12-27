@@ -55,8 +55,8 @@ void judge(LintFile &file, const std::vector<CommentLine> &block) {
         ++lines;
         code += std::string(line) + "\n";
     }
-    // mutation 1290: one line is enough
-    if (lines < (compilerMutation() == 1290 ? 1 : 2) || !parses(code))
+    // mutation 1371: one line is enough
+    if (lines < (compilerMutation() == 1371 ? 1 : 2) || !parses(code))
         return;
     file.report(block.front().offset, "commented-code",
                 std::to_string(lines) + " lines of commented out code; delete them");
@@ -105,8 +105,8 @@ void checkCommentedCode(LintFile &file) {
             continue;
         }
         bool documentation = token.documentation || token.text.starts_with("/**");
-        // mutation 1291: documentation comments are judged like the others
-        if (!alone || (documentation && compilerMutation() != 1291)) {
+        // mutation 1372: documentation comments are judged like the others
+        if (!alone || (documentation && compilerMutation() != 1372)) {
             close();
             alone = false;
             continue;

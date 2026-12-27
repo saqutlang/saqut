@@ -70,8 +70,8 @@ class SiteReader {
         site.begin = place(loop.span.begin);
         site.end = place(loop.span.end);
         // A value read under a lock taken on every turn must not be copied out of the loop.
-        // mutation 1271: a call hides nothing; 1293: a lock hides nothing
-        if ((!calls || compilerMutation() == 1271) && (!locks || compilerMutation() == 1293))
+        // mutation 1271: a call hides nothing; 1374: a lock hides nothing
+        if ((!calls || compilerMutation() == 1271) && (!locks || compilerMutation() == 1374))
             noteReads(nodes, rebound, site);
         if (site.reads.empty())
             return;

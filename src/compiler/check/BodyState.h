@@ -56,6 +56,7 @@ struct BodyState {
     std::vector<Symbol *> lateLocals;   // late locals in scope, in declaration order
     std::vector<LambdaContext> lambdas; // lambdas being checked, innermost last
     StructInfo *currentClass = nullptr; // the class of the method being checked (also in lambdas)
+    bool staticContext = false;         // in a `static` member: there is no `this`
     std::vector<TypeParameterInfo *> typeParameters; // the type parameters in scope
     int lockDepth = 0;          // inside `lock` blocks `copy` is a value (K-121/13)
     bool sharingGlobal = false; // in the initializer of a module `const`

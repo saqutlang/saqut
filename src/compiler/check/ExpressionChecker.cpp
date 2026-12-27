@@ -165,10 +165,12 @@ Ty ExpressionChecker::checkName(const SyntaxNode &node, bool functionAllowed) {
         return record(node, Ty::Error);
     }
     if (symbol == nullptr) {
-        bool field = body_.currentClass != nullptr &&
-                     body_.currentClass->fieldIndex(std::string(node.text)) >= 0;
-        report(DiagnosticCode::UndefinedName, node, "unknown name `" + std::string(node.text) + "`",
-               field ? "a field is reached with `this." + std::string(node.text) + "`" : "");
+        std::string name(node.text);
+        bool field = body_.currentClass != nullptr && !body_.staticContext &&
+                     body_.currentClass->fieldIndex(name) >= 0;
+        std::string hint = field ? "a field is reached with `this." + name + "`"
+                                 : check_.members.staticMemberHint(body_.currentClass, name);
+        report(DiagnosticCode::UndefinedName, node, "unknown name `" + name + "`", hint);
         return record(node, Ty::Error);
     }
     if (symbol->type.is(TyKind::Function) && !functionAllowed &&
@@ -191,6 +193,8 @@ Ty ExpressionChecker::checkName(const SyntaxNode &node, bool functionAllowed) {
 // A call by name or through a member.
 Ty ExpressionChecker::checkCallExpression(const SyntaxNode &node) {
     if (node.children[0]->kind == NodeKind::Member) {
+        if (StructInfo *type = check_.members.classNamed(*node.children[0]->children[0]))
+            return record(node, check_.calls.checkStaticCall(node, *type));
         Ty result = check_.members.checkMethodCall(node);
         if (node.children[0]->text == "onMessage" && result != Ty::Error) {
             auto channel = program_.types.find(node.children[0]->children[0]);

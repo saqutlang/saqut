@@ -22,8 +22,8 @@ int lintOne(const std::string &path) {
     frontend::DiagnosticSink sink;
     auto source = frontend::SourceFile::load(path, std::move(content), sink);
     frontend::SyntaxTree tree = frontend::parseSourceUnit(source, sink);
-    // mutation 1292: a file that does not parse is judged all the same
-    if (sink.errorCount() != 0 && compilerMutation() != 1292) {
+    // mutation 1373: a file that does not parse is judged all the same
+    if (sink.errorCount() != 0 && compilerMutation() != 1373) {
         for (const frontend::Diagnostic &diagnostic : sink.diagnostics())
             std::fprintf(stderr, "%s\n", frontend::formatDiagnostic(diagnostic, source).c_str());
         return 2;

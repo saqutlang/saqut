@@ -81,6 +81,9 @@ Site calledFrom(const Recorder &recorder) {
     return nullptr;
 }
 
+// A thread that has no function open: before its first one or after its last one.
+constexpr char kNoFunction[] = "\tstart or end of the thread";
+
 } // namespace
 
 Site placeOf(Session &session, const Recorder &recorder) {
@@ -95,7 +98,10 @@ Site placeOf(Session &session, const Recorder &recorder) {
     thread_local std::map<std::tuple<Site, uint32_t, Site>, Site> known;
     Site &joined = known[{line, number, site}];
     if (!joined) {
-        std::string text = line ? line : "\t(unknown place)";
+        // a thread of the library alone: its function there
+        if (!line && number == kRootNumber)
+            number = functionOf(recorder, false);
+        std::string text = line ? line : kNoFunction;
         if (number != kRootNumber)
             text = session.definitions[number];
         if (site)
@@ -153,10 +159,22 @@ double ticksSoFar(const Session &session) {
     return rate > 0 ? rate : 1;
 }
 
+// Where a thread that was made to give up the processor was: no line is known there, the function
+// is. Nothing is allocated: the thread was stopped in the middle of its own code.
+Site preemptedPlace(const Session &session, const Recorder &recorder) {
+    uint32_t number = functionOf(recorder, true);
+    if (number == kRootNumber)
+        number = functionOf(recorder, false);
+    return number == kRootNumber ? kNoFunction : session.definitions[number].c_str();
+}
+
 // Into the shard of the calling OS thread.
 void addWait(Session &session, Recorder &recorder, uint64_t start, uint64_t duration,
              bool preempted, bool unfinished) {
     Wait wait{WaitKind::Preempted, nullptr, nullptr, start, duration, &recorder.origin, unfinished};
+    // mutation 1200: where a preempted thread was is not said
+    if (preempted && compilerMutation() != 1200)
+        wait.site = preemptedPlace(session, recorder);
     if (!preempted) {
         wait.kind = waitKindOf(session.program.entries[recorder.operation].name);
         wait.object = recorder.object;

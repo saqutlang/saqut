@@ -251,17 +251,24 @@ TEST(reserved_word_hints) {
                 return diagnostic.suggestion;
         return std::string("no diagnostic");
     };
-    const char *statics[] = {"static int x;",
-                             "static int f() { }",
-                             "export static int f() { }",
-                             "void f() { static let a : int = 1; }",
-                             "class A { static x : int; }",
-                             "class A { public static int f() { } }",
-                             "class A { public { static int f() { } } }",
-                             "struct S { static x : int; }",
-                             "class A { virtual static int f() { } }"};
-    for (const char *source : statics)
-        CHECK(hintOf(source).starts_with("there are no static members"));
+    const std::pair<const char *, const char *> statics[] = {
+        {"static int x;", "`static` marks a member of a class"},
+        {"static int f() { }", "`static` marks a member of a class"},
+        {"export static int f() { }", "`static` marks a member of a class"},
+        {"void f() { static let a : int = 1; }", "`static` marks a member of a class"},
+        {"class A { static x : int; }", "write `static const`"},
+        {"class A { static let x : int = 1; }", "write `static const`"},
+        {"struct S { static x : int; }", "a struct has no `static` members"},
+        {"interface I { static int f(); }", "an interface has no `static` members"},
+        {"class A { virtual static int f() { } }", "remove `virtual`"},
+        {"class A { static override int f() { } }", "remove `virtual`"},
+        {"class A { static struct S { } }", "`static` is written before"}};
+    for (const auto &[source, start] : statics)
+        CHECK(hintOf(source).starts_with(start));
+    for (const char *source :
+         {"class A { public static int f() { } }", "class A { public { static int f() { } } }",
+          "class A { static const n : int = 1; }"})
+        CHECK_EQ(parseUnit(source).sink.errorCount(), 0u);
     const std::pair<const char *, const char *> words[] = {
         {"virtual int f() { }", "`virtual` and `override`"},
         {"override int f() { }", "`virtual` and `override`"},
@@ -282,7 +289,7 @@ TEST(reserved_word_hints) {
     CHECK_EQ(hintOf("class A { T get<T>() { } }"), std::string(""));
 }
 
-// A word the language has is only misplaced; `static` and `unsafe` have no construct.
+// A word the language has is only misplaced; `unsafe` has no construct.
 TEST(reserved_word_messages) {
     auto messageOf = [](const std::string &source) {
         Parsed parsed = parseUnit(source);
@@ -301,11 +308,12 @@ TEST(reserved_word_messages) {
         {"class A { super(); }", "super"},
         {"weak x;", "weak"},
         {"in x;", "in"},
+        {"static x;", "static"},
     };
     for (const auto &[source, word] : misplaced)
         CHECK_EQ(messageOf(source),
                  "`" + std::string(word) + "` cannot be written here; the construct is skipped");
-    for (const char *word : {"static", "unsafe"})
+    for (const char *word : {"unsafe"})
         CHECK_EQ(messageOf(std::string(word) + " x;"),
                  "`" + std::string(word) +
                      "` is reserved and not supported yet; the construct is skipped");

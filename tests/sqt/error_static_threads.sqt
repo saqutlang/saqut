@@ -1,0 +1,28 @@
+// Spawned code reaches a `static const` under the rules of a file level const (K-121/11).
+class Shared {
+    public static const list : int[] = [1];
+    public static const queue : channel<int> = channel<int>(1);
+    public static const word : string = "ok";
+
+    public static void bad(out : channel<int>) {
+        out.send(Shared.list.length);
+        Shared.queue.send(1);
+        print(Shared.word);
+    }
+
+    public static int plain() {
+        return 1;
+    }
+}
+
+int main() {
+    let out : channel<int> = channel<int>(1);
+    spawn Shared.bad(out);
+    spawn Shared.plain();
+    spawn Shared.missing();
+    return 0;
+}
+// ERROR: 21:5: error: `spawn` needs a `void` function, `Shared.plain` returns `int` [SpawnNotVoid]
+// ERROR: 22:11: error: `Shared` has no static member `missing` [UndefinedName]
+// ERROR: 8:18: error: global `Shared.list` cannot be used by spawned code; `share` it or use `mutex` [GlobalFromThread]
+// ERROR: 9:9: error: global `Shared.queue` cannot be used by spawned code; use `atomic` or `mutex` [GlobalFromThread]

@@ -24,6 +24,13 @@ class MemberChecker : private CheckerPart {
     StructInfo *genericClassNamed(const frontend::SyntaxNode &type);
     Ty checkSuperCall(const frontend::SyntaxNode &node);
     static std::string fieldList(const StructInfo &info);
+    // `static` members (StaticAccess.cpp)
+    StructInfo *classNamed(const frontend::SyntaxNode &node) const;
+    static std::string staticMemberHint(const StructInfo *type, const std::string &name);
+    void reportNoStaticMember(const frontend::SyntaxNode &node, StructInfo &type);
+    std::optional<MemberSignature> staticValue(const frontend::SyntaxNode &node, StructInfo &type,
+                                               bool asCall, bool writes);
+    bool visible(const std::string &access, const StructInfo *owner) const;
     // the type of a value a method is called on
     Ty receiverType(const frontend::SyntaxNode &object);
 
@@ -52,7 +59,6 @@ class MemberChecker : private CheckerPart {
     Ty typeNameOf(const frontend::SyntaxNode &node) const;
     std::optional<MemberSignature> enumMember(const frontend::SyntaxNode &node, Ty type,
                                               bool asCall);
-    bool visible(const std::string &access, const StructInfo *owner) const;
     void checkConstructorAccess(const frontend::SyntaxNode &node, const StructInfo &type,
                                 bool isSuper);
     Ty checkClassField(const frontend::SyntaxNode &node, Ty base, bool writes);

@@ -15,14 +15,15 @@ using frontend::NodeKind;
 using frontend::SyntaxNode;
 
 // The members of a class in source order, a group's members with the group's access level.
-static void collectMembers(const SyntaxNode &node, std::string_view access,
-                           std::vector<std::pair<const SyntaxNode *, std::string>> &out) {
+void TypeDeclarer::collectMembers(const SyntaxNode &node, std::string_view access,
+                                  ClassMembers &out) {
     for (const SyntaxNode *child : node.children) {
         if (child->kind == NodeKind::MemberGroup) {
             collectMembers(*child, child->access, out);
             continue;
         }
-        if (child->kind != NodeKind::Field && child->kind != NodeKind::Method)
+        if (child->kind != NodeKind::Field && child->kind != NodeKind::Method &&
+            child->kind != NodeKind::Const)
             continue;
         // the written level: what "nothing written" means differs between members and constructors
         out.push_back({child, std::string(access.empty() ? child->access : access)});
@@ -76,13 +77,16 @@ void TypeDeclarer::resolveClass(StructInfo &info) {
         details.fieldOwner = base.classInfo->fieldOwner;
         details.fieldDefaults.assign(base.fields.size(), nullptr); // the base constructor sets them
     }
-    std::vector<std::pair<const SyntaxNode *, std::string>> members;
+    ClassMembers members;
     collectMembers(*info.node, "", members);
     for (const auto &[member, access] : members)
         if (member->kind == NodeKind::Field)
             declareClassField(info, *member, access.empty() ? "private" : access);
     for (const auto &[member, access] : members)
-        if (member->kind == NodeKind::Method)
+        // `static` functions are declared with the module's functions (StaticDeclarations.cpp);
+        // a `static` constructor is reported here
+        if (member->kind == NodeKind::Method &&
+            (member->modifier != "static" || member->children[0]->kind == NodeKind::Missing))
             declareMethod(info, *member, access);
     if (!details.isInterface)
         checkClassContracts(info);

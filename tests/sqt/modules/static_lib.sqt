@@ -1,0 +1,17 @@
+export class Library {
+    public static const table : int[] = [1, 2, 3];
+    public static const made : int = Library.compute();
+    public static const later : Library = new Library();
+    private static const hidden : int = 3;
+
+    private Library() {
+    }
+
+    private static int compute() {
+        return 40 + Library.hidden;
+    }
+
+    public static int get() {
+        return Library.made;
+    }
+}

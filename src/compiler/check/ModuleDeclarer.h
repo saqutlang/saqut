@@ -49,7 +49,21 @@ class ModuleDeclarer : private CheckerPart {
                     const std::string &name, const std::string &alias);
     void importValue(const frontend::SyntaxNode &specifier, const ModuleScope &from,
                      const std::string &name, const std::string &alias);
-    std::unique_ptr<FunctionInfo> resolveSignature(const frontend::SyntaxNode &node);
+    // `inherited`: the type parameters of the class of a `static` function
+    std::unique_ptr<FunctionInfo>
+    resolveSignature(const frontend::SyntaxNode &node,
+                     const std::vector<TypeParameterInfo *> &inherited = {});
+    // False (reported): `overloads` already has a function these arguments would pick.
+    bool fitsOverloads(const FunctionInfo &info, const std::vector<FunctionInfo *> &overloads,
+                       const frontend::SyntaxNode &node);
+    ModuleValueInfo &createModuleValue(const frontend::SyntaxNode &declarator,
+                                       const std::string &name, bool isConst);
+    // StaticDeclarations.cpp
+    void declareStaticMembers(const frontend::SyntaxNode &node);
+    void declareStaticFunction(StructInfo &info, const frontend::SyntaxNode &member,
+                               const std::string &access);
+    void declareStaticConst(StructInfo &info, const frontend::SyntaxNode &declarator,
+                            const std::string &access);
     void registerOverload(std::unique_ptr<FunctionInfo> info, const frontend::SyntaxNode &node);
 
     TypeResolver &types_;

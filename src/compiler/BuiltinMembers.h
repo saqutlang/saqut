@@ -28,6 +28,7 @@ enum class BuiltinMember {
     StructField,      // not built in: a user struct's field (TypedProgram::fieldIndices)
     ClassMethod,      // not built in: a class or interface method (TypedProgram::methodCalls)
     EnumValue,        // `Color.Red` (TypedProgram::enumValues)
+    StaticValue, // `Class.name`, a `static const`
     EnumFrom,         // `Color.from(n : int) : Result<Color>`
     ValueText,        // `toString()` of an enum or an opt (emit/TextEmitter.cpp)
     ErrorStack,       // `e.stack` of the built-in Error: the text of its path (K-169)

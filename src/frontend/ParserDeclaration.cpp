@@ -326,7 +326,11 @@ SyntaxNode *Parser::parseStruct() {
         while (!at(TokenKind::RightBrace) && !atEnd()) {
             size_t mark = progressMark();
             size_t memberBegin = current().span.begin;
-            if (isReservedKeyword(current().kind)) {
+            if (at(TokenKind::Static)) {
+                node->children.push_back(parseUnsupported(
+                    "`static` in a struct is",
+                    "a struct has no `static` members: write it in a class"));
+            } else if (isReservedKeyword(current().kind)) {
                 node->children.push_back(
                     parseUnsupported("`" + std::string(current().text) + "` is reserved and"));
             } else if (at(TokenKind::Identifier) && lookahead(1).kind == TokenKind::LeftParen) {
@@ -428,8 +432,8 @@ SyntaxNode *Parser::parseMemberGroup() {
 // Modifiers in this order (DECISIONS.md L-7.9): access, then `virtual` or `override`.
 SyntaxNode *Parser::parseClassMember(bool insideGroup) {
     size_t begin = current().span.begin;
-    bool modifierWord =
-        at(TokenKind::Protected) || at(TokenKind::Virtual) || at(TokenKind::Override);
+    bool modifierWord = at(TokenKind::Protected) || at(TokenKind::Virtual) ||
+                        at(TokenKind::Override) || at(TokenKind::Static);
     if ((isReservedKeyword(current().kind) && !modifierWord) || looksLikeGenericFunction())
         return parseUnsupported(isReservedKeyword(current().kind)
                                     ? "`" + std::string(current().text) + "` is reserved and"
@@ -449,6 +453,11 @@ SyntaxNode *Parser::parseClassMember(bool insideGroup) {
     std::string_view modifier;
     if (at(TokenKind::Virtual) || at(TokenKind::Override))
         modifier = advance().text;
+    if (at(TokenKind::Static)) {
+        if (!modifier.empty())
+            rejectStaticDispatch(spanOf(current()));
+        return parseStaticMember(begin, access);
+    }
     if (isReservedKeyword(current().kind))
         return parseUnsupported("`" + std::string(current().text) + "` is reserved and");
     if (at(TokenKind::Identifier) && lookahead(1).kind == TokenKind::LeftParen) {
@@ -465,6 +474,54 @@ SyntaxNode *Parser::parseClassMember(bool insideGroup) {
         error(DiagnosticCode::UnsupportedSyntax, spanOf(current()),
               "`" + std::string(modifier) + "` is only for methods");
     return parseField(begin, access, true);
+}
+
+void Parser::rejectStaticDispatch(SourceSpan span) {
+    error(DiagnosticCode::UnsupportedSyntax, span,
+          "a `static` member cannot be `virtual` or `override`: it is not inherited",
+          "remove `virtual` / `override`, or remove `static`");
+}
+
+// `[access] static Type name(...) { }` and `[access] static const name : type = value;`
+// (DECISIONS.md K-188). There is no `static` variable.
+SyntaxNode *Parser::parseStaticMember(size_t begin, std::string_view access) {
+    Token keyword = advance(); // static
+    if (at(TokenKind::Public) || at(TokenKind::Private) || at(TokenKind::Protected)) {
+        Token level = advance();
+        error(DiagnosticCode::AccessModifierMisplaced, level.span,
+              "`static` is written after the access level",
+              "write `" + std::string(level.text) + " static`");
+        access = level.text;
+    }
+    if (at(TokenKind::Virtual) || at(TokenKind::Override))
+        rejectStaticDispatch(spanOf(advance()));
+    if (at(TokenKind::Const)) {
+        SyntaxNode *constant = parseLetOrConst(true);
+        constant->modifier = "static";
+        constant->access = access;
+        constant->span.begin = begin;
+        return constant;
+    }
+    if (at(TokenKind::Let) || (at(TokenKind::Identifier) && lookahead(1).kind == TokenKind::Colon)) {
+        error(DiagnosticCode::UnsupportedSyntax, keyword.span,
+              "a class has no `static` variables, only `static const` and `static` functions",
+              "write `static const`, or for a value that changes a file-level `let`");
+        skipConstruct();
+        return makeNode(NodeKind::ErrorStatement, begin);
+    }
+    bool constructor = at(TokenKind::Identifier) && lookahead(1).kind == TokenKind::LeftParen;
+    if (constructor || looksLikeFunction()) {
+        SyntaxNode *method = parseMethod(begin, access); // a `static` constructor: the checker
+        method->modifier = "static";
+        return method;
+    }
+    if (looksLikeGenericFunction())
+        return parseUnsupported("generic method declarations are");
+    error(DiagnosticCode::UnsupportedSyntax, keyword.span,
+          "`static` cannot be written here; the construct is skipped",
+          "`static` is written before a method or a `const`");
+    skipConstruct();
+    return makeNode(NodeKind::ErrorStatement, begin);
 }
 
 // `extends Base` (one) and `implements A, B` after the class name.
@@ -516,7 +573,11 @@ SyntaxNode *Parser::parseInterface() {
         while (!at(TokenKind::RightBrace) && !atEnd()) {
             size_t mark = progressMark();
             size_t memberBegin = current().span.begin;
-            if (looksLikeFunction()) {
+            if (at(TokenKind::Static)) {
+                node->children.push_back(parseUnsupported(
+                    "`static` in an interface is", "an interface has no `static` members: write it "
+                                                   "in a class"));
+            } else if (looksLikeFunction()) {
                 SyntaxNode *method = parseMethod(memberBegin, "public");
                 if (method->children[2]->kind != NodeKind::Missing)
                     error(DiagnosticCode::UnsupportedSyntax, method->span,

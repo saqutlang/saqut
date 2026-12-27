@@ -1,0 +1,190 @@
+// `static` functions and `static const` (DECISIONS.md K-188): reached as `Class.name`, private
+// members of the class, overloads, variadics, `Result`, `spawn`, generic classes, imports, and a
+// local of the class's name, which wins.
+import { Library as L } from "modules/static_lib.sqt";
+
+class Color {
+    public static const max : int = 255;
+    public static const names : string[] = ["red", "green"];
+    private static const red : Color = new Color(1);
+    public static const frozen : string = "frozen " + Color.max.toString();
+    public static const shades : shared<int[]> = share [7, 8];
+    private level : int;
+    private bright : int = Color.max;
+
+    private Color(level : int) {
+        this.level = level;
+    }
+
+    public static Color black() {
+        return new Color(0);
+    }
+
+    public static int twice(x : int) {
+        return x * 2;
+    }
+
+    public static string twice(x : string) {
+        return x + x;
+    }
+
+    private static int hidden() {
+        return Color.red.level + Color.red.bright;
+    }
+
+    public static int peek() {
+        return Color.hidden();
+    }
+
+    public static int sum(...numbers : int[]) {
+        let total = 0;
+        for (const x : int in numbers) {
+            total += x;
+        }
+        return total;
+    }
+
+    public static Result<int> half(x : int) {
+        if (x % 2 != 0) {
+            return Error("odd");
+        }
+        return x / 2;
+    }
+
+    public static void work(out : channel<int>) {
+        out.send(Color.max + Color.shades[1]);
+    }
+
+    public int brightness() {
+        return this.level + Color.max;
+    }
+}
+
+class Base {
+    protected static string shared() {
+        return "shared";
+    }
+
+    public static string name() {
+        return "base";
+    }
+}
+
+class Child extends Base {
+    public static string use() {
+        return Base.shared() + " " + Base.name();
+    }
+
+    public string name() {
+        return "child";
+    }
+}
+
+class Box<T> {
+    private value : T;
+
+    Box(value : T) {
+        this.value = value;
+    }
+
+    public static Box<T> of(value : T) {
+        return new Box<T>(value);
+    }
+
+    public Box<T> again() {
+        return Box<T>.of(this.value);
+    }
+
+    public static void send(out : channel<int>, number : int) {
+        out.send(number);
+    }
+
+    public static int zero() {
+        return 0;
+    }
+
+    public T get() {
+        return this.value;
+    }
+}
+
+class Other {
+    public int twice(x : int) {
+        return -x;
+    }
+}
+
+T round<T>(x : T) {
+    return Box<T>.of(x).again().get();
+}
+
+void run(action : void()) {
+    action();
+}
+
+int main() {
+    let black : Color = Color.black();
+    print(Color.max);
+    print(black.brightness());
+    print(Color.twice(4));
+    print(Color.twice("ab"));
+    print(Color.peek());
+    print(Color.sum(1, 2, 3));
+    print(Color.sum(...[4, 5]));
+    print(Color.half(8) catch e { yield -1; });
+    print(Color.half(3) catch e { yield -1; });
+    print(Color.names[1]);
+    print(Color.frozen);
+    run(void() {
+        print(Color.max + Color.twice(1));
+    });
+    let results : channel<int> = channel<int>(1);
+    spawn Color.work(results);
+    print(results.receive() ?? -1);
+    spawn Box<string>.send(results, 5);
+    print(results.receive() ?? -1);
+    print(Box<int>.of(7).get());
+    print(Box<Box<int>>.zero());
+    print(round<string>("generic"));
+    print(Child.use());
+    print(new Child().name());
+    print(L.get());
+    print(L.table[2]);
+    let library : L = L.later;
+    for (let i = 0; i < Color.max; i += 100) {
+        print(i);
+    }
+    if (true) {
+        let Color : Other = new Other();
+        print(Color.twice(2));
+    }
+    print(Color.twice(int.max - int.max + 1));
+    return 0;
+}
+// OUTPUT: 255
+// OUTPUT: 255
+// OUTPUT: 8
+// OUTPUT: abab
+// OUTPUT: 256
+// OUTPUT: 6
+// OUTPUT: 9
+// OUTPUT: 4
+// OUTPUT: -1
+// OUTPUT: green
+// OUTPUT: frozen 255
+// OUTPUT: 257
+// OUTPUT: 263
+// OUTPUT: 5
+// OUTPUT: 7
+// OUTPUT: 0
+// OUTPUT: generic
+// OUTPUT: shared base
+// OUTPUT: child
+// OUTPUT: 43
+// OUTPUT: 3
+// OUTPUT: 0
+// OUTPUT: 100
+// OUTPUT: 200
+// OUTPUT: -2
+// OUTPUT: 2
+// NO_LEAK

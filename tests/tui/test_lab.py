@@ -70,7 +70,7 @@ def test_tabs_of_a_measured_run(top):
     t.wait_for("▸ thread spawned", "closed by hand")
     t.send("/busy\r")
     t.wait_for("▾ worker", "search shows the way")
-    assert not t.find("main thread"), "what does not match stays"
+    t.wait_for(lambda: not t.find("main thread"), "what does not match to go")
     t.send("\x1b")
     t.wait_for("▸ thread spawned", "the search is cleared and the tree is as left")
     t.send("\x1b")

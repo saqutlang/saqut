@@ -12,7 +12,7 @@ Variables, `if`, loops, functions and classes work much as you know them from Ja
 | a shared list and a lock | [a channel](/channels/) |
 | `a ? b : c` | an [`if` that gives a value](/yield/) |
 | `null` in any variable | only in [`opt<T>`](/optional/) |
-| `static` methods | functions outside a class |
+| `static` methods and `static final` | `static` methods and `static const` |
 
 ## try/catch becomes Result
 
