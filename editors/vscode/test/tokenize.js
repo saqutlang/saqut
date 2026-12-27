@@ -35,6 +35,7 @@ const gpath = path.resolve(__dirname, '../syntaxes/saqut.tmLanguage.json');
   expect('    let o : opt<int> = null;', 'null', 'constant.language');
   expect('// OUTPUT: hello', 'OUTPUT:', 'keyword.other.directive');
   expect('// ERROR: 3:5 bad', 'ERROR:', 'keyword.other.directive');
+  expect('    defer close();', 'defer', 'keyword.control');
   expect('// plain comment', ' plain comment', 'comment');
   expect('int a /* 54 BMP */ = 5;', ' 54 BMP ', 'comment.block');
   expect('int a /* 54 BMP */ = 5;', '5', 'constant.numeric');
@@ -55,7 +56,7 @@ const gpath = path.resolve(__dirname, '../syntaxes/saqut.tmLanguage.json');
   expect('class W extends Actor {', 'Actor', 'support.type.builtin');
   expect('    let s : string = "a\\tb";', '\\t', 'constant.character.escape');
 
-  for (const w of ['is', 'match', 'try', 'await', 'constructor', 'defer'])
+  for (const w of ['is', 'match', 'try', 'await', 'constructor'])
     expect(`    ${w} x;`, w, 'keyword.other.reserved');
   expect('    x.match(1);', 'match', 'entity.name.function');
   const dotted = scopesOf('    let v : int = node.is;', 'is');
