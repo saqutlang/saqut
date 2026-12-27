@@ -27,6 +27,8 @@ class LanguageServer {
     llvm::json::Value initialize(const llvm::json::Object &params);
     // The answer of a textDocument/* query.
     llvm::json::Value query(llvm::StringRef method, const llvm::json::Object &params);
+    // The edits of `textDocument/formatting`; null when the document does not parse.
+    llvm::json::Value formatting(const llvm::json::Object &params);
 
     llvm::json::Value completion(const Analysis &analysis, const frontend::SourceFile &file,
                                  const std::string &uri, size_t offset, char typed);
