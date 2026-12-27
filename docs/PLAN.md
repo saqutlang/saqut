@@ -416,7 +416,15 @@ Kullanıcının yazdığı sırayla. Hangi sürüme gireceği ve kapsamı birlik
    - **`check` LLVM'in iyileştirmesine kadar derler (kullanıcı, 2026-12-27).** Hata varsa LLVM'e gidilmez. Bugün `ir --why`, `benchmark/algorithms/*/v2.sqt` ve `examples/*.sqt` üzerinde 725 "yapılamadı" notu veriyor; 258'i "fonksiyon büyük, gömülmedi".
    - **Öneri, sorun sayılacaklar:** döngünün her turunda yeniden okunan değer; en iç döngüde vektörleşmeyi engelleyen çağrı; dizi döngüsünü ortadan bırakan çıkış. Ölçüt: kullanıcı kodunu değiştirerek düzeltebilmeli. Sayılmayacaklar: büyük ya da özyineli fonksiyonun gömülmemesi, LLVM'in "hızlanmazdı" dediği döngü. Liste gerçek programlarda denenip kesinleşir.
    - **Dikkat:** çağrılmayan fonksiyon ve hiç kullanılmayan generic için kod üretilmez, `main`'siz dosyada `export` edilenler kök sayılmalı. LLVM notları yalnız `run` ve `check`'te görünür, editörde hiç görünmez (kullanıcı, 2026-12-27); editör LLVM çalıştırmaz, hata ve uyarıları bugünkü gibi gösterir. `run`'da stderr'e yazılır, programın çıktısına karışmaz.
-2. **Formatter**
+2. **Formatter:** tek stil, ayar yok; örnek `pseudo/` (K-187). Oradaki 66 dosyadan çıkan düzen:
+   - 4 boşluk girinti, sekme yok; `{` satır sonunda, `} else {` aynı satırda; `if (`, `for (`, `while (`, `switch (` boşlukla.
+   - `ad : Tip` (iki yanda boşluk), virgülden sonra boşluk, işleçlerin iki yanında boşluk; `import { a, b }` boşluklu, struct değeri `{x = 1, y = 2}` bitişik.
+   - Tek ifadelik lambda ve `yield` bloğu tek satırda kalabilir: `bool(n : int) { return n > 5; }`; `if`, döngü ve fonksiyon gövdesi her zaman alt satıra açılır.
+   - `case` bir girinti içeride, gövdesi alt satırda; `case X: yield değer;` tek satırda kalır.
+   - Satır en çok 100 harf; sığmayan satır virgülden ya da işleçten sonra bölünür, devamı açan parantezin hizasından başlar.
+   - Üst üste en çok bir boş satır; yazılanın sırası ve yorumların metni değişmez, uzun yorum bölünmez.
+   - Kabul testleri: `fmt(fmt(x)) == fmt(x)`; `pseudo/`, `std/` ve `examples/` biçimlendirilince üretilen kod aynı kalır; yorum kaybolmaz; hatalı dosyaya dokunulmaz.
+   - Açık (kullanıcıya): komutun yazımı ve dosyayı doğrudan değiştirip değiştirmeyeceği.
 3. **OpenSSL ile HTTPS**
 4. **`static`**
 5. **`is` ve birleşik tipler** (`string | int`)
