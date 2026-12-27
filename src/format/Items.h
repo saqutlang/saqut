@@ -27,6 +27,7 @@ enum Role : uint32_t {
     kShiftSecond = 1u << 11, // the second `>` of `>>`
     kSpacedParen = 1u << 12, // `lock (`
     kCaseLabel = 1u << 13,   // `case` or `default`
+    kPrefixWord = 1u << 14,  // `share`: a space follows
 };
 
 struct Item {

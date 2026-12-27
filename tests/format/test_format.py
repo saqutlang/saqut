@@ -312,6 +312,17 @@ int main() { // brace
 }}
 """)
 
+    def test_defer_keeps_its_shape(self):
+        self.check("void g(){defer x.close();defer{a();} defer{\nb();}}",
+                   """void g() {
+    defer x.close();
+    defer { a(); }
+    defer {
+        b();
+    }
+}
+""")
+
     def test_blank_behind_every_keyword(self):
         for source, expected in [
                 ("for(const c:int in [1,2]){}", "for (const c : int in [1, 2]) {"),
@@ -327,7 +338,12 @@ int main() { // brace
                 ("if(a){}else{b();}", "} else {"), ("let v=x else{yield -1;};", "else { yield -1; };"),
                 ("let v=x as byte[];", "x as byte[];"), ("spawn (f)(1);", "spawn (f)(1);"),
                 ("let v=new List<int>();", "new List<int>();"), ("s.union(t);", "s.union(t);"),
-                ("let v=Color.from(n);", "Color.from(n);"), ("let v=a in [1];", None)]:
+                ("let v=Color.from(n);", "Color.from(n);"), ("let v=a in [1];", None),
+                ("send(share [1,2]);", "send(share [1, 2]);"),
+                ("send(copy [1],move [2]);", "send(copy [1], move [2]);"),
+                ("spawn w(share [1]);", "spawn w(share [1]);"),
+                ("defer (f)(1);", "defer (f)(1);"), ("defer f(1);", "defer f(1);"),
+                ("x.defer(1);", "x.defer(1);"), ("share[1]=2;", "share[1] = 2;")]:
             if expected is None:
                 continue
             self.assertIn(expected, self.format(f"void g() {{ {source} }}\n"), source)
