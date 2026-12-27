@@ -17,6 +17,7 @@
 | `saqut lint` (K-186) | `saqut lint app.sqt`, `saqut lint klasör` | dalda, birleşmedi | cli (yazıldı) |
 | Editör `opt<T>` ve `Result<T>` değerinde `T`'nin üyelerini de önerir; `check`'in hatası ipucu verir | `e.` yazınca `HttpExchange` üyeleri; değer önce `const value : T = e else { … };` ile alınır | dalda, birleşmedi | anlatılmadı |
 | `saqut <dosya>`, `run` ve `exec` uyarı basmaz (K-195) | ekranda yalnız program çıktısı, panic ve hata; `check` ve `build` uyarır | dalda, birleşmedi | cli, errors (depodaki sayfalar yazıldı; site deposuna işlenecek) |
+| Dil sunucusu çökünce nedenini yazar; yarım `export` bildirimi artık çökertmez (eklenti 0.2.6) | Output penceresinde sürüm, sinyal, işlenen istek, belge, imleç ve yığın izi; yalnız duran `true` satırı yok | dalda, birleşmedi | editor-setup: anlatılmadı |
 | Değer atanmadan okunan değişkende ve alanda üyeler yine önerilir | `let h : HttpResponse; h.` (hata aynen kalır) | dalda, birleşmedi | anlatılmadı |
 
 ## 2.0.0 (2026-12-27)
