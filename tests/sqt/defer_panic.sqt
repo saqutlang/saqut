@@ -1,0 +1,26 @@
+// A panic runs the reached `defer`s of the whole call stack, latest first, after its message.
+void deep(values : int[]) {
+    let name : string = "deep" + "";
+    defer print(name);
+    name = "deep, changed";
+    print(values[5]);
+    defer print("never reached");
+}
+
+int main() {
+    let state : int = 0;
+    defer print("main " + state.toString());
+    for (let i : int = 0; i < 3; i += 1) {
+        defer print("round " + i.toString());
+        if (i == 1) {
+            state = 7;
+            deep([1]);
+        }
+    }
+    return 0;
+}
+// OUTPUT: round 0
+// OUTPUT: deep, changed
+// OUTPUT: round 1
+// OUTPUT: main 7
+// PANIC: array index out of bounds

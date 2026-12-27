@@ -1,0 +1,21 @@
+// A member of what a Result holds is refused; the hint says how to take the value out, with `?`
+// only in a function that returns a Result.
+struct Point {
+    x : int;
+}
+Result<Point> get() {
+    let p : Point = { x = 1 };
+    return p;
+}
+Result<int> first() {
+    let r : Result<Point> = get();
+    return r.x;
+}
+int main() {
+    print(get().x);
+    print(get().z);
+    return 0;
+}
+// ERROR: hint: take the value out first with `const value : Point = r?;` or `const value : Point = r catch e { ... };`
+// ERROR: hint: take the value out first with `const value : Point = ... catch e { ... };` (`?` needs a function that returns a Result)
+// ERROR: 16:11: error: `Result<Point>` has no member `z` [UndefinedName]

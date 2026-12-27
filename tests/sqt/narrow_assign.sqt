@@ -1,0 +1,80 @@
+// An initializer or an assigned value that cannot be null narrows without a test (K-194);
+// loops, `break`, `switch` and value blocks keep only what every path knows.
+// OUTPUT: 42
+// OUTPUT: 3 2 1
+// OUTPUT: after 9
+// OUTPUT: broke 1
+// OUTPUT: null again true
+// OUTPUT: switch 4
+// OUTPUT: else 7
+// OUTPUT: and true
+// OUTPUT: reassigned 2 x
+class Node {
+    public value : int;
+    public next : opt<Node> = null;
+    public Node(value : int) { this.value = value; }
+}
+
+opt<int> none() { return null; }
+
+void walk() {
+    let head : Node = new Node(1);
+    let second : Node = new Node(2);
+    let third : Node = new Node(3);
+    third.next = second;
+    second.next = head;
+    let cursor : opt<Node> = third;
+    let out : string = "";
+    while (cursor != null) {
+        out += cursor.value.toString() + " ";
+        cursor = cursor.next;
+    }
+    print(out.trim());
+}
+
+void until() {
+    let n : opt<int> = null;
+    while (n == null) {
+        n = 9;
+    }
+    print("after " + (n + 0).toString());
+    let m : opt<int> = none();
+    let rounds : int = 0;
+    for (; m == null;) {
+        rounds += 1;
+        if (rounds == 1) {
+            m = 1;
+            break;
+        }
+    }
+    if (m != null) { print("broke " + m.toString()); }
+}
+
+int main() {
+    let n : opt<int> = 41;
+    print(n + 1);
+    walk();
+    until();
+    n = none();
+    print("null again " + (n == null).toString());
+    let s : opt<int> = none();
+    switch (2) {
+        case 1: { s = 3; }
+        default: { s = 4; }
+    }
+    print("switch " + (s + 0).toString());
+    let e : opt<int> = none();
+    let got : int = e else { yield 7; };
+    print("else " + got.toString());
+    let flag : opt<bool> = null;
+    flag = true;
+    if (flag && !(!flag)) { print("and true"); }
+    let text : opt<string> = null;
+    text = "x";
+    let twin : opt<string> = text;
+    let count : opt<int> = none();
+    count = 1;
+    count = count + 1;
+    print("reassigned " + count.toString() + " " + twin);
+    return 0;
+}

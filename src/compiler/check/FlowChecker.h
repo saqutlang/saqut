@@ -48,6 +48,9 @@ class FlowChecker : private CheckerPart {
     void checkAssignment(const frontend::SyntaxNode &node);
     Ty checkAssignmentTarget(const frontend::SyntaxNode &target);
     bool checkIf(const frontend::SyntaxNode &node);
+    void narrowDeclared(const frontend::SyntaxNode &declarator, Symbol &symbol);
+    std::vector<FlowState> checkLoopBody(const frontend::SyntaxNode &body);
+    void leaveLoop(const std::vector<Symbol *> &whenFalse, const std::vector<FlowState> &breaks);
     void checkWhile(const frontend::SyntaxNode &node);
     void checkFor(const frontend::SyntaxNode &node);
     void checkForEach(const frontend::SyntaxNode &node);

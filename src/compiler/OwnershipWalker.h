@@ -35,6 +35,7 @@ struct Variable {
     Locks locks = 0;               // it may refer into the value of these `lock` blocks (K-121/13)
     Locks sureLocks = 0;   // it refers into them on every path: what may be stored through it
     bool captured = false; // a callback holds it: never moved or shared again, on no path
+    bool deferred = false; // a `defer` of an open block reads it: not moved or shared meanwhile
 };
 
 struct State {
@@ -62,6 +63,7 @@ inline void merge(State &into, const State &other) {
         if (compilerMutation() != 261) // mutation 261: protected on one path counts as on both
             into.variables[i].sureLocks &= other.variables[i].sureLocks;
         into.variables[i].captured = into.variables[i].captured || other.variables[i].captured;
+        into.variables[i].deferred = into.variables[i].deferred || other.variables[i].deferred;
         if (into.variables[i].movedBy == nullptr)
             into.variables[i].movedBy = other.variables[i].movedBy;
     }
@@ -77,7 +79,8 @@ inline bool same(const State &a, const State &b) {
             a.variables[i].movedBy != b.variables[i].movedBy ||
             a.variables[i].locks != b.variables[i].locks ||
             a.variables[i].sureLocks != b.variables[i].sureLocks ||
-            a.variables[i].captured != b.variables[i].captured)
+            a.variables[i].captured != b.variables[i].captured ||
+            a.variables[i].deferred != b.variables[i].deferred)
             return false;
     return true;
 }
@@ -224,6 +227,9 @@ class Walker {
     void changedByLambda(size_t index, bool captured);
     void switchCases(const SyntaxNode &node);
     void walk(const SyntaxNode &node);
+    void walkNode(const SyntaxNode &node);
+    void deferStatement(const SyntaxNode &node);
+    bool heldByDefer(const SyntaxNode &node, int index);
     void loopStatement(const SyntaxNode &node);
     // ---- OwnershipShare.cpp
     int frozenRoot(const SyntaxNode &node) const;

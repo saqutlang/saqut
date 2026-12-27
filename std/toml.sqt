@@ -808,7 +808,7 @@ Result<Toml> tomlDottedTable(table : Toml, parts : string[]) {
             table = made;
             continue;
         }
-        let next : Toml = found ?? table;
+        let next : Toml = found;
         if (next.tag != TomlKind.Table) {
             return Error("the key \"" + parts[i] + "\" is not a table", ErrorType.InvalidData);
         }
@@ -848,7 +848,7 @@ Result<Toml> tomlHeaderTable(root : Toml, parts : string[], isArray : bool, dept
             table = made;
             continue;
         }
-        let next : Toml = found ?? table;
+        let next : Toml = found;
         if (next.tag == TomlKind.Table && tomlContentsOf(next).state != TomlState.Closed) {
             table = next;
         } else if (next.tag == TomlKind.Array && tomlContentsOf(next).state == TomlState.Tables) {

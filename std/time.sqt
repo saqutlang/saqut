@@ -1060,7 +1060,7 @@ TimeZone timeSystemZone() {
     let value : string = "";
     let setting : opt<string> = env("TZ");
     if (setting != null) {
-        value = setting ?? "";
+        value = setting;
         if (value.startsWith(":")) {
             value = __string_slice(value, 1, value.byteLength - 1);
         }

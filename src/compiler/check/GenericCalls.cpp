@@ -138,6 +138,7 @@ std::vector<Ty> CallChecker::bindGenericArguments(const SyntaxNode &node,
     size_t first = receiver != nullptr ? 1 : 0;
     size_t count = node.children.size() - 1 + first;
     std::vector<Ty> actual(count, Ty::Error);
+    TypeBindings written = bindings;
     if (receiver != nullptr) {
         actual[0] = *receiver;
         types_.unify(target.parameters[0], *receiver, target, bindings);
@@ -155,11 +156,52 @@ std::vector<Ty> CallChecker::bindGenericArguments(const SyntaxNode &node,
             else if (argument.kind == NodeKind::ArrayLiteral && !argument.children.empty() &&
                      hint.is(TyKind::Array))
                 actual[i] = arrayArgument(argument, hint);
-            else
+            else {
                 actual[i] = checkArgumentValue(argument, Ty::Error);
+                // `T[]`, `Box<T>`: not an opt parameter, so a narrowed name gives its value
+                if (!hint.is(TyKind::TypeParameter) && !hint.is(TyKind::Optional))
+                    actual[i] = check_.expressions.demand(argument, actual[i]);
+            }
             types_.unify(target.parameters[i], actual[i], target, bindings);
         }
-    return actual;
+    // The declared types first, so that nothing that compiled changes; only when they do not fit,
+    // the narrowed names give their values (DECISIONS.md K-194)
+    if (genericFits(target, actual, bindings) ||
+        compilerMutation() == 1451) // mutation 1451: no second try
+        return actual;
+    std::vector<Ty> values = actual;
+    for (size_t i = first; i < count; ++i) {
+        const SyntaxNode &argument = *node.children[i - first + 1];
+        if (values[i].is(TyKind::Optional) && !target.parameters[i].is(TyKind::Optional) &&
+            check_.expressions.isNarrowedName(argument))
+            values[i] = values[i].element();
+    }
+    TypeBindings second = written;
+    for (size_t i = 0; i < count; ++i) // the receiver first, then in the order written
+        types_.unify(target.parameters[i], values[i], target, second);
+    if (values == actual || !genericFits(target, values, second))
+        return actual; // reported with the declared types
+    for (size_t i = first; i < count; ++i)
+        if (values[i] != actual[i])
+            check_.expressions.demand(*node.children[i - first + 1], actual[i]);
+    bindings = second;
+    return values;
+}
+
+bool CallChecker::genericFits(const FunctionInfo &target, const std::vector<Ty> &actual,
+                              const TypeBindings &bindings) const {
+    for (const TypeParameterInfo *parameter : target.typeParameters) {
+        Ty bound = Ty::Error;
+        for (const auto &[own, type] : bindings)
+            if (own == parameter)
+                bound = type;
+        if (bound == Ty::Error || !TypeResolver::satisfies(bound, parameter->constraint))
+            return false;
+    }
+    for (size_t i = 0; i < actual.size() && i < target.parameters.size(); ++i)
+        if (!types_.accepts(substitute(target.parameters[i], bindings), actual[i]))
+            return false;
+    return true;
 }
 
 // Every type parameter must be worked out and meet its constraint. Nothing: reported.
@@ -243,9 +285,10 @@ std::optional<Ty> CallChecker::textMethodType(Ty type) {
         std::optional<Ty> held = textMethodType(inner);
         return held == Ty::String ? held : std::nullopt;
     }
+    int arguments = body_.callArguments; // of the call this question is asked for
     body_.callArguments = 0;
     FunctionInfo *member = standard_.standardMemberFor(type, "toString");
-    body_.callArguments = -1;
+    body_.callArguments = arguments;
     if (member == nullptr)
         return std::nullopt;
     // the one generic `toString` is that of the arrays, and it gives a string

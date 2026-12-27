@@ -1,0 +1,15 @@
+// In a constructor the object is not built yet.
+class Door {
+    public open : bool = true;
+    public Door() {
+        defer {
+            this.open = false;
+        }
+    }
+}
+
+int main() {
+    let door : Door = new Door();
+    return 0;
+}
+// ERROR: error_defer_this.sqt:6:13: error: `this` cannot be used in a `defer` in a constructor [UndefinedName]

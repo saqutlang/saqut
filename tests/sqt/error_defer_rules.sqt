@@ -1,0 +1,48 @@
+// What a `defer` block may not do, and what cannot follow `defer`.
+Result<void> check() {
+    return;
+}
+
+Result<void> run() {
+    for (let i : int = 0; i < 1; i += 1) {
+        defer {
+            break;
+        }
+        defer {
+            continue;
+        }
+    }
+    defer {
+        return;
+    }
+    defer {
+        check()?;
+    }
+    defer {
+        defer print(1);
+    }
+    let x : int;
+    defer print(x);
+    x = 1;
+    defer check();
+    let a : int = if (true) {
+        defer { yield 2; }
+        yield 1;
+    } else {
+        yield 3;
+    };
+    return;
+}
+
+int main() {
+    run() catch e { };
+    return 0;
+}
+// ERROR: error_defer_rules.sqt:9:13: error: `break` cannot leave a `defer` block [JumpOutsideLoop]
+// ERROR: error_defer_rules.sqt:12:13: error: `continue` cannot leave a `defer` block [JumpOutsideLoop]
+// ERROR: error_defer_rules.sqt:16:9: error: `return` cannot leave a `defer` block [JumpOutsideLoop]
+// ERROR: error_defer_rules.sqt:19:9: error: `?` cannot leave a `defer` block [ReturnTypeMismatch]
+// ERROR: error_defer_rules.sqt:22:9: error: a `defer` cannot be written inside a `defer` [NotSupportedYet]
+// ERROR: error_defer_rules.sqt:25:17: error: `x` is used by a `defer` before it is assigned on every path [UninitializedVariable]
+// ERROR: error_defer_rules.sqt:25:17: error: `x` is read before it is assigned on every path [UninitializedVariable]
+// ERROR: error_defer_rules.sqt:29:17: error: `yield` cannot leave a `defer` block [InvalidOperandType]

@@ -175,6 +175,8 @@ const SyntaxNode *Parser::parseStatement() {
     default:
         break;
     }
+    if (at(TokenKind::Defer))
+        return parseDefer();
     bool usable =
         at(TokenKind::Super) || at(TokenKind::Interface); // super(...); a misplaced interface
     if (isReservedKeyword(current().kind) && !usable)
@@ -223,6 +225,46 @@ const SyntaxNode *Parser::parseStatement() {
     default:
         return parseSimpleStatement(true);
     }
+}
+
+// `defer call(...);` or `defer { ... }`. The node is shaped like a lambda without parameters
+// ([Missing, Missing, block]); a lone call gets a block of its own around it.
+const SyntaxNode *Parser::parseDefer() {
+    size_t begin = advance().span.begin;
+    const SyntaxNode *body = nullptr;
+    if (at(TokenKind::LeftBrace)) {
+        body = parseBlock();
+    } else {
+        // `defer();` is a method of that name written without `this.`
+        if (at(TokenKind::LeftParen) && lookahead(1).kind == TokenKind::RightParen) {
+            error(DiagnosticCode::UnexpectedToken, current().span,
+                  "`defer` takes a call or a block", "a member is reached as `this.defer()`");
+            advance();
+            advance();
+            expectSemicolon();
+            return makeNode(NodeKind::EmptyStatement, begin);
+        }
+        size_t start = current().span.begin;
+        const SyntaxNode *expression = parseExpression();
+        const SyntaxNode *inner = expression;
+        while (inner->kind == NodeKind::Paren)
+            inner = inner->children[0];
+        if (inner->kind != NodeKind::Call && inner->kind != NodeKind::ErrorExpression)
+            error(DiagnosticCode::UnexpectedToken, expression->span,
+                  "`defer` takes a call or a block", "`defer file.close();` or `defer { ... }`");
+        expectSemicolon();
+        SyntaxNode *statement = makeNode(NodeKind::ExpressionStatement, start);
+        statement->children = {expression};
+        statement->span = spanFrom(start);
+        SyntaxNode *block = makeNode(NodeKind::Block, start);
+        block->children = {statement};
+        block->span = spanFrom(start);
+        body = block;
+    }
+    SyntaxNode *node = makeNode(NodeKind::Defer, begin);
+    node->children = {makeMissing(), makeMissing(), body};
+    node->span = spanFrom(begin);
+    return node;
 }
 
 SyntaxNode *Parser::parseLetOrConst(bool requireSemicolon) {

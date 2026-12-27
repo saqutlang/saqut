@@ -1,0 +1,31 @@
+// A variable or a field read before it has a value is reported once, whatever is done with its
+// member; its type stays known, so no second error follows.
+class Box {
+    public x : int;
+    public Box() {
+        this.x = 1;
+    }
+    public int read() {
+        return this.x;
+    }
+}
+class Holder {
+    public box : Box;
+    public Holder() {
+        print(this.box.x);
+        this.box = new Box();
+    }
+}
+int main() {
+    let a : Box;
+    print(a.x);
+    let b : Box;
+    b.x = 2;
+    let c : Box;
+    print(c.read());
+    return 0;
+}
+// ERROR: 15:15: error: `this.box` is read before it is assigned on every path [UninitializedVariable]
+// ERROR: 21:11: error: `a` is read before it is assigned on every path [UninitializedVariable]
+// ERROR: 23:5: error: `b` is read before it is assigned on every path [UninitializedVariable]
+// ERROR: 25:11: error: `c` is read before it is assigned on every path [UninitializedVariable]

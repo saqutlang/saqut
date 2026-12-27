@@ -7,4 +7,4 @@ class C {
 }
 int main() { return 0; }
 // ERROR: error_reserved_later_bare_member.sqt:4:18: error: `match` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
-// ERROR: error_reserved_later_bare_member.sqt:6:25: error: `defer` is reserved and not supported yet; the construct is skipped [UnsupportedSyntax]
+// ERROR: error_reserved_later_bare_member.sqt:6:30: error: `defer` takes a call or a block [UnexpectedToken]

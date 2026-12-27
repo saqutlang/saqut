@@ -104,7 +104,7 @@ Result<long> httpSetting(name : string, value : opt<int>, least : int) {
     if (value == null) {
         return -1 as long;
     }
-    let number : int = value ?? 0;
+    let number : int = value;
     if (number < least) {
         return Error("`" + name + "` must be at least " + least.toString(),
                      ErrorType.InvalidArgument);
@@ -1257,7 +1257,7 @@ Result<HttpIncoming> httpFollow(fetch : HttpFetch, boundWhole : bool) {
             return Error("more than " + limit.toString() + " redirects", ErrorType.LimitReached);
         }
         left -= 1;
-        httpRedirect(out, status, location ?? "")?;
+        httpRedirect(out, status, location)?;
     }
     return Error("unreachable");
 }
@@ -1762,7 +1762,7 @@ Result<FormPart> httpPartHead(text : string) {
                      ErrorType.InvalidData);
     }
     let nothing : byte[] = [];
-    let part : FormPart = {name = name ?? "", data = nothing};
+    let part : FormPart = {name = name, data = nothing};
     part.fileName = httpParameter(disposition, "filename");
     part.contentType = headerValue(fields, "content-type");
     return part;

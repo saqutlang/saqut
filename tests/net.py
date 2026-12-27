@@ -22,7 +22,7 @@ LEFT_OPEN = """
 import { tcpListen, tcpConnect, Connection, Listener } from "net";
 Result<void> run() {
     let server : Listener = tcpListen("127.0.0.1", 0)?;
-    let c : Connection = tcpConnect("127.0.0.1", server.port, 2000)?;
+    let NAME : Connection = tcpConnect("127.0.0.1", server.port, 2000)?;
     %s
     return;
 }
@@ -45,7 +45,7 @@ void serve(c : Connection, server : Listener) {
     };
     c.write(part) catch e {
     };
-    let end : byte[] = c.read(16) catch e {
+    let _end : byte[] = c.read(16) catch e {
         yield [];
     };
     c.close();
@@ -89,14 +89,14 @@ def run(command, **environment):
 def unclosed_line(saqut, work):
     cases = {
         "one": ("c.close();", "1 listener was not closed\n"),
-        "two": ("let s : Connection = server.accept()? else { return; };",
+        "two": ("let _s : Connection = server.accept()? else { return; };",
                 "2 connections and 1 listener were not closed\n"),
         "single": ("server.close();", "1 connection was not closed\n"),
         "none": ("c.close(); server.close();", ""),
     }
     for name, (body, line) in cases.items():
         source = work / (name + ".sqt")
-        source.write_text(LEFT_OPEN % body)
+        source.write_text((LEFT_OPEN % body).replace("NAME", "c" if "c.close" in body else "_c"))
         code, _, err = run([saqut, "run", "--debug", str(source)])
         check(name + " --debug exit", 0, code)
         check(name + " --debug line", line,

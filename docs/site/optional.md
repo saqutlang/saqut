@@ -65,6 +65,47 @@ no half
 5
 ```
 
+## After a test, the value is there
+
+Once a local variable has been compared with `null`, it can be used as a `T` wherever it cannot be `null` any more:
+
+```saqut title="narrow.sqt"
+opt<int> half(n : int) {
+    if (n % 2 == 0) {
+        return n / 2;
+    }
+    return null;
+}
+
+int main() {
+    let a : opt<int> = half(10);
+    if (a != null) {
+        print(a + 1);
+    }
+
+    let b : opt<int> = half(8);
+    if (b == null) {
+        return 1;
+    }
+    print(b * 2);
+    return 0;
+}
+```
+
+```text output
+6
+8
+```
+
+- Inside `if (a != null)`, `a` is an `int`.
+- After `if (b == null) { return 1; }`, `b` is an `int` for the rest of the block, because the empty case has left.
+- The same holds in the `else` of `== null`, in a `while` or `for` whose condition tests it, and on the right of `&&` and `||`: `x != null && x > 0`.
+- Giving the variable a value that cannot be `null` does the same: after `a = 3;`, `a` is an `int`.
+- `a += 1` works where `a` is known to hold a value, and it stays an `int`.
+- It ends when the variable is assigned something that may be `null`, and inside a loop that assigns it.
+- It works for local variables and parameters only. A field, an array element or a module variable stays an `opt`: copy it into a local first.
+- A lambda or `defer` block gets the fact only if the variable is never assigned again.
+
 ## Fields that may be empty
 
 An `opt` field may be left out when the struct is made:
@@ -120,18 +161,20 @@ result: 4
 
 ## Common mistakes
 
-Checking for `null` does not change the type; open the value with `??` or `else`:
+Using an `opt` without finding out whether it is empty; test it, or open it with `??` or `else`:
 
 ```saqut title="direct.sqt"
+opt<int> none() { return null; }
+
 int main() {
-    let a : opt<int> = 5;
+    let a : opt<int> = none();
     let b : int = a;
     return 0;
 }
 ```
 
 ```text error
-direct.sqt:3:19: error: cannot initialize int variable `b` with opt<int> [TypeMismatch]
+direct.sqt:5:19: error: cannot initialize int variable `b` with opt<int> [TypeMismatch]
 hint: it may be `null`: take the value out with `x else { ... }`, or give another one with `x ?? other`
 ```
 

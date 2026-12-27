@@ -6,7 +6,7 @@ import time
 from http_raw import Reader, Server, request, upload
 
 SERVER = r"""
-import { httpListen, textResponse, headerValue, cookies, setCookie, parseMultipart, mimeType,
+import { httpListen, textResponse, cookies, setCookie, parseMultipart, mimeType,
          HttpServer, HttpExchange, HttpHeader, HttpResponse, CookieOptions, FormPart } from "http";
 import { QueryPair } from "url";
 import { Connection } from "net";

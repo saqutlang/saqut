@@ -140,7 +140,7 @@ bool ExpressionChecker::checkFieldInitializer(const SyntaxNode &initializerNode,
 
 // `a[i]`: arrays only (a string is indexed with `s.at(i)`); the index is an int.
 Ty ExpressionChecker::checkIndex(const SyntaxNode &node) {
-    Ty base = checkValue(*node.children[0], Ty::Error);
+    Ty base = demand(*node.children[0], checkValue(*node.children[0], Ty::Error));
     Ty index = checkValue(*node.children[1], Ty::Int);
     if (index != Ty::Error && index != Ty::Int)
         report(DiagnosticCode::TypeMismatch, *node.children[1],

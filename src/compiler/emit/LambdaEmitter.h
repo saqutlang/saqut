@@ -25,12 +25,17 @@ class LambdaEmitter {
           expressions_(expressions), functions_(functions), scopes_(scopes), types_(types) {}
     hir::Value *captureField(int index);
     Val emitLambda(const frontend::SyntaxNode &node);
+    void emitDefer(const frontend::SyntaxNode &node); // registers it in the innermost scope
+    void runDeferred(const DeferredCall &deferred);   // at one of the ways out of that scope
+    hir::Value *selfValue(Ty type);                   // `this`, wherever this body keeps it
     Val readCapture(const Binding &binding);
     void storeIntoCapture(const Binding &binding, Val value);
     Val emitLocalCall(const frontend::SyntaxNode &node);
 
   private:
     LambdaShape &lambdaShape(FunctionInfo &info);
+    Val bindClosure(const frontend::SyntaxNode &node, const std::vector<Binding> &captures);
+    std::vector<Binding> capturedBindings(const FunctionInfo &info) const;
 
     EmitterContext &context_;
     const TypedProgram &program_;

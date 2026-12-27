@@ -22,6 +22,18 @@ Val ChoiceEmitter::emitNull(const SyntaxNode &node) {
     return {optionals_.optionalNone(context_.typeOf(node)), Own::Plain, context_.typeOf(node)};
 }
 
+// An owned value stays owned (the count is that of the value); a borrowed one stays borrowed.
+Val ChoiceEmitter::unwrapNarrowed(Val optional, Ty optionalType) {
+    Ty inner = optionalType.element();
+    optional.value = optionals_.optionalGet(optionalType, optional.value);
+    optional.type = inner;
+    if (optional.own != Own::Owned)
+        optional.own = isReferenceTy(inner) ? Own::Borrowed : Own::Plain;
+    if (compilerMutation() == 1448 && optional.own == Own::Borrowed) // mutation 1448: no retain
+        optional.own = Own::Owned;
+    return optional;
+}
+
 Val ChoiceEmitter::emitNullComparison(const SyntaxNode &node) {
     bool nullOnLeft = node.children[0]->kind == NodeKind::Null;
     const SyntaxNode &operand = *node.children[nullOnLeft ? 1 : 0];

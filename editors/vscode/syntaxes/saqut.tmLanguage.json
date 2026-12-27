@@ -17,6 +17,13 @@
     "comment": {
       "patterns": [
         {
+          "begin": "/\\*",
+          "end": "\\*/",
+          "name": "comment.block.saqut",
+          "beginCaptures": { "0": { "name": "punctuation.definition.comment.saqut" } },
+          "endCaptures": { "0": { "name": "punctuation.definition.comment.saqut" } }
+        },
+        {
           "match": "(//)(\\s*)([A-Z][A-Z_]*(?:/[A-Z_]+)?:)(.*)$",
           "name": "comment.line.double-slash.saqut",
           "captures": {
@@ -63,7 +70,7 @@
     },
     "keywords": {
       "patterns": [
-        { "match": "\\b(?:if|else|while|for|in|switch|case|default|break|continue|return|yield|catch|scope|spawn|detached)\\b", "name": "keyword.control.saqut" },
+        { "match": "\\b(?:if|else|while|for|in|switch|case|default|break|continue|return|yield|catch|scope|spawn|detached|defer)\\b", "name": "keyword.control.saqut" },
         { "match": "\\b(?:public|private|protected|static|virtual|override|export|isolated)\\b", "name": "storage.modifier.saqut" },
         { "match": "\\bextern(?=\\s+(?:\"|optional\\b))", "name": "storage.modifier.saqut" },
         { "match": "\\b(?:let|const|class|struct|enum|interface|extends|implements|import|from|type|self)\\b", "name": "keyword.other.declaration.saqut" },

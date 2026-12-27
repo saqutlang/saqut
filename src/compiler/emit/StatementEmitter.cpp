@@ -70,6 +70,9 @@ void StatementEmitter::emitStatement(const SyntaxNode &node) {
     case NodeKind::LockStatement:
         locks_.emitLock(node);
         break;
+    case NodeKind::Defer:
+        lambdas_.emitDefer(node);
+        break;
     case NodeKind::SpawnStatement:
         spawns_.emitSpawn(node);
         break;
@@ -172,7 +175,10 @@ void StatementEmitter::emitAssignment(const SyntaxNode &node) {
             [&] { return scopes_.readBinding(*binding); }, *node.children[1]);
     else
         value = expressions_.emitExpression(*node.children[1]);
-    value = conversions_.convertTo(value, binding->type);
+    // a narrowed opt target: the operator works on the value, the result is wrapped again
+    bool narrowed = program_.narrowedCompounds.count(&node) != 0;
+    Ty operandType = narrowed ? context_.concrete(binding->type).element() : binding->type;
+    value = conversions_.convertTo(value, operandType);
     context_.locate(node);
     if (node.text != "=") {
         std::string op(node.text.substr(0, node.text.size() - 1));
@@ -181,10 +187,12 @@ void StatementEmitter::emitAssignment(const SyntaxNode &node) {
         if (!op.empty()) {
             if (current.value == nullptr)
                 current = scopes_.readBinding(*binding);
-            Val combined = operators_.applyBinary(op, binding->type, current, value);
+            if (narrowed)
+                current = choices_.unwrapNarrowed(current, context_.concrete(binding->type));
+            Val combined = operators_.applyBinary(op, operandType, current, value);
             counting_.releaseIfOwned(value);
             counting_.releaseIfOwned(current);
-            value = combined;
+            value = conversions_.convertTo(combined, binding->type);
         }
     }
     if (binding->cell)

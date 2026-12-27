@@ -1,0 +1,38 @@
+// A member of what an opt holds is refused (no narrowing after a `null` test); the hint says how
+// to take the value out. No hint when the held type has no such member either.
+class Request {
+    public size : int;
+    private secret : int;
+    public Request() {
+        this.size = 1;
+        this.secret = 2;
+    }
+    public int read() {
+        return this.size;
+    }
+}
+struct Point {
+    x : int;
+}
+int main() {
+    let e : opt<Request> = null;
+    let p : opt<Point> = null;
+    let s : opt<string> = null;
+    print(e.read());
+    print(e.size);
+    print(e.secret);
+    print(e.nothing);
+    print(p.x);
+    print(p.z);
+    print(s.length);
+    print(s.trim());
+    return 0;
+}
+// ERROR: 21:11: error: `opt<Request>` has no member `read` [UndefinedName]
+// ERROR: hint: the value may be `null`: take it out first with `const value : Request = e else { ... };`
+// ERROR: 23:11: error: `opt<Request>` has no member `secret` [UndefinedName]
+// ERROR: 24:11: error: `opt<Request>` has no member `nothing` [UndefinedName]
+// ERROR: 25:11: error: `opt<Point>` has no member `x` [UndefinedName]
+// ERROR: 26:11: error: `opt<Point>` has no member `z` [UndefinedName]
+// ERROR: 27:11: error: `opt<string>` has no member `length` [UndefinedName]
+// ERROR: 28:11: error: `opt<string>` has no member `trim` [UndefinedName]

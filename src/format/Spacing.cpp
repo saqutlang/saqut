@@ -15,13 +15,17 @@ bool isKeywordText(const Item &item) {
 
 // A name, or what a `(` or `[` can follow without a space: `f(`, `a[`, `int(`, `x.from(`.
 bool endsOperand(const Item *before, const Item &item) {
+    // `share [1, 2]`, `defer (f)`: a word in front of an operand is not one (mutation 1343)
+    if (item.has(kPrefixWord) && compilerMutation() != 1343)
+        return false;
     if (item.is(TokenKind::Identifier) || item.is(TokenKind::RightParen) ||
         item.is(TokenKind::RightBracket) || item.is(TokenKind::This) || item.is(TokenKind::Super) ||
         item.is(TokenKind::Void) || item.is(TokenKind::Weak) || item.is(TokenKind::StringLiteral) ||
         frontend::isTypeKeyword(item.token.kind) ||
         // `set.union(...)`; `in` is the one reserved word of the syntax: `in [1, 2]`
         (frontend::isReservedKeyword(item.token.kind) &&
-         (!item.is(TokenKind::In) || compilerMutation() == 1243))) // 1243: `in[`
+         (!item.is(TokenKind::In) || compilerMutation() == 1243) && // 1243: `in[`
+         !item.is(TokenKind::Defer)))
         return true;
     if (item.has(kGeneric) && item.is(TokenKind::Greater))
         return true;

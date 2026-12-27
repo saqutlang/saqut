@@ -17,8 +17,16 @@ class ExpressionChecker : private CheckerPart {
     explicit ExpressionChecker(BodyChecker &check);
 
     Ty checkExpression(const frontend::SyntaxNode &node, Ty hint);
-    Ty checkValue(const frontend::SyntaxNode &node,
-                  Ty hint); // like checkExpression, but void is an error
+    // Like checkExpression, but void is an error. With a `hint` that is no opt, a narrowed opt
+    // name is read as its value (`narrow = false`: the hint does not say where the value goes).
+    Ty checkValue(const frontend::SyntaxNode &node, Ty hint, bool narrow = true);
+    // The consumer needs the value of `node`: a narrowed opt name gives it (DECISIONS.md K-194).
+    Ty demand(const frontend::SyntaxNode &node, Ty type);
+    static const frontend::SyntaxNode &withoutParentheses(const frontend::SyntaxNode &node);
+    bool isNarrowedName(const frontend::SyntaxNode &node) const;
+    bool cannotBeNull(const frontend::SyntaxNode &node) const;
+    void warnNullState(frontend::DiagnosticCode code, const frontend::SyntaxNode &node,
+                       std::string message, std::string hint);
     void checkCondition(const frontend::SyntaxNode &node);
     Ty binaryResult(const frontend::SyntaxNode &node, const std::string &op, Ty left, Ty right);
     Ty checkIndex(const frontend::SyntaxNode &node);

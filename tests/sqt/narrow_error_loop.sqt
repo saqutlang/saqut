@@ -1,0 +1,10 @@
+// ERROR: found opt<int> and int
+opt<int> number() { return null; }
+int main() {
+    let n : opt<int> = 1;
+    for (let i : int = 0; i < 3; i += 1) {
+        print(n + 1);
+        n = number();
+    }
+    return 0;
+}

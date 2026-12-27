@@ -22,13 +22,18 @@ Ty MemberChecker::checkThis(const SyntaxNode &node, bool asObject) {
     }
     // `this` reaches into `onMessage` callbacks (K-125/5), not into other lambdas or out of a
     // constructor, where the object is not built yet.
-    bool callbacks = !body_.lambdas.empty() && !body_.lambdas.front().outer->isConstructor &&
-                     std::all_of(body_.lambdas.begin(), body_.lambdas.end(),
-                                 [](const LambdaContext &lambda) { return lambda.callback; });
+    // ... and into `defer` blocks, which run while the method does
+    bool callbacks =
+        !body_.lambdas.empty() && !body_.lambdas.front().outer->isConstructor &&
+        std::all_of(body_.lambdas.begin(), body_.lambdas.end(), [](const LambdaContext &lambda) {
+            return lambda.callback || lambda.info->isDefer;
+        });
     if (type == nullptr || (!body_.lambdas.empty() && !callbacks)) {
         report(DiagnosticCode::UndefinedName, node,
                body_.lambdas.empty() || type == nullptr
                    ? "`this` is only available in a method or a constructor"
+               : body_.lambdas.back().info->isDefer
+                   ? "`this` cannot be used in a `defer` in a constructor"
                    : "`this` cannot be used in a lambda yet",
                body_.lambdas.empty() ? "" : "copy the value you need into a local first");
         return Ty::Error;
@@ -90,7 +95,8 @@ Ty MemberChecker::checkClassField(const SyntaxNode &node, Ty base, bool writes) 
                                "` belongs to the base class: call `super(...)` first"
                          : "`this." + std::string(node.text) +
                                "` is read before it is assigned on every path");
-        return Ty::Error;
+        // as for a local, the type stays known for the editor (mutation 1434)
+        return compilerMutation() == 1434 ? Ty(Ty::Error) : type;
     }
     return type;
 }

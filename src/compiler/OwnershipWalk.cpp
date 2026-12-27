@@ -59,7 +59,44 @@ void Walker::loopStatement(const SyntaxNode &node) {
         });
 }
 
+// The `defer`s of a block, a loop or a branch have run when it is left: what they held is free
+// again.
 void Walker::walk(const SyntaxNode &node) {
+    bool closes = node.kind == NodeKind::Block || node.kind == NodeKind::IfStatement ||
+                  node.kind == NodeKind::SwitchStatement || node.kind == NodeKind::WhileStatement ||
+                  node.kind == NodeKind::ForStatement || node.kind == NodeKind::ForEachStatement ||
+                  isValueExpression(node.kind);
+    if (!closes)
+        return walkNode(node);
+    std::vector<bool> before;
+    for (const Variable &variable : state_.variables)
+        before.push_back(variable.deferred);
+    walkNode(node);
+    for (size_t i = 0; i < state_.variables.size() && i < before.size(); ++i)
+        state_.variables[i].deferred = before[i];
+}
+
+// The body is walked like a lambda's, then the outer locals it reads are held until the block ends.
+void Walker::deferStatement(const SyntaxNode &node) {
+    lambda(node);
+    auto found = program_.lambdaInfos.find(&node);
+    if (found == program_.lambdaInfos.end())
+        return;
+    for (const auto &capture : found->second->captures)
+        if (int index = find(capture.name); index >= 0)
+            state_.variables[index].deferred = compilerMutation() != 1341; // mutation 1341
+}
+
+bool Walker::heldByDefer(const SyntaxNode &node, int index) {
+    if (!state_.variables[index].deferred)
+        return false;
+    error(DiagnosticCode::MoveNotOwned, node,
+          "`" + std::string(node.text) + "` cannot be given away: a `defer` above reads it later",
+          "write `copy " + std::string(node.text) + "`");
+    return true;
+}
+
+void Walker::walkNode(const SyntaxNode &node) {
     if (walkFrozenRead(node))
         return;
     switch (node.kind) {
@@ -129,6 +166,9 @@ void Walker::walk(const SyntaxNode &node) {
         return;
     case NodeKind::Lambda:
         lambda(node);
+        return;
+    case NodeKind::Defer:
+        deferStatement(node);
         return;
     case NodeKind::Call:
         checkLockCall(node);

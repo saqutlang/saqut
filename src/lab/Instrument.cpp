@@ -242,6 +242,8 @@ std::string siteOf(const llvm::CallInst &call, const Plan &plan, bool through) {
         std::string name = function ? function->getName().str() : std::string();
         if (name.find(".lambda.") != std::string::npos)
             name = "lambda";
+        if (name.find(".defer.") != std::string::npos)
+            name = "defer";
         site = file.filename().string() + ":" + std::to_string(at->getLine()) + "\t" + name;
         // mutation 1150: the outermost line of the program instead of the innermost
         if (compilerMutation() != 1150)
@@ -354,6 +356,8 @@ std::string rcOwner(const llvm::Instruction &at, const Plan &plan) {
                 return "(freeing dead values)";
             if (name.find(".lambda.") != std::string::npos)
                 name = "lambda";
+            if (name.find(".defer.") != std::string::npos)
+                name = "defer";
             return name + "  " + fileName(function->getFilename().str(), plan) + ":" +
                    std::to_string(function->getLine());
         }

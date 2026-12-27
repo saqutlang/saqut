@@ -260,7 +260,7 @@ Result<void> cliReadLong(reader : CliReader, word : string) {
     let attached : opt<string> = null;
     let equals : opt<int> = body.indexOf("=");
     if (equals != null) {
-        let at : int = equals ?? 0;
+        let at : int = equals;
         name = body.slice(0, at);
         attached = body.slice(at + 1, body.length);
     }
@@ -277,9 +277,7 @@ Result<void> cliReadLong(reader : CliReader, word : string) {
         return Error("unknown option --" + name + cliSuggest(name, names, "--"),
                      ErrorType.InvalidArgument);
     }
-    let used : CliOption = known else {
-        return;
-    };
+    let used : CliOption = known;
     if (used.valueName == "") {
         if (attached != null) {
             return Error("option --" + name + " takes no value", ErrorType.InvalidArgument);
@@ -316,9 +314,7 @@ Result<void> cliReadShort(reader : CliReader, word : string) {
             }
             return Error("unknown option -" + letter + extra, ErrorType.InvalidArgument);
         }
-        let used : CliOption = known else {
-            return;
-        };
+        let used : CliOption = known;
         if (used.valueName == "") {
             cliRecord(reader, used.name, "");
             continue;

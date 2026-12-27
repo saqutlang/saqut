@@ -20,7 +20,8 @@ class ScopeEmitter {
     const Binding *findBinding(const std::string &name) const;
     Val readBinding(const Binding &binding);
     void popScope(); // releases the scope's string locals when control can still reach its end
-    void releaseScopes(size_t fromDepth); // release reference locals of scopes[fromDepth..]
+    // leaves scopes[fromDepth..]: their `defer`s run, then their reference locals are released
+    void releaseScopes(size_t fromDepth);
 
     void pushScope() { context_.state.scopes.emplace_back(); }
 

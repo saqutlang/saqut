@@ -113,7 +113,7 @@ void listen(ch : channel<int>) {
 }
 void send() {
     sleep(200);
-    let r : ExecResult = exec("kill", ["-s", "INT", pid() as string]) catch e {
+    let _r : ExecResult = exec("kill", ["-s", "INT", pid() as string]) catch e {
         return;
     };
 }

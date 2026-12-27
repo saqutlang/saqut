@@ -5,6 +5,7 @@
 #pragma once
 
 #include "compiler/Types.h"
+#include "support/CompilerMutation.h"
 
 #include <optional>
 #include <string>
@@ -42,6 +43,12 @@ struct MemberSignature {
     std::vector<Ty> parameters; // methods; T.create has an optional second parameter
     size_t requiredParameters = 0;
 };
+
+// `opt<T>` or `Result<T>`: the value has to be taken out before the members of T are reached. The
+// editor and the hints look through it; the language does not. mutation 1435: not through a Result
+inline bool holdsValue(Ty type) {
+    return type.is(TyKind::Optional) || (type.is(TyKind::Result) && compilerMutation() != 1435);
+}
 
 // A member of a value of type `base` (`a.length`, `a.push`). nullopt: no such member.
 std::optional<MemberSignature> valueMember(Ty base, const std::string &name);

@@ -206,6 +206,18 @@ bool CallChecker::canBe(const SyntaxNode &literal, Ty type) {
     return type.is(TyKind::Struct) && type.structInfo()->classInfo == nullptr;
 }
 
+std::vector<Ty> CallChecker::narrowedArguments(const SyntaxNode &node, const FunctionInfo &function,
+                                               const std::vector<Ty> &arguments) const {
+    std::vector<Ty> values = arguments;
+    bool fits = function.variadic ? arguments.size() + 1 >= function.parameters.size()
+                                  : arguments.size() == function.parameters.size();
+    for (size_t i = 0; fits && i < values.size() && i + 1 < node.children.size(); ++i)
+        if (values[i].is(TyKind::Optional) && values[i] != parameterAt(function, i) &&
+            check_.expressions.isNarrowedName(*node.children[i + 1]))
+            values[i] = values[i].element();
+    return values;
+}
+
 // The candidates left by the argument count, the types of the other arguments and the kinds of the
 // literals must agree on a literal's type; otherwise it is checked without one and reported.
 void CallChecker::checkDeferredLiterals(const SyntaxNode &node,
@@ -231,6 +243,16 @@ void CallChecker::checkDeferredLiterals(const SyntaxNode &node,
         if (fits)
             left.push_back(candidate);
     }
+    if (left.empty()) // again with the values of the narrowed names (K-194)
+        for (const FunctionInfo *candidate : overloads) {
+            std::vector<Ty> values = narrowedArguments(node, *candidate, arguments);
+            bool fits = values != arguments;
+            for (size_t i = 0; fits && i < values.size(); ++i)
+                fits = isDeferred(i) ? canBe(*literalAt(i), parameterAt(*candidate, i))
+                                     : values[i] == parameterAt(*candidate, i);
+            if (fits)
+                left.push_back(candidate);
+        }
     std::vector<Ty> expected;
     for (size_t i : deferred) {
         Ty only = left.empty() ? Ty::Error : parameterAt(*left.front(), i);
@@ -304,6 +326,21 @@ Ty CallChecker::checkOverloadedCall(const SyntaxNode &node,
             same = true; // mutation 63: any candidate with the right count is taken
         if (same)
             matches.push_back(candidate);
+    }
+    // No candidate takes the declared types: try the values of the narrowed names (K-194)
+    if (matches.empty() && !spread && compilerMutation() != 1451) {
+        std::vector<Ty> chosen;
+        for (FunctionInfo *candidate : overloads) {
+            std::vector<Ty> values = narrowedArguments(node, *candidate, arguments);
+            if (values != arguments && acceptsArguments(*candidate, values, spread)) {
+                matches.push_back(candidate);
+                chosen = std::move(values);
+            }
+        }
+        if (matches.size() == 1)
+            for (size_t i = 0; i < chosen.size(); ++i)
+                if (chosen[i] != arguments[i])
+                    check_.expressions.demand(*node.children[i + 1], arguments[i]);
     }
     std::string called = name + "(";
     for (size_t i = 0; i < arguments.size(); ++i)

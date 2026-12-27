@@ -17,10 +17,11 @@ using frontend::SyntaxNode;
 namespace {
 
 const char *const kKeywords[] = {
-    "let",   "const",  "if",     "else",    "while",  "for",   "return", "break",     "continue",
-    "yield", "switch", "case",   "default", "new",    "true",  "false",  "null",      "spawn",
-    "lock",  "catch",  "import", "export",  "struct", "class", "enum",   "interface", "void",
-    "bool",  "byte",   "int",    "uint",    "long",   "ulong", "double", "decimal",   "string"};
+    "let",      "const", "if",        "else",    "while",   "for",    "return", "break",
+    "continue", "yield", "switch",    "case",    "default", "new",    "true",   "false",
+    "null",     "spawn", "defer",     "lock",    "catch",   "import", "export", "struct",
+    "class",    "enum",  "interface", "void",    "bool",    "byte",   "int",    "uint",
+    "long",     "ulong", "double",    "decimal", "string"};
 
 SymbolKind structKind(const compiler::StructInfo &info) {
     if (info.classInfo == nullptr)

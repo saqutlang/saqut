@@ -195,7 +195,7 @@ int main() {
         return 5;
     };
     print(ended.length);
-    let none : byte[] = read(-1) catch e {
+    let _none : byte[] = read(-1) catch e {
         print(e.message);
         yield [];
     };
@@ -205,7 +205,7 @@ int main() {
     setRaw(true) catch e {
         print(e.message);
     };
-    let screen : Size = size() catch e {
+    let _screen : Size = size() catch e {
         print(e.message);
         return 0;
     };

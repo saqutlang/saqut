@@ -222,7 +222,7 @@ export Result<Url> parseUrl(text : string) {
     let size : int = data.length;
     let bad : opt<string> = urlBadByte(data);
     if (bad != null) {
-        return Error("parseUrl: " + (bad ?? ""), ErrorType.InvalidData);
+        return Error("parseUrl: " + bad, ErrorType.InvalidData);
     }
     let colon : int = urlFind(data, 0, size, ":/?#");
     let scheme : string = urlSlice(data, 0, colon);
@@ -235,7 +235,7 @@ export Result<Url> parseUrl(text : string) {
     let end : int = urlFind(data, colon + 3, size, "/?#");
     let why : opt<string> = urlAuthority(url, urlSlice(data, colon + 3, end));
     if (why != null) {
-        return Error("parseUrl: " + (why ?? "") + " in \"" + text + "\"", ErrorType.InvalidData);
+        return Error("parseUrl: " + why + " in \"" + text + "\"", ErrorType.InvalidData);
     }
     if (url.host == "" && url.scheme != "file") {
         return Error("parseUrl: no host in \"" + text + "\"", ErrorType.InvalidData);
@@ -291,7 +291,7 @@ bool urlHasScheme(text : string) {
 export Result<string> resolveUrl(base : string, reference : string) {
     let bad : opt<string> = urlBadByte(reference as byte[]);
     if (bad != null) {
-        return Error("resolveUrl: " + (bad ?? ""), ErrorType.InvalidData);
+        return Error("resolveUrl: " + bad, ErrorType.InvalidData);
     }
     if (urlHasScheme(reference)) {
         let whole : Url = parseUrl(reference)?;

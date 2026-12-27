@@ -1,0 +1,96 @@
+// An opt local is its value where a test proved it is not null (DECISIONS.md K-194): every
+// condition form, early exits, `else`, value `if`.
+// OUTPUT: a a a a a a
+// OUTPUT: 8 8
+// OUTPUT: true false true
+// OUTPUT: early 4
+// OUTPUT: none
+// OUTPUT: loop 3
+// OUTPUT: pair 12
+// OUTPUT: value 6 0
+// OUTPUT: nested 5 ab
+class Item {
+    public name : string;
+    public Item(name : string) { this.name = name; }
+    public bool isA() { return this.name == "a"; }
+}
+
+opt<Item> make(yes : bool) {
+    if (yes) { return new Item("a"); }
+    return null;
+}
+
+void forms(x : opt<Item>) {
+    let out : string = "";
+    if (x != null) { out += x.name; }
+    if (null != x) { out += " " + x.name; }
+    if (x == null) { } else { out += " " + x.name; }
+    if (null == x) { } else { out += " " + x.name; }
+    if (!(x == null)) { out += " " + x.name; }
+    if (!!((x) != null)) { out += " " + x.name; }
+    print(out);
+}
+
+int early(n : opt<int>) {
+    if (n == null) { return 0; }
+    return n * 2;
+}
+
+bool both(x : opt<Item>) { return x != null && x.isA(); }
+bool neither(x : opt<Item>) { return x == null || x.isA(); }
+
+void exits(n : opt<int>) {
+    if (n == null) {
+        print("none");
+        return;
+    }
+    print("early " + n.toString());
+}
+
+void jumps(items : opt<int>[]) {
+    let total : int = 0;
+    for (const item : opt<int> in items) {
+        if (item == null) { continue; }
+        total += item;
+    }
+    for (let i : int = 0; i < items.length; i += 1) {
+        const item : opt<int> = items[i];
+        if (item == null) { break; }
+        total += 0 * item;
+    }
+    print("loop " + total.toString());
+}
+
+void pair(a : opt<int>, b : opt<int>) {
+    if (a == null || b == null) { return; }
+    print("pair " + (a * b).toString());
+}
+
+int chosen(n : opt<int>) {
+    let v : int = if (n != null) { yield n + 1; } else { yield 0; };
+    return v;
+}
+
+void nested(a : opt<int>, b : opt<string>) {
+    if (a != null) {
+        if (b != null) {
+            const inner : int = a;
+            print("nested " + inner.toString() + " " + b);
+        }
+    }
+}
+
+int main() {
+    forms(make(true));
+    print(early(4).toString() + " " + early(4).toString());
+    print(both(make(true)).toString() + " " + both(make(false)).toString() + " "
+        + neither(make(false)).toString());
+    exits(4);
+    exits(null);
+    jumps([1, null, 2]);
+    pair(3, 4);
+    pair(null, 4);
+    print("value " + chosen(5).toString() + " " + chosen(null).toString());
+    nested(5, "ab");
+    return 0;
+}

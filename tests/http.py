@@ -25,7 +25,7 @@ import http_files
 import http_stream
 
 SERVER = r"""
-import { httpListen, fileResponse, textResponse, headerValue, matchPath, HttpServer, HttpExchange,
+import { httpListen, fileResponse, textResponse, matchPath, HttpServer, HttpExchange,
          HttpRequest, HttpResponse, HttpHeader } from "http";
 import { write } from "stderr";
 import { sleep } from "thread";

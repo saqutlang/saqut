@@ -12,45 +12,63 @@ using frontend::SyntaxNode;
 
 void LocalScopes::popScope() {
     const auto &scope = body_.scopes.back();
-    std::vector<Symbol *> kept;
-    for (Symbol *symbol : body_.lateLocals) {
-        bool inScope = false;
-        for (const auto &entry : scope)
-            if (&entry.second == symbol)
-                inScope = true;
-        if (!inScope)
-            kept.push_back(symbol);
-    }
-    body_.lateLocals = std::move(kept);
+    auto drop = [&](std::vector<Symbol *> &list) {
+        std::vector<Symbol *> kept;
+        for (Symbol *symbol : list) {
+            bool inScope = false;
+            for (const auto &entry : scope)
+                if (&entry.second == symbol)
+                    inScope = true;
+            if (!inScope)
+                kept.push_back(symbol);
+        }
+        list = std::move(kept);
+    };
+    drop(body_.lateLocals);
+    drop(body_.optionalLocals);
     body_.scopes.pop_back();
 }
 
-std::vector<bool> LocalScopes::assignmentState() const {
-    std::vector<bool> state;
-    state.reserve(body_.lateLocals.size());
+FlowState LocalScopes::assignmentState() const {
+    FlowState state;
+    state.assigned.reserve(body_.lateLocals.size());
     for (const Symbol *symbol : body_.lateLocals)
-        state.push_back(symbol->assigned);
+        state.assigned.push_back(symbol->assigned);
+    state.narrowed.reserve(body_.optionalLocals.size());
+    for (const Symbol *symbol : body_.optionalLocals)
+        state.narrowed.push_back(symbol->narrowed);
     return state;
 }
 
 // A state taken earlier may be shorter: locals declared since then are left as they are.
-void LocalScopes::restoreAssignments(const std::vector<bool> &state) {
-    for (size_t i = 0; i < state.size() && i < body_.lateLocals.size(); ++i)
-        body_.lateLocals[i]->assigned = state[i];
+void LocalScopes::restoreAssignments(const FlowState &state) {
+    for (size_t i = 0; i < state.assigned.size() && i < body_.lateLocals.size(); ++i)
+        body_.lateLocals[i]->assigned = state.assigned[i];
+    restoreFacts(state);
 }
 
-// After two paths: assigned only where both assigned. A path that never reaches the join (it
-// returned or jumped) does not count: pass `reaches = false`.
-void LocalScopes::mergeAssignments(const std::vector<bool> &first, bool firstReaches,
-                                   const std::vector<bool> &second, bool secondReaches) {
+// After two paths: assigned (and known not null) only where both are. A path that never reaches
+// the join (it returned or jumped) does not count: pass `reaches = false`.
+void LocalScopes::mergeAssignments(const FlowState &first, bool firstReaches,
+                                   const FlowState &second, bool secondReaches) {
     for (size_t i = 0; i < body_.lateLocals.size(); ++i) {
-        bool a = i < first.size() ? first[i] : body_.lateLocals[i]->assigned;
-        bool b = i < second.size() ? second[i] : body_.lateLocals[i]->assigned;
+        bool a = i < first.assigned.size() ? first.assigned[i] : body_.lateLocals[i]->assigned;
+        bool b = i < second.assigned.size() ? second.assigned[i] : body_.lateLocals[i]->assigned;
         if (!firstReaches)
             a = true;
         if (!secondReaches)
             b = true;
         body_.lateLocals[i]->assigned = (firstReaches || secondReaches) ? (a && b) : true;
+    }
+    for (size_t i = 0; i < body_.optionalLocals.size(); ++i) {
+        Symbol &symbol = *body_.optionalLocals[i];
+        bool a = i < first.narrowed.size() ? first.narrowed[i] : symbol.narrowed;
+        bool b = i < second.narrowed.size() ? second.narrowed[i] : symbol.narrowed;
+        if (!firstReaches && secondReaches && compilerMutation() != 1443) // mutation 1443
+            a = true;
+        if (!secondReaches && firstReaches && compilerMutation() != 1443)
+            b = true;
+        symbol.narrowed = a && b;
     }
 }
 
@@ -83,7 +101,9 @@ bool LocalScopes::declare(const SyntaxNode &node, const std::string &name, Symbo
     }
     symbol.id = ++symbolCounter_;
     symbol.declaredAt = &node;
-    body_.scopes.back()[name] = symbol;
+    Symbol &declared = body_.scopes.back()[name];
+    declared = symbol;
+    trackOptional(declared, name);
     if (program_.editor)
         program_.record.declaredTypes[&node] = symbol.type;
     return true;
@@ -185,8 +205,12 @@ void LocalScopes::captureName(const SyntaxNode &at, const std::string &name, con
         return;
     if (symbol.late && !symbol.assigned && compilerMutation() != 79) { // mutation 79
         report(DiagnosticCode::UninitializedVariable, at,
-               "`" + name + "` is used by a lambda before it is assigned on every path",
-               "assign it before the call that receives the lambda");
+               "`" + name + "` is used by a " +
+                   (body_.lambdas.back().info->isDefer ? "`defer`" : "lambda") +
+                   " before it is assigned on every path",
+               body_.lambdas.back().info->isDefer
+                   ? "assign it before the `defer`"
+                   : "assign it before the call that receives the lambda");
     }
     if (symbol.isParameter && !symbol.type.is(TyKind::Function))
         symbol.owner->capturedParameters[symbol.parameterIndex] = true;

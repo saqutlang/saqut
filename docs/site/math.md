@@ -86,7 +86,7 @@ double pow(base : double, exponent : double)
 ### floor
 
 ```saqut signature
-double floor(n : double)
+long floor(n : double)
 ```
 
 The next whole number down.
@@ -95,10 +95,12 @@ The next whole number down.
 
 - **n** (`double`): the number
 
+**Returns**: `long`, the largest whole number not above `n`. A value too large or too small for `long` gives `long.max` or `long.min`, as `as long` does; NaN gives 0.
+
 ### ceil
 
 ```saqut signature
-double ceil(n : double)
+long ceil(n : double)
 ```
 
 The next whole number up.
@@ -107,10 +109,12 @@ The next whole number up.
 
 - **n** (`double`): the number
 
+**Returns**: `long`, the smallest whole number not below `n`. A value too large or too small for `long` gives `long.max` or `long.min`, as `as long` does; NaN gives 0.
+
 ### round
 
 ```saqut signature
-double round(n : double)
+long round(n : double)
 ```
 
 The nearest whole number; halves go away from zero.
@@ -118,6 +122,8 @@ The nearest whole number; halves go away from zero.
 **Parameters**
 
 - **n** (`double`): the number
+
+**Returns**: `long`, the whole number nearest to `n`. A value too large or too small for `long` gives `long.max` or `long.min`, as `as long` does; NaN gives 0.
 
 ### PI
 
@@ -359,7 +365,7 @@ double hypot(a : double, b : double)
 double trunc(n : double)
 ```
 
-The whole part: the fraction is cut off.
+The whole part: the fraction is cut off. The result stays a `double`; `n as long` cuts too and gives a `long`.
 
 **Parameters**
 
@@ -748,6 +754,8 @@ int main() {
 ```
 
 ## Powers, rounding and constants
+
+`floor`, `ceil` and `round` give a `long`; write `floor(x) as int` for an `int`. `trunc` cuts the fraction and stays a `double`; `x as long` cuts too and gives a `long`.
 
 ```saqut title="round.sqt"
 import { pow, floor, ceil, round, PI } from "math";

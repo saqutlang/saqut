@@ -112,6 +112,11 @@ MemberChecker::MemberLookup MemberChecker::valueMemberLookup(const SyntaxNode &n
     Ty base = object.kind == NodeKind::This ? record(object, checkThis(object, true))
               : asCall                      ? receiverType(object)
                                             : check_.expressions.checkValue(object, Ty::Error);
+    // `x.toString()` of an opt stays what it was; every other member is one of the value
+    bool optText = base.is(TyKind::Optional) && asCall && name == "toString" &&
+                   check_.calls.textMethodType(base) == Ty::String;
+    if (!optText)
+        base = check_.expressions.demand(object, base);
     if (base == Ty::Error)
         return found(std::nullopt);
     // the value of a mutex is reached through `lock` only: the methods of the std class behind it
@@ -214,6 +219,8 @@ MemberChecker::MemberLookup MemberChecker::valueMemberLookup(const SyntaxNode &n
             lookup.similar = memberName;
         }
     }
+    if (!lookup.member) // while every member still counts, whatever it takes
+        lookup.takeOut = heldMemberHint(object, base, name);
     body_.callArguments = arguments;
     lookup.owner = "`" + tyName(base) + "`";
     return lookup;
@@ -239,6 +246,8 @@ std::optional<MemberSignature> MemberChecker::acceptMember(const SyntaxNode &nod
         if (name == "toString" && lookup.owner.rfind("`opt<", 0) == 0)
             hint = "an opt has a `toString` when what it holds has a public one: test it for "
                    "`null` first";
+        else if (!lookup.takeOut.empty())
+            hint = lookup.takeOut;
         report(DiagnosticCode::UndefinedName, node, lookup.owner + " has no member `" + name + "`",
                hint);
         return std::nullopt;
@@ -422,6 +431,7 @@ void MemberChecker::probeMember(const SyntaxNode &node) {
         return;
     }
     Ty base = object.kind == NodeKind::This ? checkThis(object, true) : receiverType(object);
+    base = check_.expressions.demand(object, base);
     context_.probe(Probe::Kind::Member, base);
 }
 
@@ -432,7 +442,8 @@ Ty MemberChecker::checkFieldAccess(const SyntaxNode &node, Ty base) {
     int index = info.fieldIndex(name);
     if (index < 0) {
         std::string hint = staticMemberHint(&info, name);
-        report(DiagnosticCode::UndefinedName, node, "`" + info.name + "` has no field `" + name + "`",
+        report(DiagnosticCode::UndefinedName, node,
+               "`" + info.name + "` has no field `" + name + "`",
                hint.empty() ? "available: " + fieldList(info) : hint);
         return Ty::Error;
     }

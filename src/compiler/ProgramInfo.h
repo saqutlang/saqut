@@ -132,6 +132,7 @@ struct FunctionInfo {
     // A parameter that some lambda captures gets a local copy like an assigned one, so the lambda
     // can reach it through a stack reference (DECISIONS.md L-5.8).
     bool isLambda = false;
+    bool isDefer = false;    // ... the body of a `defer`: a lambda that runs at the end of a block
     bool isCallback = false; // the lambda of `onMessage`: its parameter is owned (K-125/4)
     Ty thisType = Ty::Error; // a callback that uses `this`: the class (K-125/5)
     std::vector<bool> capturedParameters;
@@ -196,8 +197,8 @@ struct ModuleValueInfo {
     ModuleScope *module = nullptr;
     bool exported = false;
     bool isConst = true;
-    bool inlined = false; // a literal const: no global, the emitter reads the literal
-    size_t initIndex = 0; // position in TypedProgram::globals (initialization order)
+    bool inlined = false;           // a literal const: no global, the emitter reads the literal
+    size_t initIndex = 0;           // position in TypedProgram::globals (initialization order)
     StructInfo *staticOf = nullptr; // a `static const` of this class, named `Class.name`
     std::string access;             // of a `static const`
 };
@@ -385,6 +386,12 @@ struct TypedProgram {
     // Name reads of a variable that some lambda assigns: a call may change it under a borrowed
     // read, so the emitter treats such a read like a container read (RC rules 1, 2)
     std::unordered_set<const frontend::SyntaxNode *> sharedReads;
+    // Name reads of an opt local that is known not to be null there (the checker's own list), and
+    // those read as the value T: the emitter unwraps these, without a check (DECISIONS.md K-194)
+    std::unordered_set<const frontend::SyntaxNode *> narrowableReads;
+    std::unordered_set<const frontend::SyntaxNode *> narrowedReads;
+    // `x += v` assignments whose opt target is narrowed: computed with the value
+    std::unordered_set<const frontend::SyntaxNode *> narrowedCompounds;
     StructInfo *errorStruct = nullptr; // the built-in `Error` (DECISIONS.md K-169)
     EnumInfo *errorTypeEnum = nullptr; // the built-in `ErrorType`
     std::unordered_set<const frontend::SyntaxNode *> errorCalls; // `Error("...")` call nodes

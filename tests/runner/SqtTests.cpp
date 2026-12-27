@@ -321,8 +321,13 @@ int sqtTests(const backend::JitOptions &options, size_t part, size_t parts) {
     registerProbePrimitive();
     std::vector<fs::path> files = listFiles(fs::path(SAQUT_SOURCE_DIR) / "tests" / "sqt", ".sqt");
     size_t programs = 0;
-    for (size_t i = part; i < files.size(); i += parts, ++programs)
-        testProgram(files[i], options, report);
+    // SAQUT_SQT_ONLY=text: only the programs whose file name has it (one feature, one mutation)
+    const char *only = std::getenv("SAQUT_SQT_ONLY");
+    for (size_t i = part; i < files.size(); i += parts)
+        if (only == nullptr || files[i].filename().string().find(only) != std::string::npos) {
+            ++programs;
+            testProgram(files[i], options, report);
+        }
     std::printf("sqt tests: %d checks, %zu programs, %d failed\n", report.checks, programs,
                 report.failures);
     return report.failures;

@@ -1,0 +1,49 @@
+// A loop body is a block: its `defer`s run at the end of every round, also on `break` and
+// `continue`; nested loops only leave their own blocks.
+int main() {
+    defer print("main ends");
+    for (let i : int = 0; i < 4; i += 1) {
+        defer print("end " + i.toString());
+        if (i == 1) {
+            continue;
+        }
+        if (i == 2) {
+            break;
+        }
+        defer print("late " + i.toString());
+        print("body " + i.toString());
+    }
+    let n : int = 0;
+    while (n < 2) {
+        n += 1;
+        defer print("while " + n.toString());
+        for (const x : int in [10, 20, 30]) {
+            defer print("each " + x.toString());
+            if (x == 20) {
+                break;
+            }
+        }
+    }
+    let total : int = 0;
+    for (let i : int = 0; i < 100000; i += 1) {
+        let part : int[] = [i];
+        defer {
+            total += part[0] - i + 1;
+        }
+    }
+    print(total);
+    return 0;
+}
+// OUTPUT: body 0
+// OUTPUT: late 0
+// OUTPUT: end 0
+// OUTPUT: end 1
+// OUTPUT: end 2
+// OUTPUT: each 10
+// OUTPUT: each 20
+// OUTPUT: while 1
+// OUTPUT: each 10
+// OUTPUT: each 20
+// OUTPUT: while 2
+// OUTPUT: 100000
+// OUTPUT: main ends

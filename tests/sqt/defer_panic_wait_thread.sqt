@@ -1,0 +1,28 @@
+// The same in a thread: it dies after the limit, the program goes on. A lock it holds itself and a
+// long `sleep` are waits too.
+import { sleep } from "thread";
+
+void sleeper(done : channel<int>) {
+    defer done.send(1); // never runs: the sleep before it takes too long
+    defer sleep(100000);
+    let none : int[] = [];
+    print(none[0]);
+}
+
+void sender(out : channel<int>) {
+    defer out.send(5); // nobody receives
+    let none : int[] = [];
+    print(none[0]);
+}
+
+int main() {
+    let done : channel<int> = channel<int>(1);
+    let out : channel<int> = channel<int>(0);
+    spawn sleeper(done);
+    spawn sender(out);
+    sleep(2600);
+    print("main goes on " + done.length.toString());
+    return 0;
+}
+// OUTPUT: main goes on 0
+// STDERR: was still waiting

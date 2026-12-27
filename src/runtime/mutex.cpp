@@ -3,6 +3,7 @@
 #include "runtime/mutex.h"
 #include "runtime/RuntimeFunctions.h"
 #include "runtime/cycles.h"
+#include "runtime/defer.h"
 #include "runtime/graph.h"
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
@@ -84,7 +85,7 @@ void waitInList(Mutex &mutex, std::unique_lock<std::mutex> &guard, bool wokenBef
         mutex.waiting.push_back(waiter);
     while (self->mutexWoken.load(std::memory_order_relaxed) != waiter.thread.id) {
         guard.unlock();
-        rt_park(); // an unpark since the unlock above left a token
+        parkForPeer(); // an unpark since the unlock above left a token
         guard.lock();
     }
 }

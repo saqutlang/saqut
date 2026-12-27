@@ -29,6 +29,7 @@ class CallChecker : private CheckerPart {
     Ty checkGenericCall(const frontend::SyntaxNode &node, const FunctionInfo &target,
                         const Ty *receiver = nullptr, const std::vector<Ty> *written = nullptr);
     Ty checkLambda(const frontend::SyntaxNode &node);
+    void checkDefer(const frontend::SyntaxNode &node);
     // `new Box(7)` of a generic class without written type arguments (DECISIONS.md L-7.7). Nothing:
     // the constructor does not take these arguments, and the caller goes on as for a written type.
     std::optional<Ty> checkInferredNew(const frontend::SyntaxNode &node, StructInfo &generic);
@@ -53,6 +54,13 @@ class CallChecker : private CheckerPart {
     static const FunctionInfo *onlyCandidateFor(size_t count,
                                                 const std::vector<FunctionInfo *> &overloads);
     static Ty parameterAt(const FunctionInfo &function, size_t index);
+    // Whether the types worked out accept every argument and meet the constraints.
+    bool genericFits(const FunctionInfo &target, const std::vector<Ty> &actual,
+                     const TypeBindings &bindings) const;
+    // `arguments` with each narrowed opt name as its value where `function` takes the value.
+    std::vector<Ty> narrowedArguments(const frontend::SyntaxNode &node,
+                                      const FunctionInfo &function,
+                                      const std::vector<Ty> &arguments) const;
     std::vector<Ty> bindGenericArguments(const frontend::SyntaxNode &node,
                                          const FunctionInfo &target, const Ty *receiver,
                                          TypeBindings &bindings);
