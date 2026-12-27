@@ -77,7 +77,7 @@ Ty CallChecker::checkLambda(const SyntaxNode &node) {
     return record(node, Ty::functionOf(info.returnType, info.parameters));
 }
 
-// `defer` (DECISIONS.md K-189): the body is a `void` function without parameters that reaches the
+// `defer` (DECISIONS.md K-191): the body is a `void` function without parameters that reaches the
 // outer names like a lambda does. It runs later, so what it assigns does not count here.
 void CallChecker::checkDefer(const SyntaxNode &node) {
     if (body_.function.current != nullptr && body_.function.current->isDefer)

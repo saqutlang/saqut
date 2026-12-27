@@ -27,7 +27,7 @@ class Liveness {
 
     // What a `defer` reads is read at the end of its block, after every send written below it: it
     // stays live everywhere (too many live names only keeps the run-time check, DECISIONS.md
-    // K-189).
+    // K-191).
     void collectDeferred(const SyntaxNode &node) {
         if (node.kind == NodeKind::Defer && compilerMutation() != 1342) { // mutation 1342
             Names before = std::move(live_);
