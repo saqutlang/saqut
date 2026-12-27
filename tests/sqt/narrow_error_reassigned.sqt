@@ -1,4 +1,4 @@
-// ERROR: `Box` has no member `name`
+// ERROR: `opt<Box>` has no member `name`
 // ERROR: found opt<int> and int
 class Box { public name : string = "b"; }
 opt<Box> find() { return null; }
