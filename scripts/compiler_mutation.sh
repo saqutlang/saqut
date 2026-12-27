@@ -592,7 +592,7 @@ MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128
 MUTATIONS+=" $(seq 1290 1293)"
 MUTATIONS+=" $(seq 1261 1269) 1271 1273 1274 1276 1277 1279 $(seq 1281 1289) $(seq 1371 1375)"
 MUTATIONS+=" $(seq 1331 1334) $(seq 1336 1343)"
-MUTATIONS+=" 1431 1432 1433 1434 1435 1436"
+MUTATIONS+=" 1431 1432 1433 1434 1435 1436 1437"
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 [ -z "${ONLY:-}" ] || MUTATIONS=$ONLY # ONLY="0 2": just these
@@ -726,7 +726,7 @@ for n in $MUTATIONS; do
     127[1346-9]|137[45]|126[1-8]) binary="$(dirname "$0")/../tests/check.sh"; suite=$saqut; label='^check: ' ;;
     128[1-9]|137[1-3]) binary="$(dirname "$0")/../tests/lint.sh"; suite=$saqut; label='^lint: ' ;;
     1269) binary="$(dirname "$0")/../tests/lsp/test_lsp.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
-    143[1-5]) binary="$(dirname "$0")/../tests/lsp/test_lsp.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
+    143[1-57]) binary="$(dirname "$0")/../tests/lsp/test_lsp.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
     1119) binary="$(dirname "$0")/../tests/lsp/test_signature_help.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
     54[89]|55[0-4]) binary="$(dirname "$0")/../tests/lsp/test_signature_help.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
   esac

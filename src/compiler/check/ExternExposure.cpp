@@ -77,7 +77,8 @@ void ModuleDeclarer::rejectExposedHandles(ModuleScope &module) {
             }
         else if (item->kind == NodeKind::Const || item->kind == NodeKind::Let)
             for (const SyntaxNode *declarator : item->children) {
-                if (!declarator->children.empty()) // a half-written `export const` has no type
+                // a half-written `export const` has no type; mutation 1437: read anyway
+                if (!declarator->children.empty() || compilerMutation() == 1437)
                     types.push_back(declarator->children[0]);
             }
         for (const SyntaxNode *type : types)

@@ -3,6 +3,8 @@
 import glob
 import os
 import pathlib
+import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -328,10 +330,9 @@ class LspTest(unittest.TestCase):
 
     def members(self, typed, name="o.sqt"):
         """The labels after `typed`, the only statement behind the declarations of OPTIONAL."""
-        lines = self.OPTIONAL + ["    if (e != null) {", "        " + typed, "    }",
-                                 "    return 0;", "}", ""]
+        lines = self.OPTIONAL + ["    " + typed, "    return 0;", "}", ""]
         uri = self.open(name, "\n".join(lines))
-        items = self.complete(uri, len(self.OPTIONAL) + 1, 8 + len(typed))
+        items = self.complete(uri, len(self.OPTIONAL), 4 + len(typed))
         return [i["label"] for i in items]
 
     def test_an_opt_offers_the_members_of_what_it_holds(self):
@@ -450,6 +451,51 @@ class LspTest(unittest.TestCase):
         help = self.server.request("textDocument/signatureHelp", {
             "textDocument": {"uri": uri}, "position": {"line": 3, "character": 11}})["result"]
         self.assertIn("read(max : int)", str(help))
+
+    def test_half_written_declarations_keep_the_server_up(self):
+        for number, text in enumerate(("export const", "export let", "export", "export class X { public",
+                                       "export int f(")):
+            uri = self.open("half%d.sqt" % number, text)
+            self.complete(uri, 0, len(text))
+            self.server.alive()
+
+    def test_every_cut_of_a_file_keeps_the_server_up(self):
+        text = "\n".join([
+            "export const limit : int = 3;", "export let seen : bool = false;",
+            "export struct Point { x : int; y : int; }", "export enum Color { Red, Green = 2 }",
+            "export interface Named { string name(); }",
+            "export class Box<T> extends Base implements Named { public static const size : int = 1;",
+            "    private v : T; public Box(v : T) { super(); this.v = v; } public string name() { return \"b\"; } }",
+            'extern optional "libz.so.1" as zlib { c_ulong compressBound(n : c_ulong); }',
+            "export Result<opt<Point>> find(all : int[], f : function<int, int>) {",
+            "    for (const n : int in all) { switch (n) { case 1: break; default: continue; } }",
+            "    let p : Point = { x = 1, y = 2 }; return p; }",
+            "int main() { const b : Box<int> = new Box<int>(1); print(b.name()); return 0; }", ""])
+        uri = self.open("cut.sqt", "")
+        ends = [found.end() for found in re.finditer(r"\w+|[^\w\s]", text)]
+        started = time.time()
+        for version, end in enumerate(ends, start=2):
+            part = text[:end]
+            self.server.change(uri, version, part)
+            line = part.count("\n")
+            column = len(part) - part.rfind("\n") - 1
+            self.complete(uri, line, column)
+            self.server.request("textDocument/hover", {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": max(0, column - 1)}})
+        self.server.alive()
+        self.assertLess(time.time() - started, 60)
+
+    def test_a_crash_says_where_it_was(self):
+        uri = self.open("c.sqt", GOOD)
+        self.server.request("textDocument/hover", {
+            "textDocument": {"uri": uri}, "position": {"line": 0, "character": 4}})
+        self.server.process.send_signal(signal.SIGSEGV)
+        self.assertEqual(self.server.process.wait(timeout=20), -signal.SIGSEGV)
+        report = self.server.errors()
+        self.assertRegex(report, r"saqut lsp \S+ crashed: SIGSEGV")
+        self.assertIn("while handling: textDocument/hover " + uri + ", line 1 column 5", report)
+        self.assertIn("stack:\n", report)
 
     def test_completion_trigger_characters(self):
         provider = self.server.capabilities["completionProvider"]
