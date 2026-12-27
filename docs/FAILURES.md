@@ -17,6 +17,18 @@ thread'ler sürer), **program ölür** (çıkış kodu 101 ya da sinyal).
 | Aynısı, ama başka bir thread ağda bekliyor (`accept`) | **kimse ölmez, `main` sonsuza kadar bekler**: kilitlenme görülmez | aynı |
 | Başlatılan ayrı süreç çöker (`startProcess`, `exec`) | **hata bile değil**: çıkış kodu gelir, program sürer | kodu denetle |
 
+## `defer` ne zaman çalışır (K-191)
+
+| Durum | Sonuç |
+|---|---|
+| `return`, `break`, `continue`, `?`, `yield`, bloğun sonu | çalışır |
+| panic (`main`'de ya da thread'de) | panic veren thread'in ulaşılmış `defer`'leri, mesajdan sonra, açık dosya ve soketler kapatılmadan önce çalışır |
+| `defer` içinde ikinci panic | o da yazılır, kalan `defer`'ler sürer |
+| panic sırasında `defer` kanal, kilit, `join` ya da `sleep` bekliyor | toplam 2 sn; sonra kalanlar atlanır ve bir satır yazılır. Ağ ve dosya beklemeleri bu sınıra girmez |
+| yığın taşması, `exit()`, Ctrl-C, `kill`, C içinde çökme, kilitlenme (`deadlock`) | **çalışmaz** |
+| `main` panic verdi, öteki thread'ler bir blok içinde | onların `defer`'leri **çalışmaz** |
+| geri çağrı grubunda bir üye panic verdi | yalnız panic veren üyeninkiler çalışır, düşürülen üyelerinkiler çalışmaz |
+
 ## `extern` ile C kütüphanesi (TASARIM; kod 2.0'dan sonra yazılacak, denenmedi)
 
 | Durum | Sonuç | Çökmemesi için |
