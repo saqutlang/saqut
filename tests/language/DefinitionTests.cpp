@@ -124,6 +124,15 @@ void nothingThere() {
     CHECK(!empty.analysis->definitionAt(empty.file(), 0));
 }
 
+// The warnings about code that does nothing. Test programs are full of it on purpose (a value
+// bound only to be released, an import only to be compiled), so they do not count here; the
+// warnings themselves are tested by tests/check.sh.
+bool aboutDeadCode(frontend::DiagnosticCode code) {
+    return code == frontend::DiagnosticCode::UnusedImport ||
+           code == frontend::DiagnosticCode::UnusedVariable ||
+           code == frontend::DiagnosticCode::UnreachableCode;
+}
+
 // The editor opens the library's own files, and whole programs of the test suite, without noise.
 void realFiles() {
     for (const auto &entry : std::filesystem::directory_iterator("std")) {
@@ -148,9 +157,15 @@ void realFiles() {
             text->find("from \"memprobe\"") != std::string::npos)
             continue;
         auto analysis = Analysis::analyze(entry.path().string(), driver::readSourceFromDisk);
-        for (const auto &problem : analysis->problems())
+        bool clean = true;
+        for (const auto &problem : analysis->problems()) {
+            if (aboutDeadCode(problem.code)) {
+                continue;
+            }
             fprintf(stderr, "%s: %s\n", entry.path().c_str(), problem.message.c_str());
-        CHECK(analysis->problems().empty());
+            clean = false;
+        }
+        CHECK(clean);
     }
 }
 
