@@ -26,6 +26,7 @@ struct Plan {
     std::vector<std::string> ownFiles;         // the program's source files, for call sites
     std::vector<std::string> externs;          // C functions, numbered after the operations
     std::string output;                        // report file, absolute; empty: stderr
+    std::string findings;                      // lab/Findings.h
     std::string programFolder, compilerFolder; // for the libraries of `extern` blocks
 };
 

@@ -213,7 +213,7 @@ int inspect(const Request &request) {
     return benchCommand(request.file, line.options, line.programArgs, line.profile, runs);
 }
 
-// A temporary command of the laboratory branch (K-179): not in the help text.
+// The laboratory (DECISIONS.md K-179).
 int lab(const Request &request) {
     if (!request.isSource())
         return mistake("lab needs a .sqt file: saqut lab <file.sqt> [-o report.txt]");

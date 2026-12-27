@@ -225,6 +225,7 @@ void writeReport(std::FILE *out, Session &session, double milliseconds,
     mostCalled(writer, flat);
     neverReached(writer);
     inlined(writer, flat);
+    std::fputs(session.findings.c_str(), out);
 }
 
 } // namespace saqut::rt::lab

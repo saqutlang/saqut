@@ -1,0 +1,7 @@
+export int shared(x : int) {
+    return x + 1;
+}
+
+export int offered(x : int) {
+    return x + 2;
+}

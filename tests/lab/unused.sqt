@@ -1,0 +1,120 @@
+// What is called without being named is not "never called"; what only calls itself is.
+import { shared } from "unusedlib.sqt";
+
+interface Shape {
+    int area();
+}
+
+class Square implements Shape {
+    public int area() {
+        return 1;
+    }
+    public string toString() {
+        return "square";
+    }
+    public int spare() {
+        return 2;
+    }
+}
+
+class Count {
+    public at : int = 0;
+    public Count iterator() {
+        return this;
+    }
+    public bool next() {
+        this.at += 1;
+        return this.at < 3;
+    }
+    public int value() {
+        return this.at;
+    }
+}
+
+int forgotten() {
+    return 0;
+}
+
+int recursive(n : int) {
+    return if (n > 0) { yield recursive(n - 1); } else { yield 0; };
+}
+
+int double_(n : int) {
+    return n * 2;
+}
+
+int apply(f : int(int), n : int) {
+    return f(n);
+}
+
+void worker() {
+}
+
+class Animal {
+    public virtual int legs() {
+        return 0;
+    }
+}
+
+class Dog extends Animal {
+    public override int legs() {
+        return 4;
+    }
+}
+
+class Box<T> {
+    public value : T;
+    public Box(value : T) {
+        this.value = value;
+    }
+    public T get() {
+        return this.value;
+    }
+    public T unread() {
+        return this.value;
+    }
+}
+
+T first<T>(items : T[]) {
+    return items[0];
+}
+
+T lonely<T>(value : T) {
+    return value;
+}
+
+int size(n : int) {
+    return n;
+}
+
+int size(text : string) {
+    return text.length;
+}
+
+int initial() {
+    return 7;
+}
+
+const start : int = initial();
+
+int fromLambda() {
+    return 8;
+}
+
+int main() {
+    let shape : Shape = new Square();
+    print(shape.area());
+    print(new Square());
+    for (const n : int in new Count()) {
+        print(n);
+    }
+    print(apply(int(x : int) { return double_(x); }, shared(1)));
+    spawn worker();
+    let animal : Animal = new Dog();
+    print(animal.legs());
+    let box : Box<int> = new Box<int>(start);
+    print(box.get());
+    print(first([size("ab")]));
+    print(apply(int(x : int) { return x + fromLambda(); }, size(1)));
+    return 0;
+}

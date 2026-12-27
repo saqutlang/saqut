@@ -386,9 +386,9 @@ rm -rf pictures one.txt
 # ---- a program that is stopped from outside
 stopped() { # signal number, expected exit status
   rm -rf pictures report.txt && mkdir pictures
-  timeout 60 "$SAQUT" run stopped.sqt -- "$1" >/dev/null 2>&1
+  (ulimit -c 0; exec timeout 60 "$SAQUT" run stopped.sqt -- "$1") >/dev/null 2>&1
   is "stopped by $1: run" $? "$2"
-  timeout 60 "$SAQUT" lab stopped.sqt --live pictures/now.json -o report.txt -- "$1" >.out 2>&1
+  (ulimit -c 0; exec timeout 60 "$SAQUT" lab stopped.sqt --live pictures/now.json -o report.txt -- "$1") >.out 2>&1
   is "stopped by $1: lab exits as run does" $? "$2"
   grep -q '^call tree' report.txt
   check "stopped by $1: the report is written" $? "$(cat .out)"
@@ -407,6 +407,8 @@ is "the rest are added up" "$(told others)" 7
 is "every call into C is in the total" "$(told total)" 35
 is "but only the last 30 are listed" "$(told externs)" 30
 stopped 2 130
+stopped 1 129
+stopped 3 131
 
 timeout 60 "$SAQUT" lab own.sqt -o report.txt >.out 2>&1
 is "an own handler: exit" $? 0
@@ -425,6 +427,22 @@ same_as_run busy.sqt
 grep -qE '^ +[0-9.]+  [a-zA-Z]+ \(busy.sqt:[0-9]+\)$' report.txt
 check "a definition line is said to be one" $? "$report"
 rm -rf pictures one.txt
+
+# ---- found without running
+listed() { # heading: its rows
+  awk -v head="$1" 'index($0, head) == 1 { on = 1; next } /^$/ { on = 0 } on' report.txt
+}
+lab unused.sqt -o report.txt
+is "unused: exit" "$code" 0
+is "never called" "$(listed 'never called anywhere' | awk '{ print $1 }' | tr '\n' ' ')" \
+  "forgotten recursive lonely Square.spare Box.unread "
+is "exported and not called here" "$(listed 'exported and not called' | awk '{ print $1 }' | tr '\n' ' ')" \
+  "offered "
+listed 'never called anywhere' | grep -q '  forgotten  unused.sqt:[0-9]*$'
+check "an unused function is named with its place" $? "$report"
+is "the largest function first" "$(listed 'largest functions' | awk 'NR == 2 { print $1, $2 }')" "17 main"
+is "files by lines" "$(listed 'largest files' | awk 'NR > 1 { print $2 }' | tr '\n' ' ')" \
+  "unused.sqt unusedlib.sqt "
 
 echo "lab: $((checks - failures))/$checks checks passed"
 [ "$failures" = 0 ]

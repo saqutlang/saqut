@@ -30,6 +30,7 @@ struct Session {
     std::deque<Shard> shards;             // never removed: a thread may still write to its own
     std::vector<std::string> definitions; // "file:line\tfunction" of each function, as a site
     std::string output;
+    std::string findings; // of the compiler (lab/Findings.h), the last part of the report
     pid_t owner = getpid();
     uint64_t startTicks = ticks();
     double startMilliseconds = 0;

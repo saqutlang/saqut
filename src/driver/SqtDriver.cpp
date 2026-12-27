@@ -1,7 +1,8 @@
 // .sqt driver (issue #312): read -> parse (frontend) -> compile (type check + HeavyIR) -> rc-opt
 // -> JIT. Errors are printed as `path:line:column: error: message [Code]` on stderr.
-#include "lab/Plan.h"
 #include "driver/SqtDriver.h"
+#include "lab/Findings.h"
+#include "lab/Plan.h"
 
 #include "compiler/Compiler.h"
 #include "compiler/ProgramInfo.h"
@@ -104,7 +105,8 @@ void printDiagnostics(const frontend::DiagnosticSink &sink, const compiler::Sour
 
 int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
                std::vector<std::string> *files, CheckerWarnings warnings, bool forDebugger,
-               std::vector<std::string> *libraries, bool checkOnly) {
+               std::vector<std::string> *libraries, bool checkOnly,
+               const std::function<void(const compiler::CheckedProgram &)> &inspect) {
     frontend::DiagnosticSink sink;
     ModuleLoader loader(sink);
     // tests/std_bodies.sh: every body of the standard library is parsed and checked
@@ -138,6 +140,8 @@ int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
                 files->push_back(source.file->name());
     if (checked.hasErrors())
         return 1;
+    if (inspect)
+        inspect(checked);
     if (checkOnly && checked.program().main == nullptr)
         return 0; // a file without `main`: there is no program to emit
     if (libraries != nullptr)
@@ -279,13 +283,18 @@ int sqtBuildMeasured(const char *path, const backend::JitOptions &options, const
                      const std::string &report) {
     std::unique_ptr<hir::Module> module;
     std::vector<std::string> files;
-    if (int code = sqtCompile(path, module, &files, CheckerWarnings::IfNoErrors))
+    std::string findings;
+    if (int code = sqtCompile(path, module, &files, CheckerWarnings::IfNoErrors, false, nullptr,
+                              false, [&](const compiler::CheckedProgram &checked) {
+                                  findings = lab::findingsText(checked);
+                              }))
         return code;
     if (!report.empty() && !checkOutputPath(report, files))
         return 2;
     LibrarySearch search = librarySearchFor(path);
     auto plan = std::make_shared<lab::Plan>(lab::planOf(*module, files));
     plan->output = report;
+    plan->findings = std::move(findings);
     plan->programFolder = search.program;
     plan->compilerFolder = search.compiler;
     applyRcOpt(*module, options);

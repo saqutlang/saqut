@@ -333,11 +333,12 @@ void unparked(const Recorder &recorder) {
 extern "C" {
 
 void rt_lab_start(const char *output, const char *table, const char *programFolder,
-                  const char *compilerFolder) {
+                  const char *compilerFolder, const char *findings) {
     size_t functions = 0, limit = lab::nodeLimit();
     std::vector<lab::Entry> entries = lab::parseTable(table, functions);
     lab::gSession = new lab::Session{.program = lab::Program(std::move(entries), functions, limit),
-                                     .output = output};
+                                     .output = output,
+                                     .findings = findings};
     for (const lab::Entry &entry : lab::gSession->program.entries)
         // (said to be a definition: it is not the line that ran)
         lab::gSession->definitions.push_back("\t" + entry.name + " (" + entry.file + ":" +
@@ -349,13 +350,6 @@ void rt_lab_start(const char *output, const char *table, const char *programFold
     lab::gSession->startMilliseconds = lab::monotonicMilliseconds();
     setForeignSearchFolders(programFolder, compilerFolder);
     lab::guardEndingSignals();
-    if (const char *path = std::getenv("SAQUT_LAB_LIVE")) {
-        std::string live = path;
-        unsetenv("SAQUT_LAB_LIVE"); // not for the processes the program starts
-        lab::gSession->live = true;
-        if (!lab::startLive(*lab::gSession, live))
-            _exit(2);
-    }
     if (const char *path = std::getenv("SAQUT_LAB_LIVE")) {
         std::string live = path;
         unsetenv("SAQUT_LAB_LIVE"); // not for the processes the program starts

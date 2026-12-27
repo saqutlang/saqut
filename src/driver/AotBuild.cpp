@@ -67,7 +67,8 @@ void addEntryBridge(lir::Module &module, const backend::JitOptions &options) {
                      {module.addString("saqut.lab.output", plan.output, true),
                       module.addString("saqut.lab.table", lab::tableText(plan), true),
                       module.addString("saqut.lab.program", plan.programFolder, true),
-                      module.addString("saqut.lab.compiler", plan.compilerFolder, true)});
+                      module.addString("saqut.lab.compiler", plan.compilerFolder, true),
+                      module.addString("saqut.lab.findings", plan.findings, true)});
     }
     builder.call(init, {main->arg(0), main->arg(1)});
     builder.ret(builder.call(finish, {builder.call(run, {})}));
