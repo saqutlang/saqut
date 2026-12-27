@@ -24,7 +24,8 @@ The command comes first, then the file, then the flags. A flag is a word that st
 | Command | What it does |
 |---|---|
 | `saqut run app.sqt` | compiles and runs the program |
-| `saqut check app.sqt` | shows the errors and warnings of the file and of the files it imports, runs nothing; the file needs no `main` |
+| `saqut check app.sqt` | shows the errors and warnings of the file and of the files it imports, and the loops that could be faster; runs nothing; the file needs no `main` |
+| `saqut lint app.sqt` | says where the code is hard to read; `saqut lint folder` does every `.sqt` file in it |
 | `saqut fmt app.sqt` | tidies the layout of the file; `saqut fmt folder` does every `.sqt` file in it |
 | `saqut build app.sqt -o app` | makes an executable file |
 | `saqut bench app.sqt` | runs the program several times and shows how long it takes |
@@ -85,9 +86,104 @@ int main() {
 broken.sqt:2:21: error: cannot initialize int variable `age` with string
 ```
 
-The numbers are the line and the column: line 2, column 21. The file needs a `main` function, as with `run`.
+The numbers are the line and the column: line 2, column 21. The file does not need a `main` function.
 
 A **warning** points at something that is probably a mistake but does not stop the program, such as an [ignored `Result`](/errors/#ignoring-a-result). `check`, `run` and `build` all show warnings. `run` writes them to the error output before the program starts; what the program prints and its exit code stay the same.
+
+### Code that does nothing
+
+You get a warning for a local variable or constant that is never read (also when it is only written), for an imported name that is never used, and for code that can never run, such as a line after `return`.
+
+```saqut title="unused.sqt"
+int main() {
+    let total = 0;
+    total += 1;
+    return 0;
+}
+```
+
+```text
+unused.sqt:2:9: warning: `total` is never read [UnusedVariable]
+  hint: remove it, or start its name with `_` to keep it
+```
+
+A name that starts with `_` is never reported. Neither are parameters, loop variables and the `e` of `catch e`, or a variable that holds an object of a class, a handle or a channel: such a value may do something when it goes away.
+
+### Loops that could be faster
+
+`check` also builds the program with all optimizations, without running it. Where a loop has to read the same field or global variable from memory again on every turn, it adds a **note**:
+
+```saqut title="slow.sqt"
+class Totals {
+    public sum : int = 0;
+    public step : int = 3;
+}
+
+void add(totals : Totals, values : int[]) {
+    for (let i = 0; i < values.length; i += 1) {
+        totals.sum += values[i] * totals.step;
+    }
+}
+
+int main() {
+    let totals : Totals = new Totals();
+    add(totals, [1, 2, 3]);
+    print(totals.sum);
+    return 0;
+}
+```
+
+```text output
+18
+```
+
+```text
+slow.sqt:8:9: note: `totals.sum` is read from memory again on every turn of this loop [RereadInLoop]
+  hint: copy it into a local before the loop, and store the local back after the loop if the loop changes it
+```
+
+Do what the hint says and the note goes away:
+
+```saqut
+void add(totals : Totals, values : int[]) {
+    let sum = totals.sum;
+    const step = totals.step;
+    for (let i = 0; i < values.length; i += 1) {
+        sum += values[i] * step;
+    }
+    totals.sum = sum;
+}
+```
+
+A note is not a mistake: the program is correct and the exit code does not change. `run` shows the same notes on the error output before the program starts. `build` does not, and neither does the editor; with `-O0` or `--debug` there are none.
+
+## Look over the style with lint
+
+`check` finds what is wrong. `saqut lint` looks at how the code reads:
+
+```sh
+saqut lint app.sqt
+```
+
+```text
+app.sqt:1:1: the type `point` should begin with a capital letter [type-name]
+```
+
+The name in brackets is the rule:
+
+| Rule | It finds |
+|---|---|
+| `type-name` | a class, struct, enum or interface that begins with a small letter |
+| `value-name` | a variable, function, parameter or field that begins with a capital letter (a constant may be all capitals) |
+| `long-function` | a function of more than 80 lines |
+| `long-file` | a file of more than 1000 lines |
+| `many-parameters` | more than 6 parameters |
+| `deep-nesting` | `if` and loops more than 4 deep |
+| `bool-compare` | `x == true` or `x != false`; write `x` |
+| `else-after-jump` | an `else` after a block that ends with `return`, `break` or `continue` |
+| `commented-code` | two or more lines of code turned into comments |
+
+`lint` changes nothing and `run` does not care about it. The exit code is 0 when there is nothing to say, 1 when something was found and 2 when a file cannot be read or has a syntax error.
 
 ## Make an executable
 
