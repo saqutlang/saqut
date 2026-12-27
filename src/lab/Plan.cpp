@@ -151,6 +151,8 @@ std::vector<std::string> externCalls(const hir::Module &module) {
 std::string visibleName(const hir::Function &function) {
     if (function.name.find(".lambda.") != std::string::npos)
         return "lambda";
+    if (function.name.find(".defer.") != std::string::npos)
+        return "defer";
     return function.dbgName.empty() ? "(unnamed)" : function.dbgName;
 }
 

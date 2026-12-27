@@ -1,7 +1,8 @@
-#include "runtime/lab/Hooks.h"
 #include "runtime/rt.h"
 #include "runtime/RuntimeFunctions.h"
+#include "runtime/defer.h"
 #include "runtime/http_client.h"
+#include "runtime/lab/Hooks.h"
 #include "runtime/net.h"
 #include "runtime/terminal_mode.h"
 #include "runtime/tsan.h"
@@ -184,6 +185,8 @@ const TypeDesc rt_desc_string = {TYPEDESC_VERSION, KIND_STRING, "string", (int64
     std::fprintf(stderr, "panic: %s at %s:%d:%d\n", panicMessage(code), file ? file : "<unknown>",
                  line, col);
     std::fflush(stderr);
+    runPanicDeferred(code);
+    std::fflush(stdout);
     endProcess(101);
 }
 

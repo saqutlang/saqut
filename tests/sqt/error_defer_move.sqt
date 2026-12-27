@@ -1,0 +1,22 @@
+// A variable a `defer` reads cannot be moved, shared or sent after it.
+void take(values : int[]) {
+    print(values.length);
+}
+
+int main() {
+    let values : int[] = [1];
+    let other : int[] = [2];
+    let third : int[] = [3];
+    let out : channel<int[]> = channel<int[]>(3);
+    let frozen : channel<shared<int[]>> = channel<shared<int[]>>(3);
+    let kept : string = "text";
+    defer print(values.length + other.length + third.length + kept.length);
+    spawn take(values);
+    out.send(move other);
+    frozen.send(share third);
+    spawn take(copy values);
+    return 0;
+}
+// ERROR: error_defer_move.sqt:14:16: error: `values` cannot be given away: a `defer` above reads it later [MoveNotOwned]
+// ERROR: error_defer_move.sqt:15:19: error: `other` cannot be given away: a `defer` above reads it later [MoveNotOwned]
+// ERROR: error_defer_move.sqt:16:23: error: `third` cannot be given away: a `defer` above reads it later [MoveNotOwned]

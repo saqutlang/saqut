@@ -431,7 +431,7 @@ Hepsi `2.0.1` dalına birleşir (K-189).
    - **Dikkat:** çağrılmayan fonksiyon ve hiç kullanılmayan generic için kod üretilmez, `main`'siz dosyada `export` edilenler kök sayılmalı. LLVM notları yalnız `run` ve `check`'te görünür, editörde hiç görünmez (kullanıcı, 2026-12-27); editör LLVM çalıştırmaz, hata ve uyarıları bugünkü gibi gösterir. `run`'da stderr'e yazılır, programın çıktısına karışmaz.
    - **Durum, bitti** (`lint` dalı). `check`: kullanılmayan yerel, kullanılmayan `import`, erişilemeyen kod; `saqut lint` ilk kurallarıyla. *Açık soru (kullanıcıya sorulacak):* bir `lint` kuralını satırda susturma yazımı.
 4. **`static`, bitti** (K-190).
-5. **`defer`**
+5. **`defer`, bitti** (K-192; `defer` dalında). Açık: geri çağrı grubunda düşürülen üyelerin ve `main` panic verince öteki thread'lerin `defer`'leri çalışmaz; panic `std` dizi işlemlerinin ortasında olursa (`sort` + lambda) `defer` yarım sıralanmış diziyi görür; `lock` içinde `defer` yazılamaz; geçilen her `defer` için iki runtime çağrısı var (hızlandırma: kaydı üretilen kodda bağlamak).
 6. **OpenSSL ile HTTPS:** OpenSSL bizimle gelir, `extern` ile bağlanır; sistemde varsa sistemdeki, yoksa bizdeki kullanılır (K-188).
 7. **Derlenmiş std önbelleği:** o işlemci için bir kez derlenir, diskte saklanır (K-188).
 

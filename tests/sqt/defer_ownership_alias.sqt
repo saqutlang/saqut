@@ -1,0 +1,20 @@
+// A `defer` reads a second name of the value after the send: the run-time check sees it as held
+// and refuses, it is never moved away from under the `defer`.
+struct Holder {
+    items : int[];
+}
+
+void take(values : int[]) {
+    print(values.length);
+}
+
+int main() {
+    let values : int[] = [1, 2];
+    let holder : Holder = {items = values};
+    defer print(holder.items.length);
+    spawn take(values);
+    print("not reached");
+    return 0;
+}
+// OUTPUT: 2
+// PANIC: value is still referenced elsewhere; use copy

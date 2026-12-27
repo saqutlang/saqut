@@ -150,6 +150,7 @@ class Parser {
     void skipGroup(); // from a `(` or `{` to the bracket that closes it
     size_t lambdaParenthesis(bool &generic) const;
     bool isLambdaStart() const;
+    const SyntaxNode *parseDefer();
     const SyntaxNode *parseParameterList(bool isLambda = false);
 
     // ---- ParserType.cpp ----

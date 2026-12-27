@@ -35,6 +35,9 @@ class RoleWalker {
         case NodeKind::Unary:
             mark(firstFrom(node.span.begin), kPrefix);
             break;
+        case NodeKind::ShareArgument: // `share` is a plain name to the lexer
+            mark(firstFrom(node.span.begin), kPrefixWord);
+            break;
         case NodeKind::LockStatement:
             mark(firstFrom(node.span.begin) + 1, kSpacedParen);
             break;
@@ -180,6 +183,7 @@ class RoleWalker {
         bool yields = single && body[0]->kind == NodeKind::Yield;
         switch (parent->kind) {
         case NodeKind::Lambda:
+        case NodeKind::Defer:
             return body.size() <= 1;
         case NodeKind::Catch:
         case NodeKind::Else:

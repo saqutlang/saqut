@@ -96,9 +96,6 @@ void CellEmitter::emptyCell(const Binding &binding) {
     counting_.releaseValue({old, Own::Owned, slot});
 }
 
-hir::Value *CellEmitter::thisValue(Ty type) {
-    return state_.selfSlot != nullptr ? builder_.optUnwrap(types_.hirType(type), state_.selfSlot)
-                                      : state_.self;
-}
+hir::Value *CellEmitter::thisValue(Ty type) { return lambdas_.selfValue(type); }
 
 } // namespace saqut::compiler::emit

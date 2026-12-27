@@ -336,6 +336,8 @@ Bu yüzden `-O2`/`-O3`'te (`--debug` hariç) boru hattının erken sadeleştirme
 Çift geçmeyen modülün kodu değişmez. Test: `tests/sqt/callback_inlined*.sqt` (`NO_CALLS`),
 `callback_inlining_{budget,recursion}.sqt` (`MAX_IR_LINES`), `tests/sqt_cli.sh`.
 
+**`defer` (K-192):** gövde, yakalayan lambda gibi ayrı bir `bound() -> void` fonksiyonudur (tutulan yereller `stackref`, sayaç yok). Ulaşılınca `rt_defer_push(bound)` onu thread'in listesine yazar; her olağan çıkışta `rt_defer_pop()` ve ardından doğrudan `call_bound` üretilir. Panic'te runtime listede kalanları ölü yığının üstünde çağırır (kareler duruyor, unwind yok). Runtime türü `BOUND` iki işaretçidir; backend `defer` diye bir şey bilmez.
+
 ## Fonksiyon tabloları ve düzen önekleri (`fntable`, `anyobj`; DECISIONS.md L-7.5–7.9)
 
 Sınıfların mekanizması. Backend sınıf, kalıtım, `virtual` ya da interface bilmez (DECISIONS.md K-42); bunların anlamı ve

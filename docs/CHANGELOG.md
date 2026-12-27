@@ -8,6 +8,8 @@
 
 | Özellik | Örnek | Durum | Site: güncellenecek yer |
 |---|---|---|---|
+| `defer` (K-192) | `defer db.close();`, `defer { … }`: blok nasıl bitirilirse bitsin, panic'te de çalışır | dalda, birleşmedi | errors (bu depoda yazıldı; site deposuna işlenecek) |
+| `saqut fmt` `share [1, 2]` ve `defer (f)()` arasındaki boşluğu korur | eskiden `share[1, 2]` | dalda, birleşmedi | anlatılmaz |
 | `static` fonksiyon ve `static const` (K-188) | `Color.black()`, `Color.max`, `Box<int>.empty()`; `private` kurucu artık kullanılabilir | dalda, birleşmedi | classes, coming-from (bu depoda yazıldı; site deposuna işlenecek) |
 | Kod biçimlendirici (K-187) | `saqut fmt app.sqt`, `saqut fmt klasör`, `saqut fmt --check`; editörde Format Document | dalda, birleşmedi | cli (yazıldı) |
 | `check` ve `run`: kullanılmayan kod uyarıları (K-186) | okunmayan yerel, kullanılmayan `import`, erişilemeyen kod; editörde soluk | dalda, birleşmedi | cli (yazıldı) |

@@ -1,0 +1,107 @@
+// Every way out of a block runs its `defer`s: `?`, `yield`, leaving a `catch` or `else` block,
+// `return` in a constructor.
+Result<int> check(n : int) {
+    if (n < 0) {
+        return Error("negative");
+    }
+    return n;
+}
+
+Result<string> pass(n : int) {
+    let kept : string = "value " + n.toString();
+    defer print("first " + kept);
+    defer {
+        print("then");
+    }
+    let v : int = check(n)?;
+    defer print("only on success " + v.toString());
+    return kept;
+}
+
+Result<void> nothing(n : int) {
+    let held : int[] = [n];
+    defer print(held.length);
+    check(n)?;
+    return;
+}
+
+class Part {
+    public size : int = 0;
+    public Part(n : int) {
+        let words : string[] = ["w"];
+        defer print("built " + words[0]);
+        this.size = n;
+        if (n > 0) {
+            return;
+        }
+        this.size = -1;
+    }
+}
+
+int pick(n : int) {
+    let a : int = if (n > 0) {
+        defer print("leaving then");
+        print("in then");
+        yield n;
+    } else {
+        defer print("leaving else");
+        yield -n;
+    };
+    let b : int[] = for (let i : int = 0; i < 2; i += 1) {
+        let s : string = "round" + i.toString();
+        defer print("done " + s);
+        yield i + a;
+    };
+    let c : int = check(-1) catch e {
+        defer print("catch over: " + e.message);
+        yield b[1];
+    };
+    let d : opt<int> = null;
+    let f : int = d else {
+        defer print("else over");
+        yield c;
+    };
+    return f;
+}
+
+void early(n : int) {
+    check(n) catch e {
+        defer print("in catch");
+        return;
+    };
+    print("no error");
+}
+
+int main() {
+    print(pass(1) catch e { yield e.message; });
+    print(pass(-1) catch e { yield e.message; });
+    nothing(-1) catch e { print(e.message); };
+    print(new Part(2).size);
+    print(new Part(0).size);
+    print(pick(3));
+    early(-1);
+    early(1);
+    return 0;
+}
+// OUTPUT: only on success 1
+// OUTPUT: then
+// OUTPUT: first value 1
+// OUTPUT: value 1
+// OUTPUT: then
+// OUTPUT: first value -1
+// OUTPUT: negative
+// OUTPUT: 1
+// OUTPUT: negative
+// OUTPUT: built w
+// OUTPUT: 2
+// OUTPUT: built w
+// OUTPUT: -1
+// OUTPUT: in then
+// OUTPUT: leaving then
+// OUTPUT: done round0
+// OUTPUT: done round1
+// OUTPUT: catch over: negative
+// OUTPUT: else over
+// OUTPUT: 4
+// OUTPUT: in catch
+// OUTPUT: no error

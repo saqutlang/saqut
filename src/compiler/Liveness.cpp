@@ -25,6 +25,23 @@ class Liveness {
   public:
     explicit Liveness(TypedProgram &program) : program_(program) {}
 
+    // What a `defer` reads is read at the end of its block, after every send written below it: it
+    // stays live everywhere (too many live names only keeps the run-time check, DECISIONS.md
+    // K-192).
+    void collectDeferred(const SyntaxNode &node) {
+        if (node.kind == NodeKind::Defer && compilerMutation() != 1342) { // mutation 1342
+            Names before = std::move(live_);
+            live_.clear();
+            mentioned(node);
+            deferred_.insert(live_.begin(), live_.end());
+            live_ = std::move(before);
+            return;
+        }
+        for (const SyntaxNode *child : node.children)
+            if (child != nullptr)
+                collectDeferred(*child);
+    }
+
     void walk(const SyntaxNode &node) {
         switch (node.kind) {
         case NodeKind::Name:
@@ -81,13 +98,16 @@ class Liveness {
             live_.clear();
             children(node);
             return;
+        case NodeKind::Defer:
         case NodeKind::Lambda: // it may run at any point of the call it is written in
             mentioned(node);
             return;
         case NodeKind::New: // `mutex<T>(v)` sends its value
         case NodeKind::Call:
-            if (program_.sendCalls.count(&node) != 0 || program_.spawns.count(&node) != 0)
+            if (program_.sendCalls.count(&node) != 0 || program_.spawns.count(&node) != 0) {
                 program_.liveAfter[&node].insert(live_.begin(), live_.end());
+                program_.liveAfter[&node].insert(deferred_.begin(), deferred_.end());
+            }
             children(node);
             return;
         default:
@@ -219,13 +239,17 @@ class Liveness {
     }
 
     TypedProgram &program_;
-    Names live_;
+    Names live_, deferred_;
     std::vector<Targets> targets_;
     std::vector<std::optional<Names>> values_; // per open value expression
 };
 
 } // namespace
 
-void recordLiveness(TypedProgram &program, const SyntaxNode &body) { Liveness(program).walk(body); }
+void recordLiveness(TypedProgram &program, const SyntaxNode &body) {
+    Liveness liveness(program);
+    liveness.collectDeferred(body);
+    liveness.walk(body);
+}
 
 } // namespace saqut::compiler

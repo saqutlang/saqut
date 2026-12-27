@@ -1,0 +1,9 @@
+// `lock` releases at its end by itself: no `defer` inside it.
+int main() {
+    let m : mutex<int> = mutex<int>(1);
+    lock (m as value) {
+        defer print(1);
+    }
+    return 0;
+}
+// ERROR: error_defer_lock.sqt:5:9: error: `defer` cannot be written inside `lock` [NotSupportedYet]

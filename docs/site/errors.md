@@ -275,6 +275,106 @@ go on
 
 `else` is only for optional values; for a `Result` use `catch`.
 
+## Cleaning up: defer
+
+Some things must happen when you are done, however you get there: close a connection, remove a temporary file, write one last line. With `?` and `return` a function has many ways out, and it is easy to forget one. `defer` writes the cleanup once, right where the thing starts.
+
+```saqut title="defer.sqt"
+Result<void> save(age : int) {
+    print("open");
+    defer print("close");
+    if (age < 0) {
+        return Error("age cannot be negative");
+    }
+    print("saved");
+    return;
+}
+
+int main() {
+    save(7) catch e { print(e.message); };
+    save(-1) catch e { print(e.message); };
+    return 0;
+}
+```
+
+```text output
+open
+saved
+close
+open
+close
+age cannot be negative
+```
+
+`defer` takes one call, or a block: `defer file.close();` or `defer { ... }`. The work is not done at that line. It is done later, when the block around it is left.
+
+- **The block, not the function.** A `defer` inside an `if` runs when the `if` ends. A `defer` inside a loop runs at the end of every round.
+- **Last written, first run.** What you opened last is closed first.
+- **Only if it was reached.** A `return` above a `defer` leaves without it.
+- **Variables are read when it runs**, not when the line is passed. The value of a `return` is taken before any `defer` runs.
+
+```saqut title="deferloop.sqt"
+int main() {
+    let status : string = "started";
+    defer print("main: " + status);
+    for (let i : int = 0; i < 2; i += 1) {
+        defer print("end of round " + i.toString());
+        defer {
+            print("second thing");
+        }
+        print("round " + i.toString());
+    }
+    status = "finished";
+    return 0;
+}
+```
+
+```text output
+round 0
+second thing
+end of round 0
+round 1
+second thing
+end of round 1
+main: finished
+```
+
+A `defer` block runs to its end: `return`, `break`, `continue`, `yield` and `?` cannot leave it (a loop of its own may use `break`), and a `defer` cannot be written inside another one or inside `lock`. Handle a failure in the block with `catch` or `??`. A variable a `defer` reads cannot be given to another thread while the `defer` is waiting: send a `copy`.
+
+### defer and panic
+
+A panic runs the `defer`s that were reached, in the function that panicked and in the functions that called it, latest first. The panic message is written before them.
+
+```saqut title="deferpanic.sqt"
+void read(numbers : int[]) {
+    defer print("read is over");
+    print(numbers[5]);
+}
+
+int main() {
+    defer print("main is over");
+    read([1, 2]);
+    return 0;
+}
+```
+
+```text output
+read is over
+main is over
+```
+
+```text panic
+panic: array index out of bounds at deferpanic.sqt:3:11
+```
+
+What `defer` does **not** promise:
+
+- `exit()`, Ctrl-C and being killed end the program at once: nothing runs.
+- A stack overflow leaves no room to run anything: no `defer` runs.
+- A panic in a thread runs only that thread's `defer`s. When `main` panics, the other threads stop where they are.
+- During a panic a `defer` may wait for another thread (a channel, a lock, `sleep`) for two seconds in all. After that the rest is skipped and a line says so.
+- A second panic inside a `defer` is written too, and the remaining ones still run.
+
 ## panic
 
 A panic cannot be caught; there is no `try`. In `main` it ends the program with exit code 101. In a thread started with [`spawn`](/spawn/) it ends only that thread. Prevent it by checking first. The whole list is in [what stops when](/what-stops-when/).

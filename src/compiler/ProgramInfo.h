@@ -132,6 +132,7 @@ struct FunctionInfo {
     // A parameter that some lambda captures gets a local copy like an assigned one, so the lambda
     // can reach it through a stack reference (DECISIONS.md L-5.8).
     bool isLambda = false;
+    bool isDefer = false;    // ... the body of a `defer`: a lambda that runs at the end of a block
     bool isCallback = false; // the lambda of `onMessage`: its parameter is owned (K-125/4)
     Ty thisType = Ty::Error; // a callback that uses `this`: the class (K-125/5)
     std::vector<bool> capturedParameters;
@@ -196,8 +197,8 @@ struct ModuleValueInfo {
     ModuleScope *module = nullptr;
     bool exported = false;
     bool isConst = true;
-    bool inlined = false; // a literal const: no global, the emitter reads the literal
-    size_t initIndex = 0; // position in TypedProgram::globals (initialization order)
+    bool inlined = false;           // a literal const: no global, the emitter reads the literal
+    size_t initIndex = 0;           // position in TypedProgram::globals (initialization order)
     StructInfo *staticOf = nullptr; // a `static const` of this class, named `Class.name`
     std::string access;             // of a `static const`
 };

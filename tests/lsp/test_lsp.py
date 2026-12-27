@@ -326,8 +326,19 @@ class LspTest(unittest.TestCase):
         self.assertIn("'line': 0", str(definition))
         offered = [i["label"] for i in self.complete(uri, 4, 4)]
         for word in ("is", "match", "union", "abstract", "constructor", "async", "await", "try",
-                     "throw", "finally", "operator", "typeof", "instanceof", "macro", "defer"):
+                     "throw", "finally", "operator", "typeof", "instanceof", "macro"):
             self.assertNotIn(word, offered)
+
+    def test_defer(self):
+        lines = ["int main() {", "    let word : string = \"a\";", "    defer print(word);",
+                 "    defer {", "        print(wo", "    }", "    de", "    return 0;", "}", ""]
+        uri = self.open("d.sqt", "\n".join(lines))
+        self.assertIn("word", [i["label"] for i in self.complete(uri, 4, 16)])
+        self.assertIn("defer", [i["label"] for i in self.complete(uri, 6, 6)])
+        where = {"textDocument": {"uri": uri}, "position": {"line": 2, "character": 17}}
+        self.assertIn("string", str(self.server.request("textDocument/hover", where)["result"]))
+        definition = self.server.request("textDocument/definition", where)["result"]
+        self.assertIn("'line': 1", str(definition))
 
     def test_a_mutex_offers_no_members(self):
         lines = ["int main() {", "    let m : mutex<int[]> = mutex<int[]>([1]);", "    m.get();",

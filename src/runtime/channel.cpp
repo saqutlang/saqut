@@ -10,6 +10,7 @@
 // lost; every waiter looks at its condition again in a loop.
 #include "runtime/channel.h"
 #include "runtime/RuntimeFunctions.h"
+#include "runtime/defer.h"
 #include "runtime/handle.h"
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
@@ -56,7 +57,7 @@ void wake(Channel &channel) {
 void wait(Channel &channel, Lock &guard) {
     channel.waiting.push_back(currentRef());
     guard.unlock();
-    rt_park();
+    parkForPeer();
     guard.lock();
 }
 
@@ -84,7 +85,7 @@ void waitForRoom(Channel &channel, Lock &guard) {
     self->blockedPlace = place;
     while (channel.released <= place) {
         guard.unlock();
-        rt_park();
+        parkForPeer();
         guard.lock();
     }
     self->blockedOn = nullptr;

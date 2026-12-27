@@ -29,6 +29,7 @@ struct FunctionState {
     const LambdaShape *shape = nullptr; // a lambda body: its shape
     hir::Value *self = nullptr;         // a method body: the receiver (`this`)
     hir::Var *selfSlot = nullptr;       // a callback body: `this`, from its box
+    int selfCapture = -1;               // a `defer` body: the environment field holding `this`
 
     // an init function
     const StructInfo *constructing = nullptr; // its class

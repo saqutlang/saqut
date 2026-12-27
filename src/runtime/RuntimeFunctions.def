@@ -82,6 +82,9 @@ SAQUT_CALL_RUNTIME(I64, rt_atomic_new, I64)
 SAQUT_CALL_RUNTIME(I64, rt_held_enter)
 SAQUT_CALL_RUNTIME(VOID, rt_held_set, I64, I64, I64)
 SAQUT_CALL_RUNTIME(VOID, rt_held_leave, I64)
+// `defer` (runtime/defer.cpp): the bodies a panic of this thread still has to run
+SAQUT_CALL_RUNTIME(VOID, rt_defer_push, BOUND)
+SAQUT_CALL_RUNTIME(VOID, rt_defer_pop)
 
 // ---- LLVM atomics on the word of an `atomic<T>` (Lower.cpp); 32 / 64: the width of T
 SAQUT_LOWERED_FUNCTION(I64, rt_atomic_load32, I64)

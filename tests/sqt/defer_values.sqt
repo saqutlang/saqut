@@ -1,0 +1,114 @@
+// The body reads variables as they are when it runs; the value of `return` is taken before.
+struct Box {
+    value : int;
+}
+
+class Door {
+    public open : bool = true;
+    public name : string;
+    public Door(name : string) {
+        this.name = name;
+    }
+    public void close() {
+        this.open = false;
+        print("closed " + this.name);
+    }
+    public string use() {
+        defer this.close();
+        defer {
+            this.name = this.name + "!";
+        }
+        return this.name;
+    }
+}
+
+int number() {
+    let n : int = 1;
+    defer {
+        n = 99;
+    }
+    return n;
+}
+
+string text() {
+    let s : string = "before" + "";
+    defer {
+        s = "after" + "";
+    }
+    return s;
+}
+
+int[] array() {
+    let a : int[] = [1];
+    defer {
+        a.push(2); // the same array the caller gets
+        a = [7];
+    }
+    return a;
+}
+
+Box box() {
+    let b : Box = {value = 5};
+    defer {
+        b = {value = 6};
+    }
+    return b;
+}
+
+int field() {
+    let b : Box = {value = 5};
+    defer {
+        b.value = 6;
+    }
+    return b.value;
+}
+
+opt<int> maybe() {
+    let n : opt<int> = 3;
+    defer {
+        n = null;
+    }
+    return n;
+}
+
+void seen() {
+    let x : int = 1;
+    let s : string = "one";
+    defer print(x.toString() + " " + s);
+    x = 2;
+    s = "two" + "";
+}
+
+void parameter(n : int, a : int[]) {
+    defer print(n + a.length);
+    n += 10;
+    a = [1, 2, 3];
+}
+
+int main() {
+    print(number());
+    print(text());
+    print(array().length);
+    print(box().value);
+    print(field());
+    print(maybe() ?? -1);
+    seen();
+    parameter(1, [0]);
+    let door : Door = new Door("front");
+    print(door.use());
+    print(door.name);
+    print(door.open);
+    return 0;
+}
+// OUTPUT: 1
+// OUTPUT: before
+// OUTPUT: 2
+// OUTPUT: 5
+// OUTPUT: 5
+// OUTPUT: 3
+// OUTPUT: 2 two
+// OUTPUT: 14
+// OUTPUT: closed front!
+// OUTPUT: front
+// OUTPUT: front!
+// OUTPUT: false

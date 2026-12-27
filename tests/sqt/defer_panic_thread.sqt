@@ -1,0 +1,25 @@
+// A panic in a thread runs that thread's `defer`s; the others go on, its handles are closed after.
+import { writeFile, readFile, removeFile } from "fs";
+
+void worker(done : channel<string>, data : int[]) {
+    let log : string[] = [];
+    defer done.send(log.join(" "));
+    defer log.push("outer");
+    for (let i : int = 0; i < 3; i += 1) {
+        defer log.push("round" + i.toString());
+        if (i == 1) {
+            print(data[10]);
+        }
+    }
+}
+
+int main() {
+    let done : channel<string> = channel<string>(1);
+    defer print("main too");
+    spawn worker(done, [1, 2]);
+    print(done.receive() ?? "nothing");
+    return 0;
+}
+// OUTPUT: round0 round1 outer
+// OUTPUT: main too
+// STDERR: array index out of bounds

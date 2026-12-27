@@ -1,0 +1,30 @@
+// A second panic inside a body is written too and the remaining `defer`s still run, once each.
+void boom(where : string) {
+    print("in " + where);
+    let none : int[] = [];
+    print(none[0]);
+}
+
+void inner() {
+    defer print("inner last");
+    defer {
+        boom("the second defer");
+        print("not reached");
+    }
+    defer print("inner first");
+    boom("inner");
+}
+
+int main() {
+    defer print("main");
+    defer boom("main's defer");
+    inner();
+    return 0;
+}
+// OUTPUT: in inner
+// OUTPUT: inner first
+// OUTPUT: in the second defer
+// OUTPUT: inner last
+// OUTPUT: in main's defer
+// OUTPUT: main
+// PANIC: array index out of bounds

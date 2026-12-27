@@ -99,6 +99,8 @@ void resetRecord(GreenThread *thread) {
     thread->argument = 0;
     thread->joiners.clear();
     thread->held.clear();
+    thread->deferred.clear();
+    thread->panicDeadline = 0;
     thread->group.reset();
     thread->grouped.store(false);
     thread->panicEndsThread = thread->isCallback = thread->blockingDone = false;
@@ -181,6 +183,7 @@ void threadDestroy(GreenThread *thread) {
     thread->group.reset();
     // a pooled record keeps no memory: it is mapped memory, which a leak checker does not look into
     std::vector<void *>().swap(thread->held);
+    std::vector<std::pair<void (*)(void *), void *>>().swap(thread->deferred);
     std::vector<std::unique_ptr<uint64_t[]>>().swap(thread->foreign.structs);
     StackPool &pool = stackPool();
     {

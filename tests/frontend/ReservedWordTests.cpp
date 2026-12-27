@@ -50,8 +50,6 @@ const std::string kTypeTest =
     "per class, call an `interface` or `virtual` method";
 const std::string kOperator = "operators cannot be overloaded: write a method with a name, "
                               "`public int plus(other : int) { ... }`";
-const std::string kDefer =
-    "there is no `defer`: write the cleanup call before every `return` (a `?` returns too)";
 const std::string kMacro = "there are no macros: write a function";
 
 } // namespace
@@ -137,7 +135,6 @@ TEST(later_word_constructs) {
         {"void f() { if (x instanceof Box<int>) { } }", skipped("instanceof", kTypeTest)},
         {"void f() { let s : string = typeof x; }", skipped("typeof", kTypeTest)},
         {"class A { public operator +(b : A) : A { return b; } }", skipped("operator", kOperator)},
-        {"void f() { defer g(); }", skipped("defer", kDefer)},
         {"macro twice(x) { x; }", skipped("macro", kMacro)},
     };
     for (const auto &[source, expected] : cases)

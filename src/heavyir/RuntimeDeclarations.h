@@ -31,6 +31,7 @@ enum class RuntimeType : uint8_t {
     ARGUMENT_VECTOR,
     DEC,
     DEC_REF,
+    BOUND, // a function with the address of its environment: two pointers
 };
 
 enum class RuntimeAttributes : uint8_t { NONE, NORETURN, COLD_NORETURN };

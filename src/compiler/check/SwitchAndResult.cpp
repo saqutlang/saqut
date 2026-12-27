@@ -75,6 +75,11 @@ Ty FlowChecker::checkPropagate(const SyntaxNode &node) {
                "only a Result can fail");
         return Ty::Error;
     }
+    if (body_.function.current->isDefer && compilerMutation() != 1332) { // mutation 1332
+        report(DiagnosticCode::ReturnTypeMismatch, node, "`?` cannot leave a `defer` block",
+               "handle the failure here with `catch e { ... }` or `??`");
+        return Ty::Error;
+    }
     if (!body_.function.current->returnType.is(TyKind::Result) &&
         compilerMutation() != 60) { // mutation 60
         report(DiagnosticCode::ReturnTypeMismatch, node,

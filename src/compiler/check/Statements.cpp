@@ -227,6 +227,13 @@ void FlowChecker::checkFor(const SyntaxNode &node) {
 void FlowChecker::checkReturn(const SyntaxNode &node) {
     if (check_.scopes.inConstructor())
         check_.scopes.checkConstructorComplete(node);
+    if (body_.function.current->isDefer && compilerMutation() != 1331) { // mutation 1331
+        report(DiagnosticCode::JumpOutsideLoop, node, "`return` cannot leave a `defer` block",
+               "a `defer` block runs to its end; write an `if` around the rest");
+        for (const SyntaxNode *child : node.children)
+            check_.expressions.checkValue(*child, Ty::Error);
+        return;
+    }
     Ty expected = body_.function.current->returnType;
     std::string owner = body_.function.current->isLambda
                             ? "the lambda"
@@ -380,6 +387,9 @@ bool FlowChecker::checkStatement(const SyntaxNode &node) {
         return false;
     case NodeKind::LockStatement:
         return check_.threads.checkLock(node);
+    case NodeKind::Defer:
+        check_.calls.checkDefer(node);
+        return false;
     case NodeKind::Return:
         checkReturn(node);
         return true;
@@ -392,7 +402,9 @@ bool FlowChecker::checkStatement(const SyntaxNode &node) {
         if (body_.function.loopDepth == 0)
             report(DiagnosticCode::JumpOutsideLoop, node,
                    std::string("`") + (node.kind == NodeKind::Break ? "break" : "continue") +
-                       "` is only allowed inside a loop");
+                       (body_.function.current != nullptr && body_.function.current->isDefer
+                            ? "` cannot leave a `defer` block"
+                            : "` is only allowed inside a loop"));
         return true;
     case NodeKind::EmptyStatement:
     case NodeKind::ErrorStatement:

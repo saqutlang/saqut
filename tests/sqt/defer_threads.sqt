@@ -1,0 +1,48 @@
+// The list of a green thread goes with it: threads that are preempted, wait on channels and yield
+// between a `defer` and the end of its block.
+import { yieldNow, sleep } from "thread";
+
+void work(id : int, results : channel<int>) {
+    let sum : int = 0;
+    defer {
+        results.send(sum);
+    }
+    for (let i : int = 0; i < 200; i += 1) {
+        defer {
+            sum += 1;
+        }
+        yieldNow();
+    }
+}
+
+void waiter(input : channel<int>, output : channel<int>) {
+    defer output.send(2);
+    defer {
+        sleep(1);
+    }
+    let v : int = input.receive() ?? 0;
+    output.send(v);
+}
+
+int main() {
+    let results : channel<int> = channel<int>(8);
+    for (let i : int = 0; i < 8; i += 1) {
+        spawn work(i, results);
+    }
+    let total : int = 0;
+    for (let i : int = 0; i < 8; i += 1) {
+        total += results.receive() ?? 0;
+    }
+    print(total);
+    let input : channel<int> = channel<int>(1);
+    let output : channel<int> = channel<int>(0);
+    spawn waiter(input, output);
+    input.send(1);
+    print(output.receive() ?? 0);
+    print(output.receive() ?? 0);
+    return 0;
+}
+// PARALLEL
+// OUTPUT: 1600
+// OUTPUT: 1
+// OUTPUT: 2

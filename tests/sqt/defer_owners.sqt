@@ -1,0 +1,51 @@
+// Values a `defer` reads are not handed over early: not by the reference count optimisation at
+// their last written use, not by a constructor's owned parameter; generic code and `onMessage`.
+class Node {
+    public name : string;
+    public Node(name : string) {
+        defer print("made " + name);
+        this.name = name;
+    }
+}
+
+T first<T>(items : T[]) {
+    let held : T = items[0];
+    defer print(items.length);
+    return held;
+}
+
+string[] collect() {
+    let kept : string[] = [];
+    let word : string = "last" + "";
+    let node : Node = new Node("n" + "1");
+    let nodes : Node[] = [];
+    {
+        defer {
+            print(word + " " + node.name);
+        }
+        kept.push(word);
+        nodes.push(node);
+    }
+    nodes.clear();
+    return kept;
+}
+
+int main() {
+    print(collect().length);
+    print(first<string>(["a", "b"]));
+    let inbox : channel<int> = channel<int>(4);
+    inbox.onMessage(void(v : int) {
+        defer print("handled " + v.toString());
+        print("got " + v.toString());
+    });
+    inbox.send(1);
+    inbox.close();
+    return 0;
+}
+// OUTPUT: made n1
+// OUTPUT: last n1
+// OUTPUT: 1
+// OUTPUT: 2
+// OUTPUT: a
+// OUTPUT: got 1
+// OUTPUT: handled 1

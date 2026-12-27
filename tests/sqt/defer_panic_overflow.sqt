@@ -1,0 +1,23 @@
+// A stack overflow has no room left: no `defer` runs, neither in a thread nor in `main`.
+import { sleep } from "thread";
+
+int down(n : int) {
+    defer print("never");
+    return down(n + 1) + 1;
+}
+
+void deep(done : channel<int>) {
+    defer done.send(1);
+    print(down(0));
+}
+
+int main() {
+    let done : channel<int> = channel<int>(1);
+    spawn deep(done);
+    sleep(200);
+    print(done.length);
+    defer print("never either");
+    return down(0);
+}
+// PANIC: stack overflow
+// OUTPUT: 0

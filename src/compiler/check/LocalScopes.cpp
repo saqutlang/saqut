@@ -185,8 +185,12 @@ void LocalScopes::captureName(const SyntaxNode &at, const std::string &name, con
         return;
     if (symbol.late && !symbol.assigned && compilerMutation() != 79) { // mutation 79
         report(DiagnosticCode::UninitializedVariable, at,
-               "`" + name + "` is used by a lambda before it is assigned on every path",
-               "assign it before the call that receives the lambda");
+               "`" + name + "` is used by a " +
+                   (body_.lambdas.back().info->isDefer ? "`defer`" : "lambda") +
+                   " before it is assigned on every path",
+               body_.lambdas.back().info->isDefer
+                   ? "assign it before the `defer`"
+                   : "assign it before the call that receives the lambda");
     }
     if (symbol.isParameter && !symbol.type.is(TyKind::Function))
         symbol.owner->capturedParameters[symbol.parameterIndex] = true;

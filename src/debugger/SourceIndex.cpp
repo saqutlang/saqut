@@ -52,7 +52,7 @@ class SourceWalker {
     }
     static bool isFunction(const SyntaxNode &node) {
         return node.kind == NodeKind::Function || node.kind == NodeKind::Method ||
-               node.kind == NodeKind::Lambda;
+               node.kind == NodeKind::Lambda || node.kind == NodeKind::Defer;
     }
     unsigned startLine(const SyntaxNode &node) const {
         return static_cast<unsigned>(file_.lineColumn(node.span.begin).line);

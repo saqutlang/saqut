@@ -61,6 +61,8 @@ const char *heavyIrText(RuntimeType type) {
         return "dec";
     case RuntimeType::DEC_REF:
         return "stackref<dec>";
+    case RuntimeType::BOUND:
+        return "bound() -> void";
     default:
         return nullptr;
     }
@@ -81,6 +83,8 @@ lir::Type *lightIrType(lir::TypeContext &types, RuntimeType type) {
         return types.f64();
     case RuntimeType::DEC:
         return types.dec();
+    case RuntimeType::BOUND: // as `bound` itself is laid out: the C side takes a struct of two
+        return types.structTy({types.ptr(), types.ptr()});
     default: // every other word is a pointer
         return types.ptr();
     }

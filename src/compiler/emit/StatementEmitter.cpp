@@ -70,6 +70,9 @@ void StatementEmitter::emitStatement(const SyntaxNode &node) {
     case NodeKind::LockStatement:
         locks_.emitLock(node);
         break;
+    case NodeKind::Defer:
+        lambdas_.emitDefer(node);
+        break;
     case NodeKind::SpawnStatement:
         spawns_.emitSpawn(node);
         break;

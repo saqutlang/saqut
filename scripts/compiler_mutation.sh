@@ -575,6 +575,12 @@ SQ_TSAN=${3:-build-tsan-mutation/saqut}
 # `static` members (tests/sqt/*static*): 1290 `this` in a static member   1291 a static function
 # shares its name with an object member   1292 a local does not hide the class   1293 a private
 # static is reachable
+# `defer` (tests/sqt/*defer*): 1331 `return` leaves a body   1332 `?` leaves a body
+# 1333 a panic does not know of a body   1334 a finished body stays listed
+# 1336 bodies run in the order written   1337 a stack overflow runs them
+# 1338 a panic runs none   1339 a panic in a body runs it again   1340 a waiting body has no limit
+# 1341 what a `defer` reads can be given away   1342 ... and is taken at its last written use
+# 1343 `saqut fmt` glues `share` to `[` (tests/format)
 # `saqut fmt` (tests/format): 1231 every one-line body keeps its line   1232 no space before `:`
 # 1233 no alignment behind `=`   1234 blank lines are dropped   1235 long lines stay
 # 1236 the last token is lost (the self check refuses)   1237 hidden folders are entered
@@ -585,6 +591,7 @@ MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128
 # one line for each later group: branches that add mutations then merge cleanly
 MUTATIONS+=" $(seq 1290 1293)"
 MUTATIONS+=" $(seq 1261 1269) 1271 1273 1274 $(seq 1276 1279) $(seq 1281 1289) $(seq 1371 1375)"
+MUTATIONS+=" $(seq 1331 1334) $(seq 1336 1343)"
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 [ -z "${ONLY:-}" ] || MUTATIONS=$ONLY # ONLY="0 2": just these

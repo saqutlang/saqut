@@ -23,7 +23,8 @@ LambdaShape &LambdaEmitter::lambdaShape(FunctionInfo &info) {
     auto found = lambdaShapes_.find(key);
     if (found != lambdaShapes_.end())
         return found->second;
-    std::string base = "sqt." + info.module->symbolPrefix() + info.name + ".lambda." +
+    const char *kind = info.isDefer ? "defer" : "lambda";
+    std::string base = "sqt." + info.module->symbolPrefix() + info.name + "." + kind + "." +
                        std::to_string(lambdaShapes_.size() + 1);
     LambdaShape &shape = lambdaShapes_[key];
     shape.environment = builder_.declareStruct(base + ".env");
@@ -39,6 +40,10 @@ LambdaShape &LambdaEmitter::lambdaShape(FunctionInfo &info) {
                                : builder_.stackRefType(types_.hirType(slotTypeOf(type)));
         builder_.addField(shape.environment, capture.name, field);
     }
+    if (info.isDefer && info.thisType != Ty::Error) {
+        shape.self = context_.concrete(info.thisType);
+        builder_.addField(shape.environment, "this", types_.hirType(shape.self));
+    }
     std::vector<hir::Type *> parameters{builder_.stackRefType(shape.environment->type)};
     std::vector<std::string> names{"env"};
     for (size_t i = 0; i < info.parameters.size(); ++i) {
@@ -47,7 +52,7 @@ LambdaShape &LambdaEmitter::lambdaShape(FunctionInfo &info) {
     }
     shape.function =
         builder_.declareFunction(base, types_.hirType(info.returnType), parameters, names);
-    builder_.setFunctionDebugName(shape.function, "lambda");
+    builder_.setFunctionDebugName(shape.function, kind);
     builder_.setFunctionDebugKind(shape.function, "lambda");
     functions_.enqueue({&info, shape.function, state_.bindings, &shape});
     return shape;
@@ -62,13 +67,49 @@ hir::Value *LambdaEmitter::captureField(int index) {
 // The environment holds a reference to every captured variable; nothing is copied, so the lambda
 // sees the variable as it is when it runs (DECISIONS.md L-5.6).
 Val LambdaEmitter::emitLambda(const SyntaxNode &node) {
+    return bindClosure(node, capturedBindings(*program_.lambdaInfos.at(&node)));
+}
+
+std::vector<Binding> LambdaEmitter::capturedBindings(const FunctionInfo &info) const {
+    std::vector<Binding> bindings;
+    for (const auto &capture : info.captures)
+        bindings.push_back(*scopes_.findBinding(capture.name));
+    return bindings;
+}
+
+hir::Value *LambdaEmitter::selfValue(Ty type) {
+    if (state_.selfCapture >= 0)
+        return captureField(state_.selfCapture);
+    return state_.selfSlot != nullptr ? builder_.optUnwrap(types_.hirType(type), state_.selfSlot)
+                                      : state_.self;
+}
+
+// The body becomes a function like a lambda's. The runtime gets it too, so that a panic can run it
+// while this frame is still on the stack (runtime/defer.cpp).
+void LambdaEmitter::emitDefer(const SyntaxNode &node) {
+    DeferredCall deferred{&node, capturedBindings(*program_.lambdaInfos.at(&node))};
+    Val bound = bindClosure(node, deferred.captures);
+    if (compilerMutation() != 1333) // mutation 1333: a panic does not know of it
+        builder_.callRuntime(builder_.voidType(), "rt_defer_push", {bound.value});
+    state_.scopes.back().deferred.push_back(std::move(deferred));
+}
+
+// Off the runtime's list first: a panic inside the body must not run it again.
+void LambdaEmitter::runDeferred(const DeferredCall &deferred) {
+    Val bound = bindClosure(*deferred.node, deferred.captures);
+    if (compilerMutation() != 1333 && compilerMutation() != 1334) // 1334: it stays listed
+        builder_.callRuntime(builder_.voidType(), "rt_defer_pop", {});
+    builder_.callBound(builder_.voidType(), bound.value, {});
+}
+
+Val LambdaEmitter::bindClosure(const SyntaxNode &node, const std::vector<Binding> &captures) {
     FunctionInfo &info = *program_.lambdaInfos.at(&node);
     LambdaShape &shape = lambdaShape(info);
     std::vector<hir::FieldValue> fields;
     for (size_t i = 0; i < info.captures.size(); ++i) {
         const auto &capture = info.captures[i];
         Ty type = context_.concrete(capture.type);
-        const Binding &binding = *scopes_.findBinding(capture.name);
+        const Binding &binding = captures[i];
         hir::Value *value = nullptr;
         if (binding.capture >= 0) // captured further out: pass the same reference on
             value = captureField(binding.capture);
@@ -82,11 +123,14 @@ Val LambdaEmitter::emitLambda(const SyntaxNode &node) {
             value = builder_.varRef(types_.hirType(slotTypeOf(type)), binding.value);
         fields.push_back({static_cast<int>(i), value});
     }
-    context_.locate(node);
+    if (shape.self != Ty::Error)
+        fields.push_back({static_cast<int>(info.captures.size()), selfValue(shape.self)});
+    if (!info.isDefer) // the calls at the ways out keep the location of the way out
+        context_.locate(node);
     hir::Value *environment = builder_.structNew(shape.environment->type, fields);
     hir::Value *function = builder_.functionReference(shape.function);
     hir::Value *bound = builder_.bind(shape.function->fnType(), function, environment);
-    return {bound, Own::Plain, context_.typeOf(node)};
+    return {bound, Own::Plain, info.isDefer ? Ty(Ty::Void) : context_.typeOf(node)};
 }
 
 // Reading a captured name inside a lambda: through the stackref (or the bound value itself).

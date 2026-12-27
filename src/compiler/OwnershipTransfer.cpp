@@ -120,6 +120,8 @@ void Walker::transfer(const SyntaxNode &argument, const char *by) {
     }
     std::string text = sourceText(*value);
     if (index >= 0) {
+        if (heldByDefer(*value, index))
+            return;
         const Variable &variable = state_.variables[index];
         // mutation 267: a new value assigned to a captured local can be given away again
         bool held = variable.captured && compilerMutation() != 267;
@@ -149,6 +151,8 @@ void Walker::transfer(const SyntaxNode &argument, const char *by) {
 }
 
 bool Walker::moveLocal(const SyntaxNode &node, int index, const char *by) {
+    if (heldByDefer(node, index))
+        return false;
     if (static_cast<size_t>(index) < lambdaBase_) {
         error(DiagnosticCode::MoveNotOwned, node,
               "a lambda cannot move `" + std::string(node.text) +
