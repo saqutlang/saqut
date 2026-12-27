@@ -54,6 +54,13 @@ class CallChecker : private CheckerPart {
     static const FunctionInfo *onlyCandidateFor(size_t count,
                                                 const std::vector<FunctionInfo *> &overloads);
     static Ty parameterAt(const FunctionInfo &function, size_t index);
+    // Whether the types worked out accept every argument and meet the constraints.
+    bool genericFits(const FunctionInfo &target, const std::vector<Ty> &actual,
+                     const TypeBindings &bindings) const;
+    // `arguments` with each narrowed opt name as its value where `function` takes the value.
+    std::vector<Ty> narrowedArguments(const frontend::SyntaxNode &node,
+                                      const FunctionInfo &function,
+                                      const std::vector<Ty> &arguments) const;
     std::vector<Ty> bindGenericArguments(const frontend::SyntaxNode &node,
                                          const FunctionInfo &target, const Ty *receiver,
                                          TypeBindings &bindings);

@@ -23,6 +23,9 @@ void collect(const SyntaxNode &node, bool inLambda, AssignedNames &names) {
     bool writes = node.kind == NodeKind::Assignment || node.kind == NodeKind::OutArgument;
     if (writes && !node.children.empty() && node.children[0]->kind == NodeKind::Name) {
         names.anywhere.insert(node.children[0]->text);
+        bool compound = node.kind == NodeKind::Assignment && node.text != "=";
+        if (!compound || compilerMutation() == 1450) // mutation 1450: `+=` forgets the fact
+            names.emptying.insert(node.children[0]->text);
         if (inLambda)
             names.inLambda.insert(node.children[0]->text);
     }
@@ -151,7 +154,7 @@ void LocalScopes::meetFacts(const FlowState &state) {
 void LocalScopes::forgetAssigned(const SyntaxNode &node) {
     if (compilerMutation() == 1442) // mutation 1442: the facts before a loop survive it
         return;
-    for (std::string_view name : assignedIn(node).anywhere)
+    for (std::string_view name : assignedIn(node).emptying)
         forgetAssigned(std::string(name));
 }
 

@@ -385,6 +385,8 @@ struct TypedProgram {
     // those read as the value T: the emitter unwraps these, without a check (DECISIONS.md K-194)
     std::unordered_set<const frontend::SyntaxNode *> narrowableReads;
     std::unordered_set<const frontend::SyntaxNode *> narrowedReads;
+    // `x += v` assignments whose opt target is narrowed: computed with the value
+    std::unordered_set<const frontend::SyntaxNode *> narrowedCompounds;
     StructInfo *errorStruct = nullptr; // the built-in `Error` (DECISIONS.md K-169)
     EnumInfo *errorTypeEnum = nullptr; // the built-in `ErrorType`
     std::unordered_set<const frontend::SyntaxNode *> errorCalls; // `Error("...")` call nodes
