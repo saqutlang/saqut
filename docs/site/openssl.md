@@ -5,7 +5,7 @@ tableOfContents:
   maxHeadingLevel: 4
 ---
 
-A **digest** is a short value of fixed size computed from any amount of bytes; a small change in the data gives a completely different one. The `openssl` module computes digests and HMAC with the OpenSSL library, and makes secure random bytes. It has no encryption and no TLS.
+A **digest** is a short value of fixed size computed from any amount of bytes; a small change in the data gives a completely different one. The `openssl` module computes digests and HMAC with the OpenSSL library, and makes secure random bytes. It has no encryption and no TLS. To fetch `https://` addresses you do not need this module: the [`http` client](/http/#https) does it.
 
 ## This module or `hash`?
 

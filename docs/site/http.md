@@ -7,7 +7,7 @@ tableOfContents:
 
 **HTTP** is the protocol of the web. A **server** waits for requests; a **client** (a browser, or your program) sends one and gets a **response** back: a status number such as `200` (fine) or `404` (not there), some **headers** (name and value lines) and a **body** (the content). The `http` module does both sides.
 
-**There is no HTTPS.** The server speaks plain HTTP and the client refuses `https://` addresses. To offer a site over HTTPS, put a program such as nginx in front of your server; see [HTTPS](#https).
+**HTTPS** is HTTP over an encrypted connection. The client fetches `https://` addresses. The **server** speaks plain HTTP only: to offer a site over HTTPS, put a program such as nginx in front of it. See [HTTPS](#https).
 
 ## Reference
 
@@ -618,6 +618,7 @@ struct HttpFetch {
     timeout : opt<int>;
     maxRedirects : opt<int>;
     maxBody : opt<int>;
+    certificates : opt<string>;
 }
 ```
 
@@ -625,13 +626,14 @@ What the client should ask for. Only `url` is needed.
 
 **Fields**
 
-- **url** (`string`): an `http://` address.
+- **url** (`string`): an `http://` or `https://` address.
 - **method** (`opt<string>`, default `"GET"`): the method. `CONNECT` is not allowed.
 - **headers** (`opt<HttpHeader[]>`, default none): headers to send. `Host`, `Content-Length`, `Connection`, `Transfer-Encoding`, `Upgrade` and `Expect` are written by the library and must not be given.
 - **body** (`opt<byte[]>`, default empty): the content to send.
 - **timeout** (`opt<int>`, default 30000): milliseconds, more than 0.
 - **maxRedirects** (`opt<int>`, default 5): how many redirects are followed, 0 or more. With `0` the redirect itself is returned.
 - **maxBody** (`opt<int>`, default 16 MiB, 0 or more): the largest body that `httpFetch` collects. `httpOpen` does not use it.
+- **certificates** (`opt<string>`, default none): the path of a PEM file with further certificates to trust for an `https://` address, for a server with a certificate of its own. See [HTTPS](#https).
 
 ### httpGet
 
@@ -643,7 +645,7 @@ Gets an address with `GET`. It is `httpFetch` with only `url` set.
 
 **Parameters**
 
-- **url** (`string`): an `http://` address.
+- **url** (`string`): an `http://` or `https://` address.
 
 **Returns**: an `HttpResponse`.
 
@@ -663,7 +665,8 @@ Sends a request and collects the whole response. A status such as 404 is not an 
 A **redirect** is a response that says "look at another address" (status 301, 302, 303, 307 or
 308). The client follows it. After 303, and after 301 or 302 to a `POST`, the next request is a
 `GET` without a body. `Authorization`, `Cookie` and `Proxy-Authorization` are not sent on to
-another host or port.
+another host or port, or from `http://` to `https://`. A redirect from `https://` to `http://`
+is not followed: it is an error.
 
 **Parameters**
 
@@ -673,14 +676,16 @@ another host or port.
 
 **Errors**
 
-- The address cannot be read, is not `http://` (there is no HTTPS), or holds a user name or a `%` in the host.
+- The address cannot be read, is not `http://` or `https://`, or holds a user name or a `%` in the host.
+- Over HTTPS: the server's certificate is not accepted, the server has nothing newer than TLS 1.1, the connection ends before the response is complete, or [OpenSSL](#https) is not installed.
+- An `https://` address redirects to an `http://` address.
 - The method, a header, `timeout`, `maxRedirects` or `maxBody` (negative) is not allowed.
 - The host is not found, the connection is refused or breaks, or the response is not valid HTTP.
 - The time is over.
 - There are more redirects than `maxRedirects`.
 - The body is larger than `maxBody`.
 
-**Error type**: `InvalidArgument` for a bad method or option, such as a negative `maxBody`, `Unsupported` for `https://` and other schemes, `InvalidData` for an address that cannot be read, `NotFound` for an unknown host, `TimedOut` when the time is over, `LimitReached` for too many redirects or too large a body; otherwise the system's reason.
+**Error type**: `InvalidArgument` for a bad method or option, such as a negative `maxBody`, `Unsupported` for other schemes and for a redirect from `https://` to `http://`, `ConnectionFailed` for a certificate or a TLS failure, `NotFound` also when OpenSSL is missing, `InvalidData` for an address that cannot be read, `NotFound` for an unknown host, `TimedOut` when the time is over, `LimitReached` for too many redirects or too large a body; otherwise the system's reason.
 
 ### HttpIncoming
 
@@ -690,6 +695,7 @@ struct HttpIncoming {
     status : int;
     headers : HttpHeader[];
     url : string;
+    session : opt<HttpSsl>;
 }
 ```
 
@@ -1585,7 +1591,52 @@ The server functions return errors in the same way: `httpListen` when the port i
 
 ## HTTPS
 
-saQut does not encrypt. To serve HTTPS, let nginx hold the certificate and pass requests to your program on `127.0.0.1`. A minimal configuration, with your own names and certificate paths:
+With plain `http://`, everyone between your program and the server can read and change what is sent. With `https://` the connection is encrypted with **TLS**, and the server proves who it is with a **certificate**: a file signed by an organisation that your computer already trusts.
+
+You need to change nothing but the address:
+
+```saqut nocheck
+import { httpGet, HttpResponse } from "http";
+
+int main() {
+    let response : HttpResponse = httpGet("https://example.com/") catch e {
+        print(e.message);
+        return 1;
+    };
+    print(response.status);
+    return 0;
+}
+```
+
+saQut **always** checks the certificate: that it is signed by someone you trust, is not out of date, and is made for the name (or address) in your URL. There is no switch that turns this off. A check that fails is an error, such as `the server's certificate is not accepted: certificate has expired`.
+
+### A server with a certificate of its own
+
+A test server in your company may have a certificate that no one else trusts. Do not look for a way to skip the check: give the certificate (or the one that signed it) as a file in PEM form, the text form that starts with `-----BEGIN CERTIFICATE-----`.
+
+```saqut nocheck
+let fetch : HttpFetch = {url = "https://build.local/", certificates = "company.pem"};
+let response : HttpResponse = httpFetch(fetch)?;
+```
+
+These certificates are trusted **besides** the ones of your computer, for this request only.
+
+### What it needs
+
+The encryption is done by **OpenSSL** 3 or newer (`libssl` and `libcrypto`), which almost every Linux computer has. The saQut download also contains a copy that `saqut run` uses when the computer has none. A program made with `saqut build` needs the two libraries on the computer that runs it, or beside the program; `build` says so. Without them, `https://` requests give an error and everything else works.
+
+The list of trusted organisations is the one of your computer. You can replace it with the environment variables `SSL_CERT_FILE` (a PEM file) and `SSL_CERT_DIR` (a folder made with `openssl rehash`).
+
+### Things to know
+
+- `timeout` covers connecting, the TLS handshake and the response.
+- Each `https://` request opens a new connection. Many small requests to one server are slower than over `http://`.
+- TLS 1.2 is the oldest version accepted.
+- A connection that is cut in the middle is an error, so you never get half a file as if it were the whole one.
+
+### A server over HTTPS
+
+`httpListen` does not encrypt. Let nginx hold the certificate and pass requests to your program on `127.0.0.1`. A minimal configuration, with your own names and certificate paths:
 
 ```nginx
 server {
@@ -1599,8 +1650,6 @@ server {
     }
 }
 ```
-
-For an outgoing `https://` request, the same idea applies: a local proxy that speaks TLS, and `http://` from your program to it.
 
 ## Common mistake
 
