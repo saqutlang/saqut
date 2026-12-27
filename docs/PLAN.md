@@ -39,7 +39,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 **`Error`'dan kalan (küçük, 2026-12-25):** hata ayıklayıcı düzeldi, `deserialize<Error>` böyle kalıyor (rc.1); `docs/site/errors.md`'ye elle eklenen bölüm siteye de geçmeli. `?` hatanın kopyasını verir: özgün nesnenin iletisi sonradan değişirse yukarı giden görmez (mimar: kabul).
 **FFI'den önceki sorular:** büyük yığın ve `build`'in kütüphane listesi kapandı (K-170, ikisi de evet). Açık: `saqut run`'da paketteki eski `libstdc++` C++ kütüphanelerini açtırmıyor (zlib, OpenSSL, SQLite, SDL3 C'dir, etkilenmez).
 
-**2.0'dan hemen sonra, bu sırayla** (sıra mimarın önerisi, kararlar kullanıcının; ayrıntı aynı adlı maddelerde):
+**2.0'dan hemen sonra** (güncel öncelik en alttaki "Kullanıcının öncelikleri" bölümünde; buradaki sıra eski, ayrıntılar geçerli) (sıra mimarın önerisi, kararlar kullanıcının; ayrıntı aynı adlı maddelerde):
 1. **FFI** (K-162, K-163, K-164, K-166): önce "Kılavuz yazılırken çıkan boşluklar" kullanıcıyla kapanır. Dilim 1: `extern` bloğu, arama, yükleme, çağrı. Dilim 2: `handle`, kapatıcı, sahiplik, 10 ms gözcüsü, `optional`. Sonra başka bir ajan zlib ile sınar; ardından SQLite ve SDL3. Nerede ne ölür: `docs/FAILURES.md`.
 2. **MCP sunucusu (2.1).**
 3. `defer` (2.1 önerisi).
@@ -406,3 +406,15 @@ Modül sayfaları bir fonksiyonun ne aldığını ve ne verdiğini tam yazmıyor
 - Aynı betiğin denetim kipi, sayfada olmayan `export`u, artık bulunmayan adı ve eskimiş imzayı hata sayar; site derlemesinden önce koşar.
 - Örnek sayfa `http`'dir; düzen onda oturunca öteki modüllere geçilir.
 - `llms.txt` de aynı denetime girer: her modül sayfası orada olmalıdır.
+
+## Kullanıcının öncelikleri (2026-12-27; 2.0.0'dan sonra, henüz planlanmadı)
+
+Kullanıcının yazdığı sırayla. Hangi sürüme gireceği ve kapsamı birlikte planlanacak; o zamana kadar kod yazılmaz.
+
+1. **Linter**
+2. **Formatter**
+3. **OpenSSL ile HTTPS**
+4. **`static`**
+5. **`is` ve birleşik tipler** (`string | int`)
+
+Öncelik değil: derlenmiş std önbelleği. Kullanıcı: bedeli yalnız ilk ayağa kalkarken ödeniyor, `build`'den ya da JIT ayağa kalktıktan sonra etkisi yok.
