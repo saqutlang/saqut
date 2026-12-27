@@ -113,10 +113,9 @@ bool namesSomethingNew(const frontend::SourceFile &file, size_t offset) {
         return false;
     // the words after which a name is used, not declared
     static constexpr std::string_view kUsing[] = {
-        "return", "yield",   "new",     "as",        "else",       "spawn",
-        "case",   "in",      "extends", "export",    "implements", "copy",
-        "share",  "private", "public",  "protected", "virtual",    "override",
-        "static"};
+        "return",  "yield",  "new",       "as",      "else",       "spawn", "defer",
+        "case",    "in",     "extends",   "export",  "implements", "copy",  "share",
+        "private", "public", "protected", "virtual", "override",   "static"};
     return std::find(std::begin(kUsing), std::end(kUsing), last) == std::end(kUsing);
 }
 
