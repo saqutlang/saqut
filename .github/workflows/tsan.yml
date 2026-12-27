@@ -42,8 +42,13 @@ jobs:
           mkdir -p known races
           for check in "233 tests/stress/messages.sqt" "194 tests/tsan/jit_race.sqt"; do
             set -- $check
-            TSAN_OPTIONS="log_path=$PWD/known/$1" SAQUT_COMPILER_MUTATE=$1 SAQUT_WORKERS=4 \
-              timeout 900 ./build-tsan/saqut "$2" > /dev/null 2>&1 || true
+            # whether a run hits the race depends on timing: try until it is reported
+            for attempt in {1..10}; do
+              TSAN_OPTIONS="log_path=$PWD/known/$1" SAQUT_COMPILER_MUTATE=$1 SAQUT_WORKERS=4 \
+                timeout 900 ./build-tsan/saqut "$2" > /dev/null 2>&1 || true
+              if grep -qs "WARNING: ThreadSanitizer" known/$1.*; then break; fi
+            done
+            echo "mutation $1: $attempt attempt(s)"
             grep -l "WARNING: ThreadSanitizer" known/$1.*
           done
       - name: Stress programs

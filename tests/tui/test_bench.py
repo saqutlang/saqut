@@ -1,6 +1,7 @@
 # Bench in a pseudo terminal: the result with the profile, without it, a program that does not
 # compile or ends in a panic, stopping it.
 import os
+import re
 
 from support import run, menu, opened, leave, click_on, write, answer, HAS_LAB
 
@@ -47,7 +48,9 @@ def test_the_result_and_its_lines(top):
     t.wait_for(NOTE, "the way to the measured run")
     t.wait_for("% ━", "a bar")
     t.send("o")
-    t.wait_for("your code           1", "the raw text")
+    # the raw line, whatever the share is; the result view draws it as "99 % ━━━  your code"
+    t.wait_for(lambda: any(re.search(r"your code +\d+%", t.line(row)) for row in range(t.rows)),
+               "the raw text")
     t.wait_for(lambda: not t.find("% ━"), "the output is plain text")
     t.send("m")
     t.wait_for(NOTE, "the result again")
