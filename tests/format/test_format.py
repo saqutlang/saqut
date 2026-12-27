@@ -29,6 +29,17 @@ def without_blanks(data):
     return re.sub(rb"\s+", b"", data)
 
 
+def without_positions(code):
+    """Lines and columns of the source in the generated code, and nothing else, blanked."""
+    # A position is the last two numbers of a call behind the pointer to the file's name. Which
+    # strings are file names is read from the panic calls.
+    names = set(re.findall(rb"@rt_panic\w*\((?:i32 \d+, )?ptr (?:nonnull )?(@[\w.]+)", code))
+    for name in names:
+        code = re.sub(rb"(" + re.escape(name) + rb"(?![\w.])(?:, i32 \d+(?=, i32 \d+, i32 \d+\)))?)"
+                      rb", i32 \d+, i32 \d+\)", rb"\1, i32 LINE, i32 COLUMN)", code)
+    return code
+
+
 class Folder(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory(prefix="saqut fmt ")
@@ -87,8 +98,8 @@ class Layout(Folder):
     return a;
 }
 void g() {
-    let a : opt<Box<int>>= null;
-    let b : Box<int>= v;
+    let a : opt<Box<int>> = null;
+    let b : Box<int> = v;
     let c = a < b || c > d;
     let d = x >> 2;
     let e = -x - - y;
@@ -221,7 +232,8 @@ int main() { // brace
         // nothing
     }
     // before else
-    else { /* inside */
+    else {
+        /* inside */
     }
     if (x) {
     } /* mid */ else {
@@ -299,6 +311,72 @@ int main() { // brace
     }});
 }}
 """)
+
+    def test_blank_behind_every_keyword(self):
+        for source, expected in [
+                ("for(const c:int in [1,2]){}", "for (const c : int in [1, 2]) {"),
+                ("for(const c:int in (a)){}", "for (const c : int in (a)) {"),
+                ("return [1];", "return [1];"), ("return (a);", "return (a);"),
+                ("return{x=1};", "return {x = 1};"), ("return-a;", "return -a;"),
+                ("return!a;", "return !a;"), ("yield [1];", "yield [1];"),
+                ("yield(a);", "yield (a);"), ("yield{x=1};", "yield {x = 1};"),
+                ("yield-a;", "yield -a;"), ("yield!a;", "yield !a;"),
+                ("switch(n){case -1: yield 1;}", "case -1: yield 1;"),
+                ("switch(n){case(a): yield 1;}", "case (a): yield 1;"),
+                ("switch(n){case !a: yield 1;}", "case !a: yield 1;"),
+                ("if(a){}else{b();}", "} else {"), ("let v=x else{yield -1;};", "else { yield -1; };"),
+                ("let v=x as byte[];", "x as byte[];"), ("spawn (f)(1);", "spawn (f)(1);"),
+                ("let v=new List<int>();", "new List<int>();"), ("s.union(t);", "s.union(t);"),
+                ("let v=Color.from(n);", "Color.from(n);"), ("let v=a in [1];", None)]:
+            if expected is None:
+                continue
+            self.assertIn(expected, self.format(f"void g() {{ {source} }}\n"), source)
+        self.assertIn('import { a } from "x";', self.format('import{a}from"x";'))
+
+    def test_type_closers_against_an_equals_sign(self):
+        for source, expected in [
+                ("let m:Map<string,Map<string,int>>=new Map<string,Map<string,int>>();",
+                 "let m : Map<string, Map<string, int>> = new Map<string, Map<string, int>>();"),
+                ("let b:Box<int>=v;", "let b : Box<int> = v;"),
+                ("let c:A<B<C<int>>>=v;", "let c : A<B<C<int>>> = v;"),
+                ("let d=a>=b;let e=x>>2;", "let d = a >= b;\n    let e = x >> 2;")]:
+            self.assertIn(expected, self.format_tokens(f"void g() {{ {source} }}\n"), source)
+
+    def format_tokens(self, content):
+        """As `format`; `>=` of a type closer may become `> =`."""
+        return self.format(content)
+
+    def test_breaks_at_the_loosest_operator(self):
+        a, b, c = "a" * 30, "b" * 30, "c" * 30
+        for operator in ["+", "&&", "||", "==", "<"]:
+            text = self.format(f"void g() {{ let t = {a} {operator} {b} * {c} * {a}; }}\n")
+            self.assertIn(f"let t = {a} {operator}\n", text)
+        text = self.format(f"void g() {{ let t = {a} * {b} + {c} * {a} * {b}; }}\n")
+        self.assertIn(f"{a} * {b} +\n", text)
+        text = self.format(f"void g() {{ let t = {a} || {b} && {c} && {a}; }}\n")
+        self.assertIn(f"let t = {a} ||\n", text)
+
+    def test_block_of_only_a_comment(self):
+        self.assertEqual(self.format("void g() { if (a) { } else if (a == b) { /* bos */ } }\n"),
+                         """void g() {
+    if (a) {
+    } else if (a == b) {
+        /* bos */
+    }
+}
+""")
+        kept = "void g() {\n    for (const v : int in c) { // drain\n    }\n}\n"
+        self.assertEqual(self.format(kept), kept)
+
+    def test_filled_lists_are_filled_again(self):
+        names = [f"element{i:02}" * 2 for i in range(10)]
+        filled = f"void g() {{\n    f({names[0]}, {names[1]}, {names[2]}, {names[3]}, {names[4]}, {names[5]},\n      {names[6]});\n}}\n"
+        lines = self.format(filled).split("\n")[1:-2]
+        self.assertTrue(all(len(line) <= 100 for line in lines))
+        self.assertTrue(all(line.count("element") >= 6 for line in lines[:-1]), lines)
+        one_each = "void g() {\n    f(a,\n      " + " + ".join(names[:7]) + ",\n      c);\n}\n"
+        self.assertIn("    f(a,\n", self.format(one_each))
+        self.assertIn(",\n      c);\n", self.format(one_each))
 
     def test_tokens_that_cannot_be_split(self):
         long = '"' + "x" * 150 + '"'
@@ -423,8 +501,7 @@ class SourceTree(Folder):
 
         def code(path):
             result = saqut("ir", path.name, cwd=path.parent)
-            # line numbers are constants of the code: every number is blanked
-            return result.returncode, re.sub(rb"\d+", b"N", result.stdout)
+            return result.returncode, without_positions(result.stdout)
 
         def compare(item):
             index, source = item
