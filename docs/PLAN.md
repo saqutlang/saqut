@@ -30,7 +30,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 **beta.3 yayımlandı (2026-12-26):** `extern` ile C kütüphaneleri, `sqlite`, `openssl`, `zlib`, `Error` alanları, `build --cpu`. `v2.0.0-beta.3`, commit `ba849108`, eklenti 0.2.5; paket GitHub'da derlendi, temiz ortamda denendi.
 
 **rc.1 yayımlandı (2026-12-26):** `v2.0.0-rc.1`, commit `e3d73ff3`, eklenti 0.2.5; beta.3 üstüne yalnız düzeltmeler ve `check`'in yeni hâli (K-182). GitHub'da release, ASan, TSan ve işlemci denetimleri temiz.
-**2.0'a kalanlar:** rc.1'de çıkan hatalar; ardından kullanıcının onayıyla 2.0.0. Araya yeni özellik girmez.
+**2.0.0 yayımlandı (2026-12-27):** `v2.0.0`, commit `ccfae752`, eklenti 0.2.5; asıl sürüm (ön sürüm değil). Aynı commit'te release, ASan, TSan, işlemci ve paket denetimleri temiz; paket altı temiz imajda denendi. Sırada 2.1.
 **rc'ye girmeyen, 2.0'dan sonraya kalan:** yığın taşmasında taşan fonksiyonun adı ve satırı (seçenek: derlenen modüle yalnız veri olan `{fonksiyon başı, boyu, dosya, satır}` tablosu; JIT ve AOT ayrı ister); std struct'larının iç alanlarını tamamlama ve `saqut docs`'ta gizlemek (struct'ta `private` yok); `MapIterator` panic'lerinin std satırını göstermesi. `deserialize<Error>` dilin `Result<Error>` kuralı gereği hata sayılır, böyle kalıyor.
 
 **GitHub'daki mutasyon taraması (2026-12-26):** dört parça 6 saat sınırını aşıp kesiliyordu, sonuç hiç alınmamıştı. On parçaya bölündü. 45 numara iki kez koşuyordu (kalktı); `extern`'inkiler (1070–1130), 920–936, 1027–1030 ve `runtime_mutation.sh` hiç koşmuyordu (eklendi). İlk tam sonuç (`ba849108`): 754 mutasyondan 744'ü yakalandı; kaçan 10'u (986–992, 994–996) HTTP istemcisi ve akışıydı: tam `http.py` onları yalnız `build` ile sınıyor, mutasyon ise yalnız `run`'ın runtime'ında var. Tarama artık bu ikisini `run -O0` ile koşar, onu da yakalanıyor. Aynı koşudaki runtime mutasyonları da yakalandı.
@@ -39,7 +39,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 **`Error`'dan kalan (küçük, 2026-12-25):** hata ayıklayıcı düzeldi, `deserialize<Error>` böyle kalıyor (rc.1); `docs/site/errors.md`'ye elle eklenen bölüm siteye de geçmeli. `?` hatanın kopyasını verir: özgün nesnenin iletisi sonradan değişirse yukarı giden görmez (mimar: kabul).
 **FFI'den önceki sorular:** büyük yığın ve `build`'in kütüphane listesi kapandı (K-170, ikisi de evet). Açık: `saqut run`'da paketteki eski `libstdc++` C++ kütüphanelerini açtırmıyor (zlib, OpenSSL, SQLite, SDL3 C'dir, etkilenmez).
 
-**2.0'dan hemen sonra, bu sırayla** (sıra mimarın önerisi, kararlar kullanıcının; ayrıntı aynı adlı maddelerde):
+**2.0'dan hemen sonra** (güncel öncelik en alttaki "Kullanıcının öncelikleri" bölümünde; buradaki sıra eski, ayrıntılar geçerli) (sıra mimarın önerisi, kararlar kullanıcının; ayrıntı aynı adlı maddelerde):
 1. **FFI** (K-162, K-163, K-164, K-166): önce "Kılavuz yazılırken çıkan boşluklar" kullanıcıyla kapanır. Dilim 1: `extern` bloğu, arama, yükleme, çağrı. Dilim 2: `handle`, kapatıcı, sahiplik, 10 ms gözcüsü, `optional`. Sonra başka bir ajan zlib ile sınar; ardından SQLite ve SDL3. Nerede ne ölür: `docs/FAILURES.md`.
 2. **MCP sunucusu (2.1).**
 3. `defer` (2.1 önerisi).
@@ -63,7 +63,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
    - **`run`:** testler `main`'den önce koşar, toplam süre sınırı vardır (öneri 1 sn), geçerse sessizdir. Bedeli: test kodu her `run`'da derlenir; ölçülmeden açılmaz.
    - **Etkileri:** formatter, LSP (belge simgesi, blok içinde tamamlama), `check` (test bloklarını da denetler), `ir`, hata ayıklayıcı ve eklentinin renkleri bloğu tanımalı; yalnız testin kullandığı `import`, `build`'de uyarı vermemeli.
    - **Açık (kullanıcıya):** blokta aynı imzayla yazılan `writeFile` gerçeğinin yerine geçsin mi? Kullanıcı fikri önerdi, aynı mesajda "çok zorlama, unut" dedi. Her test ayrı süreçte olunca karışma derdi kalkar, yapılabilir hâle gelir. İlk sürüme girmez.
-   **Linter (2.1, K-183; kod yok):** ilk kurallar: hiç okunmayan yerel, boşuna `let x = f() catch …`, kullanılmayan `import`, erişilemeyen kod. Uyarıdır, `run`'ı durdurmaz; `check` ve editör gösterir, düzeltmesi editörde tek tuş. Adı `_` ile başlayan sayılmaz (öneri). Ayrı komut mu, `check`'in parçası mı: kullanıcıya (öneri `check`). Önce std, `examples/` ve site örnekleri temizlenir.
+   **Linter (2.1, K-183; kod yok):** ilk kurallar: hiç okunmayan yerel, boşuna `let x = f() catch …`, kullanılmayan `import`, erişilemeyen kod. Uyarıdır, `run`'ı durdurmaz; `check` ve editör gösterir, düzeltmesi editörde tek tuş. Adı `_` ile başlayan sayılmaz (öneri). Ayrı komuttur: `saqut lint` (K-186); buradaki dört kural `check`'in uyarısıdır, `lint`'in kuralları planlanacak. Önce std, `examples/` ve site örnekleri temizlenir.
    **Formatter (2.1, K-183; kod yok):** tek stil, ayar yok (öneri). `tests/`'teki ayrıştırıcı altın testinin `fmt`'i (`fmt(fmt(x)) == fmt(x)`) başlangıçtır; eksiği yorumlar ve boş satırlar. Yarım ya da hatalı dosyaya dokunmaz. Komut yazımı kullanıcıya.
    **Bench'te kısa programın payları (`tui` dalı, 2026-12-26):** ilk örnek hemen istenir, kaç kez koşacağını kullanıcı seçer (K-184); 1,3 ms'lik `examples/table.sqt` ~1000 koşuda 60–90 kendi örneği verir, paylar koşudan koşuya 20–35 arası oynar. *Not, gerekirse:* daha sık örnek için işlemcinin sayacı (`perf_event_open`, bu makinede saniyede 79 000'e kadar; her sistemde açık değildir), o da yoksa laboratuvarın sayımı.
 4. **İyileştirme özeti, grafikle.**
@@ -407,3 +407,27 @@ Modül sayfaları bir fonksiyonun ne aldığını ve ne verdiğini tam yazmıyor
 - Aynı betiğin denetim kipi, sayfada olmayan `export`u, artık bulunmayan adı ve eskimiş imzayı hata sayar; site derlemesinden önce koşar.
 - Örnek sayfa `http`'dir; düzen onda oturunca öteki modüllere geçilir.
 - `llms.txt` de aynı denetime girer: her modül sayfası orada olmalıdır.
+
+## Kullanıcının öncelikleri (2026-12-27; güncel sıra budur)
+
+1. **Laboratuvar (Profiling sayfası):** `tui` dalındaki iş `v2`'ye girer; adımlar yukarıdaki "Laboratuvar" maddesinde.
+2. **Formatter:** tek stil, ayar yok; örnek `pseudo/` (K-187). Oradaki 66 dosyadan çıkan düzen:
+   - 4 boşluk girinti, sekme yok; `{` satır sonunda, `} else {` aynı satırda; `if (`, `for (`, `while (`, `switch (` boşlukla.
+   - `ad : Tip` (iki yanda boşluk), virgülden sonra boşluk, işleçlerin iki yanında boşluk; `import { a, b }` boşluklu, struct değeri `{x = 1, y = 2}` bitişik.
+   - Tek ifadelik lambda ve `yield` bloğu tek satırda kalabilir: `bool(n : int) { return n > 5; }`; `if`, döngü ve fonksiyon gövdesi her zaman alt satıra açılır.
+   - `case` bir girinti içeride, gövdesi alt satırda; `case X: yield değer;` tek satırda kalır.
+   - Satır en çok 100 harf; sığmayan satır virgülden ya da işleçten sonra bölünür, devamı açan parantezin hizasından başlar.
+   - Üst üste en çok bir boş satır; yazılanın sırası ve yorumların metni değişmez, uzun yorum bölünmez.
+   - Kabul testleri: `fmt(fmt(x)) == fmt(x)`; `pseudo/`, `std/` ve `examples/` biçimlendirilince üretilen kod aynı kalır; yorum kaybolmaz; hatalı dosyaya dokunulmaz.
+   - **Komut (kullanıcı onayladı, 2026-12-27):** `saqut fmt app.sqt` dosyayı doğrudan düzeltir; `saqut fmt klasör` içindeki bütün `.sqt` dosyalarını; `saqut fmt --check` değiştirmez, düzeni bozuk dosyaları söyler. Editörde "Belgeyi Biçimlendir" aynı işi yapar.
+3. **Linter:** `saqut lint`, kodun görünüşüne bakar; mekanik sorunlar `saqut check`'tedir (K-186).
+   - **`lint`'in ilk kuralları (kullanıcı onayladı, 2026-12-27):** adlar (class ve struct büyük, değişken ve fonksiyon küçük harfle başlar); çok uzun fonksiyon ve dosya, çok parametre; üst üste binen `if` ve döngüler; `x == true`, `return`'den sonraki `else`, yorum satırına alınmış kod. Sınır sayıları planlanırken belirlenir.
+   - **`check` LLVM'in iyileştirmesine kadar derler (kullanıcı, 2026-12-27).** Hata varsa LLVM'e gidilmez. Bugün `ir --why`, `benchmark/algorithms/*/v2.sqt` ve `examples/*.sqt` üzerinde 725 "yapılamadı" notu veriyor; 258'i "fonksiyon büyük, gömülmedi".
+   - **Öneri, sorun sayılacaklar:** döngünün her turunda yeniden okunan değer; en iç döngüde vektörleşmeyi engelleyen çağrı; dizi döngüsünü ortadan bırakan çıkış. Ölçüt: kullanıcı kodunu değiştirerek düzeltebilmeli. Sayılmayacaklar: büyük ya da özyineli fonksiyonun gömülmemesi, LLVM'in "hızlanmazdı" dediği döngü. Liste gerçek programlarda denenip kesinleşir.
+   - **Dikkat:** çağrılmayan fonksiyon ve hiç kullanılmayan generic için kod üretilmez, `main`'siz dosyada `export` edilenler kök sayılmalı. LLVM notları yalnız `run` ve `check`'te görünür, editörde hiç görünmez (kullanıcı, 2026-12-27); editör LLVM çalıştırmaz, hata ve uyarıları bugünkü gibi gösterir. `run`'da stderr'e yazılır, programın çıktısına karışmaz.
+4. **`static`:** yalnız fonksiyon ve `static const`; değişebilen `static` alan yok (K-188).
+5. **`defer`**
+6. **OpenSSL ile HTTPS:** OpenSSL bizimle gelir, `extern` ile bağlanır; sistemde varsa sistemdeki, yoksa bizdeki kullanılır (K-188).
+7. **Derlenmiş std önbelleği:** o işlemci için bir kez derlenir, diskte saklanır (K-188).
+
+**2.2'ye:** `is` ve birleşik tipler (`string | int | null`; yazımı konuşulacak). **Yapılmayacak:** struct'ın `Map` anahtarı olması.
