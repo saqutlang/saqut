@@ -173,7 +173,10 @@ Val ExpressionEmitter::emitName(const SyntaxNode &node) {
             return emitExpression(*constant->second->value);
         return globals_.readGlobal(*constant->second);
     }
-    Val value = scopes_.readBinding(*scopes_.findBinding(std::string(node.text)));
+    const Binding &binding = *scopes_.findBinding(std::string(node.text));
+    Val value = scopes_.readBinding(binding);
+    if (program_.narrowedReads.count(&node) != 0)
+        value = choices_.unwrapNarrowed(value, context_.concrete(binding.type));
     // A lambda may assign this variable during a later call of the same expression: the read
     // is taken now (a $variable operand would be read only at its use), and a borrowed one
     // follows rules 1 and 2 like a container element.

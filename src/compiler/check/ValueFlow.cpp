@@ -56,6 +56,16 @@ Ty FlowChecker::checkOptionalOperand(const SyntaxNode &node, Ty hint, const char
                "only an opt value can be null");
         return Ty::Error;
     }
+    if (check_.expressions.isNarrowedName(node)) {
+        const Symbol *symbol = check_.scopes.lookupLocal(
+            std::string(check_.expressions.withoutParentheses(node).text));
+        if (symbol != nullptr && !symbol->neverNull)
+            check_.expressions.warnNullState(
+                DiagnosticCode::RedundantNullFallback, node,
+                "`" + std::string(check_.expressions.withoutParentheses(node).text) +
+                    "` cannot be `null` here: `" + what + "` is not needed",
+                "use the value directly");
+    }
     return left.element();
 }
 
@@ -63,7 +73,14 @@ Ty FlowChecker::checkOptionalOperand(const SyntaxNode &node, Ty hint, const char
 Ty FlowChecker::checkCoalesce(const SyntaxNode &node, Ty hint) {
     Ty inner = checkOptionalOperand(*node.children[0], hint, "??");
     Ty rightHint = hint.is(TyKind::Optional) ? hint : inner;
+    // without a context a name stays what it is declared: `a ?? x` may give an opt<T>
+    if (hint == Ty::Error && inner != Ty::Error &&
+        check_.expressions.withoutParentheses(*node.children[1]).kind == NodeKind::Name)
+        rightHint = Ty::optionalOf(inner);
+    FlowState before = check_.scopes.assignmentState(); // the fallback may not run
     Ty right = check_.expressions.checkValue(*node.children[1], rightHint);
+    check_.scopes.restoreFacts(before);
+    check_.scopes.forgetAssigned(*node.children[1]);
     if (inner == Ty::Error || right == Ty::Error)
         return Ty::Error;
     if (right != inner &&
@@ -139,7 +156,8 @@ bool FlowChecker::checkYield(const SyntaxNode &node) {
         check_.expressions.checkValue(*node.children[0], Ty::Error);
         return false;
     }
-    Ty type = check_.expressions.checkValue(*node.children[0], body_.function.yields.back().hint);
+    Ty type = check_.expressions.checkValue(*node.children[0], body_.function.yields.back().hint,
+                                            !body_.function.yields.back().softHint);
     // Taken only now: a value expression inside the value grows the list and moves its elements.
     YieldContext &context = body_.function.yields.back();
     unifyYield(context, node, type);
@@ -175,32 +193,36 @@ Ty FlowChecker::checkIfExpression(const SyntaxNode &node, Ty hint) {
     bool complete = false;
     // Every branch ends with yield/return/break, so each one "reaches" the end through its yield;
     // the late locals assigned after the expression are those every branch assigned.
-    std::vector<bool> before = check_.scopes.assignmentState();
-    std::vector<bool> merged;
+    FlowState before;
+    FlowState merged;
     bool first = true;
-    auto branch = [&](const SyntaxNode &block) {
+    auto branch = [&](const SyntaxNode &block, const std::vector<Symbol *> &facts) {
         check_.scopes.restoreAssignments(before);
+        check_.scopes.applyFacts(facts);
         checkValueBranch(block);
-        std::vector<bool> state = check_.scopes.assignmentState();
+        FlowState state = check_.scopes.assignmentState();
         if (first)
             merged = state;
         else
-            for (size_t i = 0; i < merged.size() && i < state.size(); ++i)
-                merged[i] = merged[i] && state[i];
+            merged.meet(state);
         first = false;
     };
     for (;;) {
         check_.expressions.checkCondition(*current->children[0]);
+        NullFacts facts = check_.scopes.factsOf(*current->children[0]);
         before = check_.scopes.assignmentState();
-        branch(*current->children[1]);
+        branch(*current->children[1], facts.whenTrue);
+        // the next condition or branch runs when this condition was false
+        check_.scopes.restoreAssignments(before);
+        check_.scopes.applyFacts(facts.whenFalse);
+        before = check_.scopes.assignmentState();
         if (current->children.size() < 3) {
-            for (size_t i = 0; i < merged.size() && i < before.size(); ++i)
-                merged[i] = merged[i] && before[i]; // the missing else assigns nothing
+            merged.meet(before); // the missing else assigns nothing
             break;
         }
         const SyntaxNode &otherwise = *current->children[2];
         if (otherwise.kind != NodeKind::IfExpression) {
-            branch(otherwise);
+            branch(otherwise, {});
             complete = true;
             break;
         }
@@ -208,6 +230,7 @@ Ty FlowChecker::checkIfExpression(const SyntaxNode &node, Ty hint) {
         current = &otherwise;
     }
     check_.scopes.restoreAssignments(merged);
+    check_.scopes.forgetAssigned(node); // a `yield` may leave a branch half way
     YieldContext context = body_.function.yields.back();
     body_.function.yields.pop_back();
     return finishYield(context, node, complete);
@@ -223,14 +246,16 @@ Ty FlowChecker::checkElseBlock(const SyntaxNode &node, Ty hint) {
         context.result = inner;
         context.seen = true;
     }
+    context.softHint = hint == Ty::Error;
     body_.function.yields.push_back(context);
-    std::vector<bool> before = check_.scopes.assignmentState(); // the block may not run
+    FlowState before = check_.scopes.assignmentState(); // the block may not run
     bool dropped = false; // a statement whose block may end: there is no value to give
     if (discarded)
         dropped = !checkBlock(*node.children[1], true);
     else
         checkValueBranch(*node.children[1]);
     check_.scopes.restoreAssignments(before);
+    check_.scopes.forgetAssigned(*node.children[1]);
     context = body_.function.yields.back();
     body_.function.yields.pop_back();
     if (inner == Ty::Error)

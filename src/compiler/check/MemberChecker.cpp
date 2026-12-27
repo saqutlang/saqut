@@ -112,6 +112,9 @@ MemberChecker::MemberLookup MemberChecker::valueMemberLookup(const SyntaxNode &n
     Ty base = object.kind == NodeKind::This ? record(object, checkThis(object, true))
               : asCall                      ? receiverType(object)
                                             : check_.expressions.checkValue(object, Ty::Error);
+    // `x.toString()` of an opt stays what it was; every other member is one of the value
+    if (!(asCall && name == "toString" && check_.calls.textMethodType(base) == Ty::String))
+        base = check_.expressions.demand(object, base);
     if (base == Ty::Error)
         return found(std::nullopt);
     // the value of a mutex is reached through `lock` only: the methods of the std class behind it
@@ -422,6 +425,7 @@ void MemberChecker::probeMember(const SyntaxNode &node) {
         return;
     }
     Ty base = object.kind == NodeKind::This ? checkThis(object, true) : receiverType(object);
+    base = check_.expressions.demand(object, base);
     context_.probe(Probe::Kind::Member, base);
 }
 
@@ -432,7 +436,8 @@ Ty MemberChecker::checkFieldAccess(const SyntaxNode &node, Ty base) {
     int index = info.fieldIndex(name);
     if (index < 0) {
         std::string hint = staticMemberHint(&info, name);
-        report(DiagnosticCode::UndefinedName, node, "`" + info.name + "` has no field `" + name + "`",
+        report(DiagnosticCode::UndefinedName, node,
+               "`" + info.name + "` has no field `" + name + "`",
                hint.empty() ? "available: " + fieldList(info) : hint);
         return Ty::Error;
     }

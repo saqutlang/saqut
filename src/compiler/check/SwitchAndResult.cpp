@@ -108,6 +108,7 @@ Ty FlowChecker::checkCatch(const SyntaxNode &node, Ty hint) {
         inner = operand.element();
     YieldContext context{hint.is(TyKind::Optional) ? hint : inner};
     context.isVoid = inner == Ty::Void;
+    context.softHint = hint == Ty::Error;
     if (inner != Ty::Error) {
         context.result = inner;
         context.seen = true;
@@ -116,7 +117,7 @@ Ty FlowChecker::checkCatch(const SyntaxNode &node, Ty hint) {
     check_.scopes.pushScope();
     if (!node.text.empty())
         check_.scopes.declare(node, std::string(node.text), {types_.errorType(), true, false});
-    std::vector<bool> before = check_.scopes.assignmentState(); // the block may not run
+    FlowState before = check_.scopes.assignmentState(); // the block may not run
     bool dropped = false; // a statement whose block may end: there is no value to give
     if (inner == Ty::Void)
         checkBlock(*node.children[1], true); // the block may simply end
@@ -125,6 +126,7 @@ Ty FlowChecker::checkCatch(const SyntaxNode &node, Ty hint) {
     else
         checkValueBranch(*node.children[1]);
     check_.scopes.restoreAssignments(before);
+    check_.scopes.forgetAssigned(*node.children[1]);
     check_.scopes.popScope();
     context = body_.function.yields.back();
     body_.function.yields.pop_back();
@@ -170,7 +172,8 @@ std::string FlowChecker::caseConstant(const SyntaxNode &value, Ty subject) {
 // the late-local state after the switch is the AND over the bodies that reach the end.
 FlowChecker::SwitchShape FlowChecker::checkSwitchCases(const SyntaxNode &node, bool isValue) {
     SwitchShape shape;
-    Ty subject = check_.expressions.checkValue(*node.children[0], Ty::Error);
+    Ty subject = check_.expressions.demand(
+        *node.children[0], check_.expressions.checkValue(*node.children[0], Ty::Error));
     bool usable = subject == Ty::Error || isIntegerTy(subject) || subject == Ty::String ||
                   subject.is(TyKind::Enum);
     if (!usable)
@@ -178,8 +181,8 @@ FlowChecker::SwitchShape FlowChecker::checkSwitchCases(const SyntaxNode &node, b
                "a switch needs an integer, an enum or a string, found " + tyName(subject));
     std::set<std::string> seen;
     bool hasDefault = false;
-    std::vector<bool> before = check_.scopes.assignmentState();
-    std::vector<bool> merged;
+    FlowState before = check_.scopes.assignmentState();
+    FlowState merged;
     bool anyReaches = false;
     shape.terminates = true;
     for (size_t i = 1; i < node.children.size(); ++i) {
@@ -196,13 +199,12 @@ FlowChecker::SwitchShape FlowChecker::checkSwitchCases(const SyntaxNode &node, b
             checkValueBranch(*item.children.back());
         else
             terminates = checkBlock(*item.children.back(), true);
-        std::vector<bool> state = check_.scopes.assignmentState();
+        FlowState state = check_.scopes.assignmentState();
         if (isValue || !terminates) {
             if (!anyReaches)
                 merged = state;
             else
-                for (size_t k = 0; k < merged.size() && k < state.size(); ++k)
-                    merged[k] = merged[k] && state[k];
+                merged.meet(state);
             anyReaches = true;
         }
         shape.terminates = shape.terminates && terminates;
@@ -213,12 +215,13 @@ FlowChecker::SwitchShape FlowChecker::checkSwitchCases(const SyntaxNode &node, b
         if (!anyReaches)
             merged = before;
         else
-            for (size_t k = 0; k < merged.size() && k < before.size(); ++k)
-                merged[k] = merged[k] && before[k];
+            merged.meet(before);
         anyReaches = true;
     }
     if (anyReaches)
         check_.scopes.restoreAssignments(merged);
+    if (isValue)
+        check_.scopes.forgetAssigned(node);
     return shape;
 }
 

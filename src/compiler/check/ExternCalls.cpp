@@ -80,6 +80,8 @@ void CallChecker::assignOutVariable(const SyntaxNode &argument) {
     if (argument.kind != NodeKind::OutArgument || argument.children[0]->kind != NodeKind::Name)
         return;
     std::string name(argument.children[0]->text);
+    if (Symbol *symbol = check_.scopes.lookupLocal(name))
+        symbol->narrowed = false;
     if (const Symbol *symbol = check_.scopes.lookup(name); symbol != nullptr && symbol->late)
         const_cast<Symbol *>(symbol)->assigned = true;
 }

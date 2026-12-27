@@ -19,7 +19,16 @@ struct YieldContext {
     bool seen = false;
     bool failed = false;
     bool isLoop = false;
-    bool isVoid = false; // the `catch` block of a `Result<void>`: there is nothing to yield
+    bool softHint = false; // `hint` comes from the opt's own type, not from where the value goes
+    bool isVoid = false;   // the `catch` block of a `Result<void>`: there is nothing to yield
+};
+
+// What is known on the path the checker is on: which late locals are assigned, and which opt
+// locals are known to hold a value (DECISIONS.md K-194).
+struct FlowState {
+    std::vector<bool> assigned;
+    std::vector<bool> narrowed;
+    void meet(const FlowState &other); // keeps only what holds in both
 };
 
 struct Symbol {
@@ -31,6 +40,10 @@ struct Symbol {
     bool assigned = true;          // definite assignment state of a late local
     FunctionInfo *owner = nullptr; // parameters: the function (or lambda) they belong to
     uint32_t id = 0;               // unique per declaration (lambda captures)
+    bool narrowed = false;         // an opt<T> known to hold a value here (check/NullFacts.cpp)
+    bool narrowable = false;       // an opt local that no lambda assigns
+    bool reassigned = false;       // assigned somewhere after its declaration
+    bool neverNull = false;        // warned as a whole: `??` on it does not warn again
     const frontend::SyntaxNode *declaredAt = nullptr;
 };
 
@@ -48,15 +61,17 @@ struct FunctionFrame {
     size_t loopDepth = 0;
     std::vector<bool> eachLoops{}; // the for-each loops around the code: true = over an array
     std::vector<YieldContext> yields{};
+    std::vector<std::vector<FlowState>> breaks{}; // per loop around: the state at each `break`
 };
 
 struct BodyState {
     FunctionFrame function;
     std::vector<std::unordered_map<std::string, Symbol>> scopes;
-    std::vector<Symbol *> lateLocals;   // late locals in scope, in declaration order
-    std::vector<LambdaContext> lambdas; // lambdas being checked, innermost last
-    StructInfo *currentClass = nullptr; // the class of the method being checked (also in lambdas)
-    bool staticContext = false;         // in a `static` member: there is no `this`
+    std::vector<Symbol *> lateLocals;     // late locals in scope, in declaration order
+    std::vector<Symbol *> optionalLocals; // opt locals in scope, in declaration order
+    std::vector<LambdaContext> lambdas;   // lambdas being checked, innermost last
+    StructInfo *currentClass = nullptr;   // the class of the method being checked (also in lambdas)
+    bool staticContext = false;           // in a `static` member: there is no `this`
     std::vector<TypeParameterInfo *> typeParameters; // the type parameters in scope
     int lockDepth = 0;          // inside `lock` blocks `copy` is a value (K-121/13)
     bool sharingGlobal = false; // in the initializer of a module `const`

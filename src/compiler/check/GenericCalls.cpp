@@ -155,8 +155,12 @@ std::vector<Ty> CallChecker::bindGenericArguments(const SyntaxNode &node,
             else if (argument.kind == NodeKind::ArrayLiteral && !argument.children.empty() &&
                      hint.is(TyKind::Array))
                 actual[i] = arrayArgument(argument, hint);
-            else
+            else {
                 actual[i] = checkArgumentValue(argument, Ty::Error);
+                // `T[]`, `Box<T>`: not an opt parameter, so a narrowed name gives its value
+                if (!hint.is(TyKind::TypeParameter) && !hint.is(TyKind::Optional))
+                    actual[i] = check_.expressions.demand(argument, actual[i]);
+            }
             types_.unify(target.parameters[i], actual[i], target, bindings);
         }
     return actual;
