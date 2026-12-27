@@ -45,7 +45,6 @@ class ForeignEmitter {
   private:
     // Per `handle` type: what the runtime calls at a panic, and what makes a value of a pointer.
     void emitHandleHelpers();
-    bool isLeftOut(const StructInfo &handle) const;
     // The pointers of a block; `optional` ones are filled by a function of their own.
     void declarePointers(const TypedProgram::ExternLibrary &library);
     void emitBlockOpening(const TypedProgram::ExternLibrary &library);
