@@ -407,15 +407,9 @@ Modül sayfaları bir fonksiyonun ne aldığını ve ne verdiğini tam yazmıyor
 - Örnek sayfa `http`'dir; düzen onda oturunca öteki modüllere geçilir.
 - `llms.txt` de aynı denetime girer: her modül sayfası orada olmalıdır.
 
-## Kullanıcının öncelikleri (2026-12-27; 2.0.0'dan sonra, henüz planlanmadı)
+## Kullanıcının öncelikleri (2026-12-27; güncel sıra budur)
 
-Kullanıcının yazdığı sırayla. Hangi sürüme gireceği ve kapsamı birlikte planlanacak; o zamana kadar kod yazılmaz.
-
-1. **Linter:** `saqut lint`, kodun görünüşüne bakar; mekanik sorunlar `saqut check`'tedir (K-186).
-   - **`lint`'in ilk kuralları (kullanıcı onayladı, 2026-12-27):** adlar (class ve struct büyük, değişken ve fonksiyon küçük harfle başlar); çok uzun fonksiyon ve dosya, çok parametre; üst üste binen `if` ve döngüler; `x == true`, `return`'den sonraki `else`, yorum satırına alınmış kod. Sınır sayıları planlanırken belirlenir.
-   - **`check` LLVM'in iyileştirmesine kadar derler (kullanıcı, 2026-12-27).** Hata varsa LLVM'e gidilmez. Bugün `ir --why`, `benchmark/algorithms/*/v2.sqt` ve `examples/*.sqt` üzerinde 725 "yapılamadı" notu veriyor; 258'i "fonksiyon büyük, gömülmedi".
-   - **Öneri, sorun sayılacaklar:** döngünün her turunda yeniden okunan değer; en iç döngüde vektörleşmeyi engelleyen çağrı; dizi döngüsünü ortadan bırakan çıkış. Ölçüt: kullanıcı kodunu değiştirerek düzeltebilmeli. Sayılmayacaklar: büyük ya da özyineli fonksiyonun gömülmemesi, LLVM'in "hızlanmazdı" dediği döngü. Liste gerçek programlarda denenip kesinleşir.
-   - **Dikkat:** çağrılmayan fonksiyon ve hiç kullanılmayan generic için kod üretilmez, `main`'siz dosyada `export` edilenler kök sayılmalı. LLVM notları yalnız `run` ve `check`'te görünür, editörde hiç görünmez (kullanıcı, 2026-12-27); editör LLVM çalıştırmaz, hata ve uyarıları bugünkü gibi gösterir. `run`'da stderr'e yazılır, programın çıktısına karışmaz.
+1. **Laboratuvar (Profiling sayfası):** `tui` dalındaki iş `v2`'ye girer; adımlar yukarıdaki "Laboratuvar" maddesinde.
 2. **Formatter:** tek stil, ayar yok; örnek `pseudo/` (K-187). Oradaki 66 dosyadan çıkan düzen:
    - 4 boşluk girinti, sekme yok; `{` satır sonunda, `} else {` aynı satırda; `if (`, `for (`, `while (`, `switch (` boşlukla.
    - `ad : Tip` (iki yanda boşluk), virgülden sonra boşluk, işleçlerin iki yanında boşluk; `import { a, b }` boşluklu, struct değeri `{x = 1, y = 2}` bitişik.
@@ -425,8 +419,14 @@ Kullanıcının yazdığı sırayla. Hangi sürüme gireceği ve kapsamı birlik
    - Üst üste en çok bir boş satır; yazılanın sırası ve yorumların metni değişmez, uzun yorum bölünmez.
    - Kabul testleri: `fmt(fmt(x)) == fmt(x)`; `pseudo/`, `std/` ve `examples/` biçimlendirilince üretilen kod aynı kalır; yorum kaybolmaz; hatalı dosyaya dokunulmaz.
    - **Komut (kullanıcı onayladı, 2026-12-27):** `saqut fmt app.sqt` dosyayı doğrudan düzeltir; `saqut fmt klasör` içindeki bütün `.sqt` dosyalarını; `saqut fmt --check` değiştirmez, düzeni bozuk dosyaları söyler. Editörde "Belgeyi Biçimlendir" aynı işi yapar.
-3. **OpenSSL ile HTTPS**
-4. **`static`**
-5. **`is` ve birleşik tipler** (`string | int`)
+3. **Linter:** `saqut lint`, kodun görünüşüne bakar; mekanik sorunlar `saqut check`'tedir (K-186).
+   - **`lint`'in ilk kuralları (kullanıcı onayladı, 2026-12-27):** adlar (class ve struct büyük, değişken ve fonksiyon küçük harfle başlar); çok uzun fonksiyon ve dosya, çok parametre; üst üste binen `if` ve döngüler; `x == true`, `return`'den sonraki `else`, yorum satırına alınmış kod. Sınır sayıları planlanırken belirlenir.
+   - **`check` LLVM'in iyileştirmesine kadar derler (kullanıcı, 2026-12-27).** Hata varsa LLVM'e gidilmez. Bugün `ir --why`, `benchmark/algorithms/*/v2.sqt` ve `examples/*.sqt` üzerinde 725 "yapılamadı" notu veriyor; 258'i "fonksiyon büyük, gömülmedi".
+   - **Öneri, sorun sayılacaklar:** döngünün her turunda yeniden okunan değer; en iç döngüde vektörleşmeyi engelleyen çağrı; dizi döngüsünü ortadan bırakan çıkış. Ölçüt: kullanıcı kodunu değiştirerek düzeltebilmeli. Sayılmayacaklar: büyük ya da özyineli fonksiyonun gömülmemesi, LLVM'in "hızlanmazdı" dediği döngü. Liste gerçek programlarda denenip kesinleşir.
+   - **Dikkat:** çağrılmayan fonksiyon ve hiç kullanılmayan generic için kod üretilmez, `main`'siz dosyada `export` edilenler kök sayılmalı. LLVM notları yalnız `run` ve `check`'te görünür, editörde hiç görünmez (kullanıcı, 2026-12-27); editör LLVM çalıştırmaz, hata ve uyarıları bugünkü gibi gösterir. `run`'da stderr'e yazılır, programın çıktısına karışmaz.
+4. **`static`:** yalnız fonksiyon ve `static const`; değişebilen `static` alan yok (K-188).
+5. **`defer`**
+6. **OpenSSL ile HTTPS:** OpenSSL bizimle gelir, `extern` ile bağlanır; sistemde varsa sistemdeki, yoksa bizdeki kullanılır (K-188).
+7. **Derlenmiş std önbelleği:** o işlemci için bir kez derlenir, diskte saklanır (K-188).
 
-Öncelik değil: derlenmiş std önbelleği. Kullanıcı: bedeli yalnız ilk ayağa kalkarken ödeniyor, `build`'den ya da JIT ayağa kalktıktan sonra etkisi yok.
+**2.2'ye:** `is` ve birleşik tipler (`string | int | null`; yazımı konuşulacak). **Yapılmayacak:** struct'ın `Map` anahtarı olması.
