@@ -25,6 +25,7 @@ The command comes first, then the file, then the flags. A flag is a word that st
 |---|---|
 | `saqut run app.sqt` | compiles and runs the program |
 | `saqut check app.sqt` | shows the errors and warnings of the file and of the files it imports, runs nothing; the file needs no `main` |
+| `saqut fmt app.sqt` | tidies the layout of the file; `saqut fmt folder` does every `.sqt` file in it |
 | `saqut build app.sqt -o app` | makes an executable file |
 | `saqut bench app.sqt` | runs the program several times and shows how long it takes |
 | `saqut ir app.sqt` | shows the code the compiler produced |
@@ -53,6 +54,20 @@ int main() {
 ```text output
 385
 ```
+
+## Tidy code with fmt
+
+Programs are easier to read when they are all laid out the same way. `saqut fmt` does that for you:
+
+```sh
+saqut fmt app.sqt
+```
+
+It rewrites the file: four spaces for each level, one space around `+`, `=` and `:`, and lines of at most 100 characters. It only moves blanks and line breaks. Your code and your comments stay as you wrote them. There is one style and nothing to set up.
+
+`saqut fmt --check app.sqt` changes nothing. It prints the files that are not tidy and ends with exit code 1.
+
+A file with a syntax error is not touched: fix the error first. In VS Code, **Format Document** does the same as `saqut fmt`.
 
 ## Check without running
 

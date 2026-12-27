@@ -5,6 +5,7 @@
 #include "driver/BenchCommand.h"
 #include "driver/DocsCommand.h"
 #include "driver/ExecCommand.h"
+#include "driver/FormatCommand.h"
 #include "driver/HirDriver.h"
 #include "driver/IrCommand.h"
 #include "driver/LabCommand.h"
@@ -112,8 +113,17 @@ int runCount(const char *text) {
     return static_cast<int>(count);
 }
 
+// `fmt` of a `.sqt` file or a folder; `.hir` and `.lir` keep the compiler developers' printer.
+bool isSourceFormat(const Request &request) {
+    std::error_code ignored;
+    return request.command == "fmt" && request.file &&
+           (request.isSource() || std::filesystem::is_directory(request.file, ignored));
+}
+
 int checkFlags(const Request &request) {
     const CommandLine &line = request.line;
+    if (line.checkOnly && !isSourceFormat(request))
+        return mistake("--check belongs to fmt: saqut fmt <file.sqt|folder> --check");
     if (int code = checkToolFlags(request))
         return code;
     if (int code = checkCpuFlag(request))
@@ -229,10 +239,11 @@ int runFileCommand(const Request &request) {
                  command == "bench" || command == "exec" || command == "fmt" || command == "lower" ||
                  command == "lab";
     if (!known) {
-        std::fprintf(stderr,
-                     "saqut: unknown command '%s' (run, build, check, ir, bench, exec, docs, lsp, "
-                     "dap, help; %s)\n",
-                     command.c_str(), kUsageLine);
+        std::fprintf(
+            stderr,
+            "saqut: unknown command '%s' (run, build, check, ir, bench, fmt, exec, docs, lsp, "
+            "dap, help; %s)\n",
+            command.c_str(), kUsageLine);
         return 2;
     }
     if (!request.file) {
@@ -257,6 +268,8 @@ int runFileCommand(const Request &request) {
         return inspect(request);
     if (command == "lab")
         return lab(request);
+    if (isSourceFormat(request))
+        return formatCommand(request.file, request.line.checkOnly);
     if (command == "fmt")
         return request.isHeavyIr() ? hirFmt(request.file) : lirFmt(request.file);
     if (!request.isHeavyIr())

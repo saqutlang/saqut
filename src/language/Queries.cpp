@@ -110,6 +110,26 @@ json::Value LanguageServer::query(llvm::StringRef method, const json::Object &pa
 
 namespace saqut::language {
 
+// One edit over the whole document: the editor keeps the cursor where the text did not change.
+llvm::json::Value LanguageServer::formatting(const llvm::json::Object &params) {
+    const llvm::json::Object *item = params.getObject("textDocument");
+    Document *document =
+        item ? documents_.find(item->getString("uri").value_or("").str()) : nullptr;
+    if (!document)
+        return nullptr;
+    std::optional<std::string> text = formattedText(document->text, document->path);
+    if (!text)
+        return nullptr;
+    llvm::json::Array edits;
+    if (*text != document->text) {
+        LineIndex lines(document->text);
+        frontend::SourceSpan whole{0, 0, document->text.size()};
+        edits.push_back(
+            llvm::json::Object{{"range", rangeJson(lines, whole)}, {"newText", jsonText(*text)}});
+    }
+    return edits;
+}
+
 // The names in scope, then the ones an import would bring (only into a document of the editor's
 // own: the standard library is read only).
 llvm::json::Value LanguageServer::completion(const Analysis &analysis,

@@ -146,4 +146,7 @@ class Analysis {
     compiler::CheckedProgram checked_;
 };
 
+// The text as `saqut fmt` writes it; nothing when it does not parse. Needs no checked program.
+std::optional<std::string> formattedText(const std::string &text, const std::string &name);
+
 } // namespace saqut::language

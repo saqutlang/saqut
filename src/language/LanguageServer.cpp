@@ -132,6 +132,8 @@ void LanguageServer::handleRequest(const json::Value &id, llvm::StringRef method
         shutdown_ = true;
         return reply(id, nullptr);
     }
+    if (method == "textDocument/formatting")
+        return reply(id, formatting(params));
     if (method == "saqut/standardSource" || isQuery(method)) {
         if (isQuery(method))
             flush();
@@ -167,6 +169,7 @@ json::Value LanguageServer::initialize(const json::Object &params) {
         {"hoverProvider", true},
         {"referencesProvider", true},
         {"documentSymbolProvider", true},
+        {"documentFormattingProvider", true},
         {"signatureHelpProvider", json::Object{{"triggerCharacters", json::Array{"(", ","}},
                                                {"retriggerCharacters", json::Array{")"}}}},
         {"codeActionProvider", json::Object{{"codeActionKinds", json::Array{"quickfix"}}}},

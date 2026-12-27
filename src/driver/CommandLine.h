@@ -25,9 +25,10 @@ struct CommandLine {
     bool dumpLIR = false;
     bool dumpHir = false;
     bool timing = false;
-    bool profile = false; // `bench --profile`
-    bool why = false;     // `ir --why`
-    bool trace = false;   // `build --trace`
+    bool profile = false;   // `bench --profile`
+    bool why = false;       // `ir --why`
+    bool trace = false;     // `build --trace`
+    bool checkOnly = false; // `fmt --check`
 };
 
 // Reads argv; switches of the runtime (--cycles, --preempt) take effect at once. A value is the

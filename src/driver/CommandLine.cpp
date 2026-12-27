@@ -46,6 +46,8 @@ bool parseSwitch(const char *argument, CommandLine &line) {
         options.perfMap = true;
     else if (is(argument, "--trace"))
         line.trace = true;
+    else if (is(argument, "--check"))
+        line.checkOnly = true;
     else if (is(argument, "--time"))
         line.timing = true;
     else if (argument[0] == '-' && argument[1] == 'O' && argument[2] >= '0' && argument[2] <= '3')
