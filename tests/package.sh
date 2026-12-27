@@ -68,6 +68,21 @@ if command -v nm >/dev/null; then
 fi
 
 # the std modules over C libraries
+# `https://` needs libssl and libcrypto; nothing listens on port 1, so the answer is the refusal
+# of the connection once the libraries are loaded
+cat >https.sqt <<'END'
+import { httpGet } from "http";
+
+int main() {
+    httpGet("https://127.0.0.1:1/") catch e {
+        print(e.message);
+        return 0;
+    };
+    return 1;
+}
+END
+out=$(bare "$package/bin/saqut" run https.sqt 2>&1); [[ "$out" != *"cannot load"* && "$out" == *"Connection refused"* ]]; check "https loads OpenSSL: run" $? "$out"
+
 cat >libraries.sqt <<'END'
 import { openDatabase, Database } from "sqlite";
 import { sha256 } from "openssl";
@@ -163,6 +178,15 @@ if command -v bwrap >/dev/null && clean_root /usr/lib /opt/saqut/bin/saqut --ver
   done
   out=$(clean_root /usr/lib /opt/saqut/bin/saqut run app.sqt 2>&1); code=$?
   [ "$code" = 3 ] && [ "$out" = hello ]; check "a clean root: run" $? "$code $out"
+  out=$(clean_root /usr/lib /opt/saqut/bin/saqut run https.sqt 2>&1); code=$?
+  # this root trusts no certificates: the libraries are loaded and say so
+  [ "$code" = 0 ] && [[ "$out" == *"no trusted certificates found"* ]]
+  check "a clean root: https with the package's libraries" $? "$code $out"
+  # libssl and libcrypto both come from the package, never one of them from elsewhere
+  out=$(clean_root /usr/lib --setenv LD_DEBUG libs /opt/saqut/bin/saqut run https.sqt 2>&1)
+  used=$(grep -o 'calling init: [^ ]*lib\(ssl\|crypto\)\.so[^ ]*' <<<"$out" | awk '{ print $3 }' | sort -u)
+  [ "$(grep -c '^/opt/saqut/' <<<"$used")" = 2 ] && [ "$(wc -l <<<"$used")" = 2 ]
+  check "a clean root: one OpenSSL, the package's" $? "$used"
   out=$(clean_root /usr/lib /opt/saqut/bin/saqut run libraries.sqt 2>&1); code=$?
   [ "$code" = 0 ] && [ "$out" = 32 ]; check "a clean root: the std modules with the package's libraries" $? "$code $out"
 else

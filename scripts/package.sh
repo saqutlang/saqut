@@ -45,11 +45,13 @@ awk '$2 == "=>" { print $1, $3 }' <<<"$needed" | sort -u -k1,1 | while read -r s
   cp -L "$path" "$libraries/$soname"
 done
 chmod u+w "$libraries"/*.so*
-# The C libraries of the std modules `sqlite` and `openssl` (zlib is in lib/saqut already). `run`
+# The C libraries of the std modules `sqlite`, `openssl` and `http` (zlib is in lib/saqut
+# already). libssl and libcrypto are taken from one installation: libssl finds the libcrypto
+# beside it by its RUNPATH. `run`
 # looks here after the system and the program's folders; the folder is not on the binary's search
 # path, so these never come before the system's.
 mkdir "$libraries/ffi"
-for soname in libsqlite3.so.0 libcrypto.so.3; do
+for soname in libsqlite3.so.0 libcrypto.so.3 libssl.so.3; do
   path=$(PATH=$PATH:/sbin ldconfig -p | awk -v name="$soname" '$1 == name && /x86-64/ && !found { print $NF; found = 1 }')
   [ -n "$path" ] || fail "$soname is not installed"
   cp -L "$path" "$libraries/ffi/$soname"
@@ -94,7 +96,7 @@ licence llhttp.txt third_party/llhttp/LICENSE
 for soname in "$libraries"/*.so* "$libraries"/ffi/*.so*; do
   case $(basename "$soname") in
     libsqlite3.so*) licence SQLite.txt $share/doc/libsqlite3-0/copyright $share/licenses/sqlite/license.txt ;;
-    libcrypto.so*) licence OpenSSL.txt $share/doc/libssl3/copyright $share/licenses/openssl/LICENSE.txt $share/licenses/spdx/Apache-2.0.txt ;;
+    libcrypto.so* | libssl.so*) licence OpenSSL.txt $share/doc/libssl3/copyright $share/licenses/openssl/LICENSE.txt $share/licenses/spdx/Apache-2.0.txt ;;
     libbrotli*) licence brotli.txt $share/licenses/brotli/LICENSE $share/doc/libbrotli1/copyright ;;
     libz.so*) licence zlib.txt $share/licenses/zlib/LICENSE $share/licenses/zlib-ng/LICENSE.md $share/doc/zlib1g/copyright ;;
     libzstd.so*) licence zstd.txt $share/licenses/zstd/LICENSE $share/doc/libzstd1/copyright ;;
