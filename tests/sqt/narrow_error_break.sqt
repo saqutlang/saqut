@@ -1,0 +1,10 @@
+// ERROR: found opt<int> and int
+opt<int> number() { return null; }
+int main() {
+    let n : opt<int> = number();
+    while (n == null) {
+        if (number() == null) { break; }
+    }
+    print(n + 1);
+    return 0;
+}

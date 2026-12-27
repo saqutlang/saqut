@@ -265,7 +265,11 @@ Ty ExpressionChecker::demand(const SyntaxNode &node, Ty type) {
 Ty ExpressionChecker::checkValue(const SyntaxNode &node, Ty hint, bool narrow) {
     Ty type = checkExpression(node, hint);
     Ty wanted = hint.is(TyKind::Result) ? hint.element() : hint;
-    if (narrow && wanted != Ty::Error && wanted != Ty::Void && !wanted.is(TyKind::Optional))
+    // a place for a value, or for the layer below an opt of an opt
+    bool oneLayer = wanted.is(TyKind::Optional) && type.is(TyKind::Optional) &&
+                    wanted == type.element();
+    if (narrow && wanted != Ty::Error && wanted != Ty::Void &&
+        (!wanted.is(TyKind::Optional) || oneLayer))
         type = demand(node, type);
     if (type == Ty::Void) {
         report(DiagnosticCode::VoidValueUsed, node, "a void call has no value to use");

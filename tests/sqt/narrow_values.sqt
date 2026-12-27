@@ -1,0 +1,94 @@
+// A narrowed read borrows: classes, strings, arrays, structs, value opts and opts of opts stay
+// balanced (the run is checked for leaks). Old opt code on a narrowed name keeps working.
+// OUTPUT: box 1 2
+// OUTPUT: word 5 HALLO
+// OUTPUT: list 3 2 6
+// OUTPUT: struct 3 3
+// OUTPUT: boxboxbox
+// OUTPUT: boxboxbox
+// OUTPUT: boxboxbox
+// OUTPUT: kept box kept
+// OUTPUT: fallback box box
+// OUTPUT: layers 4
+// OUTPUT: generic 3 5
+// OUTPUT: old 5 5 5 true
+// OUTPUT: moved 6
+// OUTPUT: stored box box box
+struct Point {
+    x : int;
+    y : int;
+}
+
+class Box {
+    public name : string = "box";
+    public values : int[] = [1, 2];
+}
+
+class Holder {
+    public inner : opt<Box> = null;
+}
+
+string nameOf(box : opt<Box>) {
+    if (box == null) { return "none"; }
+    return box.name;
+}
+
+string plain(box : Box) { return box.name; }
+
+int first<T>(items : T[]) { return items.length; }
+T same<T>(value : T) { return value; }
+
+Box give(box : opt<Box>) {
+    if (box == null) { return new Box(); }
+    return box;
+}
+
+int take(values : int[]) { return values.length; }
+
+int main() {
+    let box : opt<Box> = null;
+    box = new Box();
+    print("box " + box.values[0].toString() + " " + box.values.length.toString());
+    let word : opt<string> = null;
+    word = "hal" + "lo";
+    print("word " + word.length.toString() + " " + word.toUpper());
+    let list : opt<int[]> = null;
+    list = [1, 2, 3];
+    let sum : int = 0;
+    for (const v : int in list) { sum += v; }
+    print("list " + list.length.toString() + " " + list[1].toString() + " " + sum.toString());
+    let point : opt<Point> = null;
+    point = {x = 1, y = 2};
+    const at : Point = point;
+    print("struct " + (point.x + point.y).toString() + " " + (at.x + at.y).toString());
+    for (let i : int = 0; i < 3; i += 1) {
+        const kept : Box = give(box);
+        print(plain(box) + nameOf(box) + kept.name);
+    }
+    print("kept " + plain(give(box)) + " kept");
+    print("fallback " + nameOf(box ?? new Box()) + " " + (box else { yield new Box(); }).name);
+    let deep : opt<opt<int>> = null;
+    const some : opt<int> = 4;
+    deep = some;
+    let layer : opt<int> = deep ?? null;
+    if (deep != null) { layer = deep; }
+    print("layers " + (layer ?? 0).toString());
+    const word2 : string = same<string>(word);
+    print("generic " + first(list).toString() + " " + word2.length.toString());
+    let old : opt<int> = 5;
+    let copied : opt<int> = old;
+    const either : opt<int> = old;
+    print("old " + (old ?? 0).toString() + " " + (copied else { yield 0; }).toString() + " "
+        + old.toString() + " " + (copied != null && either == old).toString());
+    let data : opt<int[]> = [1, 2, 3, 4, 5, 6];
+    if (data != null) {
+        print("moved " + take(data).toString());
+    }
+    let holder : Holder = new Holder();
+    let all : Box[] = [];
+    holder.inner = box;
+    all.push(box);
+    const array : Box[] = [box];
+    print("stored " + nameOf(holder.inner) + " " + all[0].name + " " + array[0].name);
+    return 0;
+}

@@ -1,0 +1,11 @@
+// ERROR: found opt<int> and int
+void run(f : void()) { f(); }
+int main() {
+    let n : opt<int> = 1;
+    run(void() { n = null; });
+    if (n != null) {
+        run(void() { n = null; });
+        print(n + 1);
+    }
+    return 0;
+}

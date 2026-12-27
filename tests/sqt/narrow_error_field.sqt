@@ -1,0 +1,10 @@
+// ERROR: has no member `go`
+class Engine { public void go() { } }
+class Car { public engine : opt<Engine> = null; }
+int main() {
+    let car : Car = new Car();
+    if (car.engine != null) {
+        car.engine.go();
+    }
+    return 0;
+}

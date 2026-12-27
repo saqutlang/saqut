@@ -1,0 +1,16 @@
+// Old `??` / `else` on a narrowed name keeps its result (K-194); the warnings are in
+// tests/check.sh.
+// OUTPUT: 1 2 3
+opt<int> number() { return 2; }
+
+int main() {
+    let fixed : opt<int> = 1;
+    const a : int = fixed ?? 0;
+    let found : opt<int> = number();
+    if (found == null) { return 1; }
+    const b : int = found ?? 0;
+    const c : int = found else { yield 0; };
+    found = null;
+    print(a.toString() + " " + b.toString() + " " + (c + 1).toString());
+    return 0;
+}
