@@ -155,6 +155,16 @@ class Terminal:
         os.close(self.slave)
 
 
+# HEAD with only those imports that `body` needs: an unused one is a warning
+def head_for(body):
+    head = HEAD
+    if "sleep(" not in body:
+        head = head.replace('import { sleep } from "thread";\n', "")
+    if "signals(" not in body:
+        head = head.replace("exit, signals", "exit")
+    return head
+
+
 class Programs:
     def __init__(self, saqut, work):
         self.saqut, self.work, self.built = saqut, work, {}
@@ -164,7 +174,7 @@ class Programs:
         source = self.work / (name + ".sqt")
         binary = self.work / name
         if name not in self.built:
-            source.write_text(HEAD + body)
+            source.write_text(head_for(body) + body)
             done = subprocess.run([self.saqut, "build", str(source), "-o", str(binary)],
                                   capture_output=True, text=True, timeout=300)
             self.built[name] = done.returncode == 0

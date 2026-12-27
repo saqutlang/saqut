@@ -11,7 +11,7 @@ Result<void> work() {
     db.execute("create table t (x int)", [])?;
     db.execute("insert into t values (?)", [value(pack(encode("abc"))?)])?;
     let rows : Rows = db.query("select x from t", [])?;
-    let more : bool = rows.next()?;
+    let _more : bool = rows.next()?;
     print(rows.getInt(0)? as string);
     db.close();
     print(hexEncode(sha256(encode("abc"))?).slice(0, 16));

@@ -10,7 +10,7 @@ import time
 from http_raw import Reader, Server, request, upload
 
 SERVER = r"""
-import { httpListen, textResponse, headerValue, HttpServer, HttpExchange, HttpServerOptions,
+import { httpListen, textResponse, HttpServer, HttpExchange, HttpServerOptions,
          HttpHeader, HttpBody } from "http";
 import { write } from "stderr";
 import { sleep } from "thread";
@@ -123,7 +123,7 @@ Result<void> answer(exchange : HttpExchange, server : HttpServer) {
         exchange.reply(textResponse(200, "ignored " + exchange.request.body.length.toString()))?;
     } else if (path == "/halfpanic" || path == "/unreadpanic") {
         if (path == "/halfpanic") {
-            let part : byte[] = exchange.read(3)?;
+            let _part : byte[] = exchange.read(3)?;
         }
         let empty : int[] = [];
         say(empty[0].toString());

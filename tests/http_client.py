@@ -67,7 +67,6 @@ int main() {
         }
     } else {
         let headers : HttpHeader[] = [];
-        let body : byte[] = [];
         let request : HttpFetch = {url = given[1], method = mode};
         for (let i : int = 2; i + 1 < given.length; i += 2) {
             let name : string = given[i];
