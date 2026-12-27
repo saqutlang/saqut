@@ -41,6 +41,9 @@ commands() {
   out=$(bare "$saqut" build app.sqt -o debug.elf --debug 2>&1 && bare ./debug.elf 2>&1); code=$?; [ "$code" = 3 ]; check "$where: build --debug" $? "$code $out"
   out=$(bare "$saqut" bench app.sqt 2>&1); [[ "$out" == *"exit code 3"* ]]; check "$where: bench of a failing program" $? "$out"
   out=$(bare "$saqut" bench threads.sqt 2>&1); code=$?; [ "$code" = 0 ] && [[ "$out" == *median* ]]; check "$where: bench" $? "$code $out"
+  rm -f lab.txt
+  out=$(bare "$saqut" lab app.sqt -o lab.txt 2>&1); code=$?; [ "$code" = 3 ] && [ "$out" = hello ] && grep -q '^call tree' lab.txt; check "$where: lab" $? "$code $out"
+  out=$(bare "$saqut" lab threads.sqt 2>&1); code=$?; [ "$code" = 0 ] && [[ "$out" == *"saQut lab report"* && "$out" == *"call tree"* ]]; check "$where: lab of threads, to stderr" $? "$code ${out:0:300}"
   out=$(bare "$saqut" exec '6 * 7' 2>&1); [ "$out" = 42 ]; check "$where: exec" $? "$out"
   out=$(bare "$saqut" ir app.sqt 2>&1); [[ "$out" == *"define "* ]]; check "$where: ir" $? "${out:0:300}"
   out=$(bare "$saqut" ir app.sqt --asm 2>&1); [[ "$out" == *"sqt.main:"* ]]; check "$where: ir --asm" $? "${out:0:300}"
@@ -117,9 +120,15 @@ for missing in kit/Scrt1.o kit/libgcc_eh.a libsaqutrt.a ld.lld; do
   mv "$WORK/kept" "$package/lib/saqut/$missing"
 done
 
+mv "$package/lib/saqut/libsaqutrt-lab.a" "$WORK/kept"
+out=$(bare "$package/bin/saqut" lab app.sqt 2>&1); code=$?
+[ "$code" = 1 ] && [[ "$out" == *"lab runtime library not found: "*"libsaqutrt-lab.a"* ]]
+check "without libsaqutrt-lab.a" $? "$code $out"
+mv "$WORK/kept" "$package/lib/saqut/libsaqutrt-lab.a"
+
 # which files are read and which programs started
 if command -v strace >/dev/null; then
-  for command in "run app.sqt" "build app.sqt -o traced.elf" "bench threads.sqt" "exec 1" "ir app.sqt"; do
+  for command in "run app.sqt" "build app.sqt -o traced.elf" "lab app.sqt -o traced.txt" "bench threads.sqt" "exec 1" "ir app.sqt"; do
     # shellcheck disable=SC2086
     bare "$(command -v strace)" -f -z -qq -s 4096 -e trace=openat,execve -o "$WORK/trace" "$package/bin/saqut" $command >/dev/null 2>&1
     used=$(sed -n 's/.*\(openat([^"]*\|execve(\)"\([^"]*\)".*/\2/p' "$WORK/trace" | sort -u)
