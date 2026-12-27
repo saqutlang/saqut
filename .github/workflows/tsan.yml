@@ -4,7 +4,7 @@
 name: tsan
 on:
   push:
-    branches: [v2, tsan-deneme]
+    branches: [v2, "2.0.1", tsan-deneme]
     paths-ignore: ["*.md", "docs/**", "benchmark/**"]
 concurrency: # only the newest push of a branch is worth hours of a runner
   group: tsan-${{ github.ref }}

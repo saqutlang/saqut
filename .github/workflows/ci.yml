@@ -2,7 +2,7 @@
 name: ci
 on:
   push:
-    branches: [v2, "ci-deneme-*"]
+    branches: [v2, "2.0.1", "ci-deneme-*"]
     paths-ignore: ["*.md", "docs/**", "benchmark/**"] # documents and the language comparison run nothing
   pull_request:
 
