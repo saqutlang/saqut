@@ -31,7 +31,8 @@ bool run(task : Task) {
         return false;
     };
     let milliseconds : long = (monotonicNanos() - started) / 1000000;
-    print(task.name + ": exit " + result.code.toString() + " in " + milliseconds.toString() + " ms");
+    print(task.name + ": exit " + result.code.toString() + " in " + milliseconds.toString() +
+          " ms");
     let output : string = (result.output as string).trim();
     if (output != "") {
         print("  " + output.replace("\n", "\n  "));

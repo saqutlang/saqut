@@ -108,7 +108,8 @@ Result<byte[]> encodingFromBase64(name : string, text : string, urlSafe : bool) 
     for (let i : int = 0; i < letters; i += 1) {
         if (encodingBase64Value(data[i] as int, urlSafe) < 0) {
             return Error(name + ": expected a base64 letter, found " +
-                         encodingShown(data[i] as int) + " at byte " + (i as string), ErrorType.InvalidData);
+                         encodingShown(data[i] as int) + " at byte " + (i as string),
+                         ErrorType.InvalidData);
         }
     }
     let padding : int = size - letters;
@@ -121,7 +122,8 @@ Result<byte[]> encodingFromBase64(name : string, text : string, urlSafe : bool) 
     let wanted : int = (4 - rest) % 4;
     if (padding != wanted && (!urlSafe || padding != 0)) {
         return Error(name + ": wrong padding at byte " + (letters as string) + ", expected " +
-                     (wanted as string) + " '=', found " + (padding as string), ErrorType.InvalidData);
+                     (wanted as string) + " '=', found " + (padding as string),
+                     ErrorType.InvalidData);
     }
     let out : byte[] = [];
     let bits : int = 0;
@@ -208,7 +210,8 @@ export Result<byte[]> hexDecode(text : string) {
     for (let i : int = 0; i < size; i += 1) {
         if (encodingHexValue(data[i] as int) < 0) {
             return Error("hexDecode: expected a hexadecimal digit, found " +
-                         encodingShown(data[i] as int) + " at byte " + (i as string), ErrorType.InvalidData);
+                         encodingShown(data[i] as int) + " at byte " + (i as string),
+                         ErrorType.InvalidData);
         }
     }
     if (size % 2 != 0) {
@@ -218,7 +221,7 @@ export Result<byte[]> hexDecode(text : string) {
     let out : byte[] = [];
     for (let i : int = 0; i < size; i += 2) {
         out.push((encodingHexValue(data[i] as int) * 16 + encodingHexValue(data[i + 1] as int))
-                     as byte);
+                 as byte);
     }
     return out;
 }

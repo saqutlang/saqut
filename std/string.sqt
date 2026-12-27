@@ -979,7 +979,8 @@ string formatInteger(magnitude : ulong, negative : bool, radix : ulong) {
 // belongs to the radix (`prefix` is `x` or `b`, 0 for decimal), then at least one digit and nothing
 // else. Invalid text panics (code 10); a value above `positiveLimit` (or above `negativeLimit`
 // after a `-`) panics (code 11). The result is the value as 64 bits (a negative one wrapped).
-ulong parseInteger(text : string, radix : ulong, prefix : byte, positiveLimit : ulong, negativeLimit : ulong) {
+ulong parseInteger(text : string, radix : ulong, prefix : byte, positiveLimit : ulong,
+                   negativeLimit : ulong) {
     let size : int = text.byteLength;
     let at : int = 0;
     let negative : bool = false;
@@ -1037,7 +1038,8 @@ ulong parseInteger(text : string, radix : ulong, prefix : byte, positiveLimit : 
 
 // The scan of `parseInteger` without a panic and without the value: 0 when the text is a number that
 // fits, 10 when it is not a number, 11 when it does not fit. The same rules (K-79).
-int integerProblem(text : string, radix : ulong, prefix : byte, positiveLimit : ulong, negativeLimit : ulong) {
+int integerProblem(text : string, radix : ulong, prefix : byte, positiveLimit : ulong,
+                   negativeLimit : ulong) {
     let size : int = text.byteLength;
     let at : int = 0;
     let negative : bool = false;

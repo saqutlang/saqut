@@ -245,7 +245,8 @@ Result<string> cliTakeValue(reader : CliReader, shown : string) {
         isOption = cliShort(cli, value.at(1)) != null;
     }
     if (isOption) {
-        return Error("option " + shown + " needs a value, found " + value, ErrorType.InvalidArgument);
+        return Error("option " + shown + " needs a value, found " + value,
+                     ErrorType.InvalidArgument);
     }
     reader.at += 1;
     return value;
@@ -273,7 +274,8 @@ Result<void> cliReadLong(reader : CliReader, word : string) {
         for (const each : CliOption in cli.options) {
             names.push(each.name);
         }
-        return Error("unknown option --" + name + cliSuggest(name, names, "--"), ErrorType.InvalidArgument);
+        return Error("unknown option --" + name + cliSuggest(name, names, "--"),
+                     ErrorType.InvalidArgument);
     }
     let used : CliOption = known else {
         return;
@@ -351,7 +353,8 @@ Result<void> cliReadPositional(reader : CliReader, word : string) {
         return;
     }
     let cli : Cli = reader.found.reached;
-    if (reader.position < cli.arguments.length && cli.arguments[reader.position].need != CliNeed.Rest) {
+    if (reader.position < cli.arguments.length &&
+        cli.arguments[reader.position].need != CliNeed.Rest) {
         reader.found.found.push(word);
         reader.position += 1;
         return;
@@ -365,7 +368,8 @@ Result<void> cliReadPositional(reader : CliReader, word : string) {
         for (const child : Cli in cli.commands) {
             names.push(child.name);
         }
-        return Error("unknown command '" + word + "'" + cliSuggest(word, names, ""), ErrorType.InvalidArgument);
+        return Error("unknown command '" + word + "'" + cliSuggest(word, names, ""),
+                     ErrorType.InvalidArgument);
     }
     return Error("unexpected argument '" + word + "'", ErrorType.InvalidArgument);
 }
@@ -401,8 +405,9 @@ export Result<CliResult> parse(self : Cli, words : string[]) {
     if (problem != null) {
         return Error("command line declaration of " + (problem ?? ""), ErrorType.InvalidArgument);
     }
-    let found : CliResult = {root = self, reached = self, commandNames = [], declared = [], found = [],
-                             restWords = [], optionNames = [], optionValues = [], helpWanted = false};
+    let found : CliResult = {root = self, reached = self, commandNames = [], declared = [],
+                             found = [], restWords = [], optionNames = [], optionValues = [],
+                             helpWanted = false};
     let reader : CliReader = {words = words, at = 0, optionsEnded = false, found = found,
                               position = 0};
     while (reader.at < words.length) {
@@ -425,7 +430,8 @@ export Result<CliResult> parse(self : Cli, words : string[]) {
     }
     if (!found.helpWanted && reader.position < reached.arguments.length &&
         reached.arguments[reader.position].need == CliNeed.Required) {
-        return Error("missing argument <" + reached.arguments[reader.position].name + ">", ErrorType.InvalidArgument);
+        return Error("missing argument <" + reached.arguments[reader.position].name + ">",
+                     ErrorType.InvalidArgument);
     }
     return found;
 }

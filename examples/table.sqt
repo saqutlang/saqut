@@ -57,7 +57,8 @@ int main() {
         return title.toUpper();
     })];
     for (const item : Item in items) {
-        rows.push([item.name, item.city.toUpper("tr"), item.count.toString(), item.price.toString()]);
+        rows.push([item.name, item.city.toUpper("tr"), item.count.toString(),
+                   item.price.toString()]);
     }
     printTable(rows, [false, false, true, true]);
     let counts : int[] = items.map(int(item : Item) { return item.count; });

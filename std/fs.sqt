@@ -526,7 +526,8 @@ Result<void> fsCopyEntry(source : string, target : string, info : FileInfo) {
         copyFile(source, target)?;
         setPermissions(target, info.mode & 511)?;
     } else {
-        return Error("copyDirectory \"" + source + "\": not a file, directory or symbolic link", ErrorType.InvalidArgument);
+        return Error("copyDirectory \"" + source + "\": not a file, directory or symbolic link",
+                     ErrorType.InvalidArgument);
     }
     return;
 }
@@ -541,7 +542,8 @@ export Result<void> copyDirectory(from_ : string, to : string) {
     }
     let destination : string = fsTrimSlashes(to);
     if (fsThere(destination)) {
-        return Error("copyDirectory \"" + to + "\": the destination exists already", ErrorType.AlreadyExists);
+        return Error("copyDirectory \"" + to + "\": the destination exists already",
+                     ErrorType.AlreadyExists);
     }
     let source : string = realPath(from_)?;
     let parent : string = realPath(dirname(destination))?;

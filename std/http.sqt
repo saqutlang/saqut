@@ -105,7 +105,8 @@ Result<long> httpSetting(name : string, value : opt<int>, least : int) {
     }
     let number : int = value ?? 0;
     if (number < least) {
-        return Error("`" + name + "` must be at least " + least.toString(), ErrorType.InvalidArgument);
+        return Error("`" + name + "` must be at least " + least.toString(),
+                     ErrorType.InvalidArgument);
     }
     return number as long;
 }
@@ -549,11 +550,13 @@ Result<void> httpCheckFields(headers : HttpHeader[]) {
             return Error("bad header name", ErrorType.InvalidArgument);
         }
         if (!httpIsValue(header.value)) {
-            return Error("control character in the value of header `" + header.name + "`", ErrorType.InvalidArgument);
+            return Error("control character in the value of header `" + header.name + "`",
+                         ErrorType.InvalidArgument);
         }
         for (const name : string in written) {
             if (httpSameName(header.name, name)) {
-                return Error("header `" + header.name + "` is written by the library", ErrorType.InvalidArgument);
+                return Error("header `" + header.name + "` is written by the library",
+                             ErrorType.InvalidArgument);
             }
         }
     }
@@ -567,10 +570,12 @@ Result<Url> httpClientUrl(text : string) {
                      "between this program and the server and use http://", ErrorType.Unsupported);
     }
     if (url.scheme != "http") {
-        return Error("only http:// addresses can be fetched, not " + url.scheme + "://", ErrorType.Unsupported);
+        return Error("only http:// addresses can be fetched, not " + url.scheme + "://",
+                     ErrorType.Unsupported);
     }
     if (url.user != null) {
-        return Error("a user in the address is not supported; send an Authorization header", ErrorType.Unsupported);
+        return Error("a user in the address is not supported; send an Authorization header",
+                     ErrorType.Unsupported);
     }
     return url;
 }
@@ -679,7 +684,8 @@ Result<HttpIncoming> httpFollow(fetch : HttpFetch, boundWhole : bool) {
     let timeout : int = fetch.timeout ?? 30000;
     let left : int = fetch.maxRedirects ?? 5;
     if (timeout <= 0 || left < 0) {
-        return Error("`timeout` must be positive and `maxRedirects` must not be negative", ErrorType.InvalidArgument);
+        return Error("`timeout` must be positive and `maxRedirects` must not be negative",
+                     ErrorType.InvalidArgument);
     }
     httpSetting("maxBody", fetch.maxBody, 0)?; // as the server's: a negative one is no limit
     let empty : byte[] = [];
@@ -1063,7 +1069,8 @@ export Result<HttpHeader> setCookie(name : string, value : string, options : Coo
     let path : string = options.path ?? "";
     let domain : string = options.domain ?? "";
     if (!httpIsCookieText(path, ";") || !httpIsCookieText(domain, " ;,")) {
-        return Error("setCookie \"" + name + "\": bad `path` or `domain`", ErrorType.InvalidArgument);
+        return Error("setCookie \"" + name + "\": bad `path` or `domain`",
+                     ErrorType.InvalidArgument);
     }
     if (path != "") {
         text = text + "; Path=" + path;
@@ -1083,7 +1090,8 @@ export Result<HttpHeader> setCookie(name : string, value : string, options : Coo
     let site : string = options.sameSite ?? "";
     if (site != "") {
         if (site != "Strict" && site != "Lax" && site != "None") {
-            return Error("setCookie \"" + name + "\": `sameSite` is Strict, Lax or None", ErrorType.InvalidArgument);
+            return Error("setCookie \"" + name + "\": `sameSite` is Strict, Lax or None",
+                         ErrorType.InvalidArgument);
         }
         text = text + "; SameSite=" + site;
     }
@@ -1181,7 +1189,8 @@ Result<FormPart> httpPartHead(text : string) {
     let disposition : string = headerValue(fields, "content-disposition") ?? "";
     let name : opt<string> = httpParameter(disposition, "name");
     if (!disposition.startsWith("form-data") || name == null) {
-        return Error("parseMultipart: a part without `Content-Disposition: form-data; name=`", ErrorType.InvalidData);
+        return Error("parseMultipart: a part without `Content-Disposition: form-data; name=`",
+                     ErrorType.InvalidData);
     }
     let nothing : byte[] = [];
     let part : FormPart = {name = name ?? "", data = nothing};
@@ -1194,7 +1203,8 @@ Result<FormPart> httpPartHead(text : string) {
 // `streamBodies` read the body first and put it into `request.body`.
 export Result<FormPart[]> parseMultipart(request : HttpRequest) {
     if (httpMediaType(request.headers) != "multipart/form-data") {
-        return Error("parseMultipart: the Content-Type is not multipart/form-data", ErrorType.InvalidData);
+        return Error("parseMultipart: the Content-Type is not multipart/form-data",
+                     ErrorType.InvalidData);
     }
     let boundary : string = httpParameter(headerValue(request.headers, "content-type") ?? "",
                                           "boundary") ?? "";
@@ -1224,11 +1234,13 @@ export Result<FormPart[]> parseMultipart(request : HttpRequest) {
             return parts;
         }
         if (mark != "\r\n" || parts.length >= 1000) {
-            return Error("parseMultipart: bad delimiter or more than 1000 parts", ErrorType.InvalidData);
+            return Error("parseMultipart: bad delimiter or more than 1000 parts",
+                         ErrorType.InvalidData);
         }
         let head : int = httpFindBytes(data, blank, at + 2);
         if (head < 0 || head - at > 8192) {
-            return Error("parseMultipart: the header section of a part does not end", ErrorType.InvalidData);
+            return Error("parseMultipart: the header section of a part does not end",
+                         ErrorType.InvalidData);
         }
         let part : FormPart = httpPartHead(httpBytes(data, at + 2, head))?;
         let stop : int = httpFindBytes(data, next, head + 4);

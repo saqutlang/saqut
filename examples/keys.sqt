@@ -7,22 +7,44 @@ string keyName(key : byte[]) {
     let code : int = key[0] as int;
     if (code == 27 && key.length == 3 && key[1] as int == 91) {
         let last : int = key[2] as int;
-        if (last == 65) { return "Up"; }
-        if (last == 66) { return "Down"; }
-        if (last == 67) { return "Right"; }
-        if (last == 68) { return "Left"; }
+        if (last == 65) {
+            return "Up";
+        }
+        if (last == 66) {
+            return "Down";
+        }
+        if (last == 67) {
+            return "Right";
+        }
+        if (last == 68) {
+            return "Left";
+        }
     }
-    if (code == 27 && key.length == 1) { return "Esc"; }
-    if (code == 13) { return "Enter"; }
-    if (code == 9) { return "Tab"; }
-    if (code == 32) { return "Space"; }
-    if (code == 127) { return "Backspace"; }
-    if (code == 3) { return "Ctrl+C"; }
+    if (code == 27 && key.length == 1) {
+        return "Esc";
+    }
+    if (code == 13) {
+        return "Enter";
+    }
+    if (code == 9) {
+        return "Tab";
+    }
+    if (code == 32) {
+        return "Space";
+    }
+    if (code == 127) {
+        return "Backspace";
+    }
+    if (code == 3) {
+        return "Ctrl+C";
+    }
     if (code < 27) {
         let letter : byte[] = [(code + 64) as byte];
         return "Ctrl+" + (letter as string);
     }
-    if (code == 27) { return "other key, " + (key.length as string) + " bytes"; }
+    if (code == 27) {
+        return "other key, " + (key.length as string) + " bytes";
+    }
     return key as string;
 }
 

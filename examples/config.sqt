@@ -6,7 +6,8 @@ import { EnvEntry } from "sys";
 
 Result<void> run() {
     let ini : Ini = parseIni("; the server\n[server]\nhost = localhost\nport = 8080\n")?;
-    print("ini    " + (ini.get("server", "host") ?? "?") + ":" + (ini.get("server", "port") ?? "?"));
+    print("ini    " + (ini.get("server", "host") ?? "?") + ":" +
+          (ini.get("server", "port") ?? "?"));
     ini.set("server", "port", "9090");
     print(ini.toString()?);
 

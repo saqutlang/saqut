@@ -412,7 +412,8 @@ Result<int> rxEscapedLetter(parser : RxParser, start : int) {
         return Error(rxAt(start, "back references are not supported"), ErrorType.Unsupported);
     }
     if (rxIsAsciiLetter(c)) {
-        return Error(rxAt(start, "unknown escape " + rxQuoted(parser, start, parser.at)), ErrorType.InvalidArgument);
+        return Error(rxAt(start, "unknown escape " + rxQuoted(parser, start, parser.at)),
+                     ErrorType.InvalidArgument);
     }
     return c;
 }
@@ -476,7 +477,8 @@ Result<RxNode> rxBracket(parser : RxParser) {
         parser.at += 1;
         let high : int = rxClassItem(parser, sets)?;
         if (low < 0 || high < 0 || high < low) {
-            return Error(rxAt(itemAt, "bad range " + rxQuoted(parser, itemAt, parser.at)), ErrorType.InvalidArgument);
+            return Error(rxAt(itemAt, "bad range " + rxQuoted(parser, itemAt, parser.at)),
+                         ErrorType.InvalidArgument);
         }
         rxAddRange(literals, low, high);
     }
@@ -509,7 +511,8 @@ Result<RxNode> rxParenthesis(parser : RxParser) {
         let c : int = rxPeek(parser, 1);
         let behind : bool = c == 60 && (rxPeek(parser, 2) == 61 || rxPeek(parser, 2) == 33);
         if (c == 61 || c == 33 || behind) {
-            return Error(rxAt(start, "look ahead and look behind are not supported"), ErrorType.Unsupported);
+            return Error(rxAt(start, "look ahead and look behind are not supported"),
+                         ErrorType.Unsupported);
         }
         if (c == 58) {
             capture = false;
@@ -529,10 +532,12 @@ Result<RxNode> rxParenthesis(parser : RxParser) {
             name = rxText(parser, begin, parser.at);
             parser.at += 1;
             if (parser.names.contains(name)) {
-                return Error(rxAt(begin, "the group name '" + name + "' is used twice"), ErrorType.InvalidArgument);
+                return Error(rxAt(begin, "the group name '" + name + "' is used twice"),
+                             ErrorType.InvalidArgument);
             }
         } else {
-            return Error(rxAt(start, "not supported: " + rxQuoted(parser, start, start + 3)), ErrorType.Unsupported);
+            return Error(rxAt(start, "not supported: " + rxQuoted(parser, start, start + 3)),
+                         ErrorType.Unsupported);
         }
     }
     let number : int = 0;
@@ -653,7 +658,8 @@ Result<opt<RxNode>> rxQuantifier(parser : RxParser) {
             return Error(rxAt(start, "a repetition count above 100000"), ErrorType.LimitReached);
         }
         if (max >= 0 && max < min) {
-            return Error(rxAt(start, "the smaller count of a repetition comes first"), ErrorType.InvalidArgument);
+            return Error(rxAt(start, "the smaller count of a repetition comes first"),
+                         ErrorType.InvalidArgument);
         }
         repeat.min = min;
         repeat.max = max;
@@ -696,7 +702,8 @@ Result<RxNode> rxSequenceOf(parser : RxParser) {
             let again : int = parser.at;
             let second : opt<RxNode> = rxQuantifier(parser)?;
             if (second != null) {
-                return Error(rxAt(again, "a repetition cannot be repeated, use a group"), ErrorType.InvalidArgument);
+                return Error(rxAt(again, "a repetition cannot be repeated, use a group"),
+                             ErrorType.InvalidArgument);
             }
         }
         sequence.children.push(atom);
@@ -889,7 +896,8 @@ export Result<Regex> compileRegex(pattern : string, flags : string) {
         } else if (flag == "s") {
             dotAll = true;
         } else {
-            return Error("unknown flag '" + flag + "', the flags are i, m and s", ErrorType.InvalidArgument);
+            return Error("unknown flag '" + flag + "', the flags are i, m and s",
+                         ErrorType.InvalidArgument);
         }
     }
     let parser : RxParser = {letters = pattern as uint[], at = 0, depth = 0, fold = fold,
@@ -917,7 +925,8 @@ export Result<Regex> compileRegex(pattern : string, flags : string) {
     let cells : long = waiting * (2 * parser.groups + 3) as long;
     if (compiler.full || size * (regex.depth + 1) as long > rxMaxStates as long ||
         cells > rxMaxCells as long) {
-        return Error(rxAt(0, "the pattern is too large once its repetitions are written out"), ErrorType.LimitReached);
+        return Error(rxAt(0, "the pattern is too large once its repetitions are written out"),
+                     ErrorType.LimitReached);
     }
     if (boundary) {
         regex.word = rxRangeTable(regexWordRanges());

@@ -84,7 +84,8 @@ bool dotenvIsNameByte(value : int, first : bool) {
 Result<string> dotenvName(reader : DotenvReader) {
     let start : int = reader.at;
     if (!dotenvIsNameByte(dotenvByte(reader, reader.at), true)) {
-        return Error(dotenvLocated(reader, "expected a name, found " + dotenvFound(reader)), ErrorType.InvalidData);
+        return Error(dotenvLocated(reader, "expected a name, found " + dotenvFound(reader)),
+                     ErrorType.InvalidData);
     }
     while (dotenvIsNameByte(dotenvByte(reader, reader.at), false)) {
         reader.at += 1;
@@ -121,7 +122,8 @@ Result<string> dotenvQuoted(reader : DotenvReader) {
             }
             if (value < 0) {
                 return Error(dotenvLocated(
-                    reader, "expected one of \\n \\r \\t \\\" \\\\ \\$, found another escape"), ErrorType.InvalidData);
+                    reader, "expected one of \\n \\r \\t \\\" \\\\ \\$, found another escape"),
+                             ErrorType.InvalidData);
             }
             out.push(value as byte);
             reader.at += 2;
@@ -168,7 +170,8 @@ string dotenvPlain(reader : DotenvReader) {
 
 Result<EnvEntry> dotenvLine(reader : DotenvReader) {
     let name : string = dotenvName(reader)?;
-    if (name == "export" && (dotenvByte(reader, reader.at) == 32 || dotenvByte(reader, reader.at) == 9)) {
+    if (name == "export" &&
+        (dotenvByte(reader, reader.at) == 32 || dotenvByte(reader, reader.at) == 9)) {
         dotenvSkipBlanks(reader);
         if (dotenvByte(reader, reader.at) != 61) {
             name = dotenvName(reader)?;
@@ -176,7 +179,8 @@ Result<EnvEntry> dotenvLine(reader : DotenvReader) {
     }
     dotenvSkipBlanks(reader);
     if (dotenvByte(reader, reader.at) != 61) {
-        return Error(dotenvLocated(reader, "expected '=', found " + dotenvFound(reader)), ErrorType.InvalidData);
+        return Error(dotenvLocated(reader, "expected '=', found " + dotenvFound(reader)),
+                     ErrorType.InvalidData);
     }
     reader.at += 1;
     let blankAt : int = reader.at;
@@ -197,7 +201,8 @@ Result<EnvEntry> dotenvLine(reader : DotenvReader) {
 // line, or a text in single or double quotes. An error names the line and the column.
 export Result<EnvEntry[]> parseEnvFile(text : string) {
     let reader : DotenvReader = {text = text, at = 0, line = 1, lineStart = 0};
-    if (dotenvByte(reader, 0) == 239 && dotenvByte(reader, 1) == 187 && dotenvByte(reader, 2) == 191) {
+    if (dotenvByte(reader, 0) == 239 && dotenvByte(reader, 1) == 187 &&
+        dotenvByte(reader, 2) == 191) {
         reader.at = 3;
         reader.lineStart = 3;
     }

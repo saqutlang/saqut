@@ -267,7 +267,8 @@ Result<void> tomlSkipComment(reader : TomlReader) {
             break;
         }
         if ((next < 32 && next != 9) || next == 127) {
-            return Error(tomlExpected(reader, "a comment without control characters"), ErrorType.InvalidData);
+            return Error(tomlExpected(reader, "a comment without control characters"),
+                         ErrorType.InvalidData);
         }
         let width : int = tomlUtf8Width(reader.text, reader.at);
         if (width == 0) {
@@ -363,7 +364,8 @@ Result<void> tomlReadEscape(reader : TomlReader, out : byte[]) {
         return;
     }
     if (kind != 117 && kind != 85) {
-        return Error(tomlLocated(reader, start, "expected a known escape, found an unknown one"), ErrorType.InvalidData);
+        return Error(tomlLocated(reader, start, "expected a known escape, found an unknown one"),
+                     ErrorType.InvalidData);
     }
     let digits : int = 4;
     if (kind == 85) {
@@ -381,7 +383,8 @@ Result<void> tomlReadEscape(reader : TomlReader, out : byte[]) {
     }
     if (point > 1114111 || (point >= 55296 && point <= 57343)) {
         return Error(tomlLocated(reader, start,
-                                 "expected a Unicode scalar value, found another number"), ErrorType.InvalidData);
+                                 "expected a Unicode scalar value, found another number"),
+                     ErrorType.InvalidData);
     }
     tomlAppendCodePoint(out, point as int);
     return;
@@ -438,7 +441,8 @@ Result<string> tomlReadString(reader : TomlReader, multiAllowed : bool) {
             // up to two quotes may stand before the closing three
             let count : int = tomlQuotes(reader, quote);
             if (count >= 6) {
-                return Error(tomlExpected(reader, "at most five quotes at the end of a string"), ErrorType.InvalidData);
+                return Error(tomlExpected(reader, "at most five quotes at the end of a string"),
+                             ErrorType.InvalidData);
             }
             let kept : int = count;
             if (count >= 3) {
@@ -454,7 +458,8 @@ Result<string> tomlReadString(reader : TomlReader, multiAllowed : bool) {
             continue;
         }
         if (next < 0) {
-            return Error(tomlExpected(reader, "the closing quote of the string"), ErrorType.InvalidData);
+            return Error(tomlExpected(reader, "the closing quote of the string"),
+                         ErrorType.InvalidData);
         }
         if (next == 92 && quote == 34) {
             if (multi && tomlTakeLineEnd(reader)) {
@@ -468,7 +473,8 @@ Result<string> tomlReadString(reader : TomlReader, multiAllowed : bool) {
             continue;
         }
         if ((next < 32 && next != 9) || next == 127) {
-            return Error(tomlExpected(reader, "no control character in a string"), ErrorType.InvalidData);
+            return Error(tomlExpected(reader, "no control character in a string"),
+                         ErrorType.InvalidData);
         }
         let width : int = tomlUtf8Width(reader.text, reader.at);
         if (width == 0) {
@@ -509,7 +515,8 @@ Result<string[]> tomlReadKey(reader : TomlReader) {
         }
         if (parts.length > 512) {
             return Error(tomlLocated(reader, reader.at,
-                                     "expected at most 512 levels of nesting, found one more"), ErrorType.LimitReached);
+                                     "expected at most 512 levels of nesting, found one more"),
+                         ErrorType.LimitReached);
         }
         tomlSkipBlanks(reader);
         if (tomlPeek(reader) != 46) {
@@ -556,7 +563,8 @@ int tomlDigitRun(word : string, at : int, radix : int, out : byte[]) {
 Result<string> tomlPrefixed(word : string, radix : int) {
     let digits : byte[] = [];
     if (tomlDigitRun(word, 2, radix, digits) != word.byteLength) {
-        return Error("expected digits after the prefix, found '" + word + "'", ErrorType.InvalidData);
+        return Error("expected digits after the prefix, found '" + word + "'",
+                     ErrorType.InvalidData);
     }
     let value : long = 0;
     for (const each : byte in digits) {
@@ -606,7 +614,8 @@ Result<Toml> tomlNumber(word : string) {
         return Error(wrong, ErrorType.InvalidData);
     }
     if (at > start + 1 && (__string_byte(word, start) as int) == 48) {
-        return Error("expected a number without leading zeros, found '" + word + "'", ErrorType.InvalidData);
+        return Error("expected a number without leading zeros, found '" + word + "'",
+                     ErrorType.InvalidData);
     }
     let real : bool = false;
     let length : int = word.byteLength;
@@ -639,7 +648,8 @@ Result<Toml> tomlNumber(word : string) {
     let cleaned : string = out as string;
     if (real) {
         double.parse(cleaned) catch e {
-            return Error("expected a float in the range of a double, found '" + word + "'", ErrorType.InvalidData);
+            return Error("expected a float in the range of a double, found '" + word + "'",
+                         ErrorType.InvalidData);
         };
         return tomlScalar(TomlKind.Float, cleaned);
     }
@@ -757,7 +767,8 @@ Result<Toml> tomlReadWord(reader : TomlReader) {
         return Error(tomlExpected(reader, "a value"), ErrorType.InvalidData);
     }
     // a date and a time may be separated by one space
-    if (reader.at - start == 10 && tomlPeek(reader) == 32 && tomlIsDigit(tomlByteAt(reader, reader.at + 1)) &&
+    if (reader.at - start == 10 && tomlPeek(reader) == 32 &&
+        tomlIsDigit(tomlByteAt(reader, reader.at + 1)) &&
         tomlIsDigit(tomlByteAt(reader, reader.at + 2)) && tomlByteAt(reader, reader.at + 3) == 58) {
         reader.at += 1;
         while (tomlIsWordByte(tomlPeek(reader))) {
@@ -774,7 +785,8 @@ Result<Toml> tomlReadWord(reader : TomlReader) {
         (length >= 8 && tomlIsAt(word, 2, 58))) {
         if (!tomlIsDateTime(word)) {
             return Error(tomlLocated(reader, start,
-                                     "expected a date or a time that exists, found '" + word + "'"), ErrorType.InvalidData);
+                                     "expected a date or a time that exists, found '" + word + "'"),
+                         ErrorType.InvalidData);
         }
         return tomlScalar(TomlKind.DateTime, word);
     }
@@ -802,7 +814,8 @@ Result<Toml> tomlDottedTable(table : Toml, parts : string[]) {
         }
         let contents : TomlContents = tomlContentsOf(next);
         if (contents.state != TomlState.Implicit && contents.state != TomlState.Dotted) {
-            return Error("the table \"" + parts[i] + "\" cannot be added to from here", ErrorType.InvalidData);
+            return Error("the table \"" + parts[i] + "\" cannot be added to from here",
+                         ErrorType.InvalidData);
         }
         contents.state = TomlState.Dotted;
         table = next;
@@ -843,7 +856,8 @@ Result<Toml> tomlHeaderTable(root : Toml, parts : string[], isArray : bool, dept
             table = elements[elements.length - 1];
             depth[0] += 1;
         } else {
-            return Error("the key \"" + parts[i] + "\" is a value, not a table that can grow", ErrorType.InvalidData);
+            return Error("the key \"" + parts[i] + "\" is a value, not a table that can grow",
+                         ErrorType.InvalidData);
         }
     }
     let name : string = parts[parts.length - 1];
@@ -854,7 +868,8 @@ Result<Toml> tomlHeaderTable(root : Toml, parts : string[], isArray : bool, dept
         if (found == null) {
             tomlAdd(tomlContentsOf(table), name, array);
         } else if (array.tag != TomlKind.Array || tomlContentsOf(array).state != TomlState.Tables) {
-            return Error("the key \"" + name + "\" is defined twice: it is not an array of tables", ErrorType.InvalidData);
+            return Error("the key \"" + name + "\" is defined twice: it is not an array of tables",
+                         ErrorType.InvalidData);
         }
         let element : Toml = tomlContainer(TomlKind.Table, TomlState.Header);
         tomlContentsOf(array).values.push(element);
@@ -923,7 +938,8 @@ Result<Toml> tomlReadValue(reader : TomlReader, depth : int) {
         } else if (next == 91 || next == 123) {
             if (depth + stack.open.length >= 512) {
                 return Error(tomlLocated(reader, reader.at,
-                                         "expected at most 512 levels of nesting, found one more"), ErrorType.LimitReached);
+                                         "expected at most 512 levels of nesting, found one more"),
+                             ErrorType.LimitReached);
             }
             reader.at += 1;
             let none : string[] = [];
@@ -972,10 +988,12 @@ Result<Toml> tomlReadValue(reader : TomlReader, depth : int) {
             }
             if (depth + top + stack.keys[top].length > 512) {
                 return Error(tomlLocated(reader, stack.marks[top],
-                                         "expected at most 512 levels of nesting, found one more"), ErrorType.LimitReached);
+                                         "expected at most 512 levels of nesting, found one more"),
+                             ErrorType.LimitReached);
             }
             tomlInsert(container, stack.keys[top], value) catch e {
-                return Error(tomlLocated(reader, stack.marks[top], e.message), ErrorType.InvalidData);
+                return Error(tomlLocated(reader, stack.marks[top], e.message),
+                             ErrorType.InvalidData);
             };
             tomlSkipBlanks(reader);
             if (tomlPeek(reader) == 44) {
@@ -1021,7 +1039,8 @@ Result<Toml> tomlReadHeader(reader : TomlReader, root : Toml, depth : int[]) {
     };
     if (depth[0] > 512) {
         return Error(tomlLocated(reader, start,
-                                 "expected at most 512 levels of nesting, found one more"), ErrorType.LimitReached);
+                                 "expected at most 512 levels of nesting, found one more"),
+                     ErrorType.LimitReached);
     }
     return table;
 }
@@ -1036,7 +1055,8 @@ Result<void> tomlReadPair(reader : TomlReader, table : Toml, depth : int) {
     reader.at += 1;
     if (depth + parts.length - 1 > 512) {
         return Error(tomlLocated(reader, start,
-                                 "expected at most 512 levels of nesting, found one more"), ErrorType.LimitReached);
+                                 "expected at most 512 levels of nesting, found one more"),
+                     ErrorType.LimitReached);
     }
     let value : Toml = tomlReadValue(reader, depth + parts.length - 1)?;
     tomlInsert(table, parts, value) catch e {
@@ -1171,7 +1191,8 @@ Result<long> tomlLongOf(value : Toml, label : string) {
 Result<int> tomlIntOf(value : Toml, label : string) {
     let wide : long = tomlLongOf(value, label)?;
     if (wide < -2147483648 || wide > 2147483647) {
-        return Error(tomlMismatch(label, "an integer that fits an int", value), ErrorType.InvalidData);
+        return Error(tomlMismatch(label, "an integer that fits an int", value),
+                     ErrorType.InvalidData);
     }
     return wide as int;
 }
@@ -1432,7 +1453,8 @@ Result<void> tomlWriteKey(out : byte[], name : string) {
 }
 
 Result<void> tomlTooDeep() {
-    return Error("toString: more than 512 levels of nesting (a value inside itself?)", ErrorType.LimitReached);
+    return Error("toString: more than 512 levels of nesting (a value inside itself?)",
+                 ErrorType.LimitReached);
 }
 
 // A value on one line: arrays and tables in their inline form.

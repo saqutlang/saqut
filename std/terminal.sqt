@@ -35,7 +35,8 @@ export Result<Size> size() {
     let cells : int[] = [];
     let status : int = sizeInto(cells);
     if (status == 1) {
-        return Error("size: standard output, input and error are not terminals", ErrorType.Unsupported);
+        return Error("size: standard output, input and error are not terminals",
+                     ErrorType.Unsupported);
     }
     if (status == 2) {
         return Error("size: the terminal does not say its size", ErrorType.Unsupported);

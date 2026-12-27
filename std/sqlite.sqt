@@ -225,9 +225,11 @@ Result<void> bind(db : Db, statement : Stmt, values : Value[]) {
         } else if (item.type() == ColumnType.Real) {
             code = sqlite3_bind_double(statement, index, item.real());
         } else if (item.type() == ColumnType.Text) {
-            code = sqlite3_bind_text(statement, index, item.bytes(), item.bytes().length, transient);
+            code = sqlite3_bind_text(statement, index, item.bytes(), item.bytes().length,
+                                     transient);
         } else if (item.type() == ColumnType.Blob) {
-            code = sqlite3_bind_blob(statement, index, item.bytes(), item.bytes().length, transient);
+            code = sqlite3_bind_blob(statement, index, item.bytes(), item.bytes().length,
+                                     transient);
         } else {
             code = sqlite3_bind_null(statement, index);
         }

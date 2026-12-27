@@ -228,7 +228,8 @@ export Result<Url> parseUrl(text : string) {
     let scheme : string = urlSlice(data, 0, colon);
     if (colon + 2 >= size || data[colon] as int != 58 || !urlIsScheme(scheme)
         || data[colon + 1] as int != 47 || data[colon + 2] as int != 47) {
-        return Error("parseUrl: expected `scheme://` at the start of \"" + text + "\"", ErrorType.InvalidData);
+        return Error("parseUrl: expected `scheme://` at the start of \"" + text + "\"",
+                     ErrorType.InvalidData);
     }
     let url : Url = {scheme = urlLower(scheme), host = "", path = ""};
     let end : int = urlFind(data, colon + 3, size, "/?#");

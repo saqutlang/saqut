@@ -92,7 +92,8 @@ Result<ProcessSettings> processSettings(options : ProcessOptions) {
     if (options.timeout != null) {
         let timeout : int = options.timeout ?? 0;
         if (timeout <= 0) {
-            return Error("the timeout must be positive, not " + timeout.toString(), ErrorType.InvalidArgument);
+            return Error("the timeout must be positive, not " + timeout.toString(),
+                         ErrorType.InvalidArgument);
         }
         settings.timeout = timeout;
     }
@@ -226,7 +227,8 @@ export void kill(self : Process) {
 export Result<int> wait(self : Process) {
     let code : int = processWait(self.id);
     if (code == -2) {
-        return Error("wait: timed out after " + processTimeout(self.id).toString() + " ms", ErrorType.TimedOut);
+        return Error("wait: timed out after " + processTimeout(self.id).toString() + " ms",
+                     ErrorType.TimedOut);
     }
     if (code < 0) {
         return __systemError("wait: " + processReason());

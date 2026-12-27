@@ -301,7 +301,8 @@ void mergeSort<T : Comparable>(items : T[], scratch : T[], low : int, high : int
     }
 }
 
-void mergeSortBy<T, K : Comparable>(items : T[], keys : K[], scratchItems : T[], scratchKeys : K[], low : int, high : int) {
+void mergeSortBy<T, K : Comparable>(items : T[], keys : K[], scratchItems : T[], scratchKeys : K[],
+                                    low : int, high : int) {
     if (high - low < 2) {
         return;
     }

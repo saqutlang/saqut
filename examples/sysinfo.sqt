@@ -33,7 +33,7 @@ int main() {
     }
     line("load", loads.trim());
     line("user", (osUser() ?? "unknown") + " (" + userId().toString() + ":" +
-                     groupId().toString() + ")");
+                 groupId().toString() + ")");
     line("home", homeDirectory() ?? "none");
     line("temporary files", tempDirectory());
     line("shell", env("SHELL") ?? "none");
@@ -43,6 +43,6 @@ int main() {
         return 1;
     };
     line("running", path + " (process " + pid().toString() + ", started by " +
-                        parentPid().toString() + ")");
+                    parentPid().toString() + ")");
     return 0;
 }

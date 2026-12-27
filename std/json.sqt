@@ -298,7 +298,9 @@ opt<int> jsonHexUnit(text : string, at : int) {
 // `\uXXXX`, or two of them for a surrogate pair, from the backslash at `at`; the offset after it.
 Result<int> jsonReadUnicodeEscape(reader : JsonReader, at : int, out : byte[]) {
     let unit : int = jsonHexUnit(reader.text, at + 2) else {
-        return Error(jsonLocated(reader, at, "expected four hex digits after \\u, found other text"), ErrorType.InvalidData);
+        return Error(jsonLocated(reader, at,
+                                 "expected four hex digits after \\u, found other text"),
+                     ErrorType.InvalidData);
     };
     if (unit < 55296 || unit > 57343) {
         jsonAppendCodePoint(out, unit);
@@ -345,7 +347,8 @@ Result<int> jsonReadEscape(reader : JsonReader, at : int, out : byte[]) {
         value = 9;
     }
     if (value < 0) {
-        return Error(jsonLocated(reader, at, "expected a known escape, found an unknown one"), ErrorType.InvalidData);
+        return Error(jsonLocated(reader, at, "expected a known escape, found an unknown one"),
+                     ErrorType.InvalidData);
     }
     out.push(value as byte);
     return at + 2;
@@ -362,14 +365,17 @@ Result<string> jsonReadString(reader : JsonReader) {
     while (true) {
         if (at >= size) {
             reader.at = at;
-            return Error(jsonExpected(reader, "'\"' at the end of the string"), ErrorType.InvalidData);
+            return Error(jsonExpected(reader, "'\"' at the end of the string"),
+                         ErrorType.InvalidData);
         }
         let next : int = __string_byte(reader.text, at) as int;
         if (next == 34) {
             break;
         }
         if (next < 32) {
-            return Error(jsonLocated(reader, at, "expected an escape, found a raw control character in a string"), ErrorType.InvalidData);
+            return Error(jsonLocated(reader, at,
+                                     "expected an escape, found a raw control character in a string"),
+                         ErrorType.InvalidData);
         }
         if (next == 92) {
             jsonAppendRange(out, reader.text, plain, at);
@@ -380,7 +386,9 @@ Result<string> jsonReadString(reader : JsonReader) {
         }
         let width : int = jsonUtf8Width(reader.text, at);
         if (width == 0) {
-            return Error(jsonLocated(reader, at, "expected UTF-8 text, found an invalid byte sequence"), ErrorType.InvalidData);
+            return Error(jsonLocated(reader, at,
+                                     "expected UTF-8 text, found an invalid byte sequence"),
+                         ErrorType.InvalidData);
         }
         at = at + width;
     }
@@ -417,7 +425,9 @@ Result<Json> jsonReadNumber(reader : JsonReader) {
     if (jsonPeekByte(reader) == 48) {
         reader.at = reader.at + 1;
         if (jsonIsDigitByte(jsonPeekByte(reader))) {
-            return Error(jsonLocated(reader, start, "expected a number without leading zeros, found a leading zero"), ErrorType.InvalidData);
+            return Error(jsonLocated(reader, start,
+                                     "expected a number without leading zeros, found a leading zero"),
+                         ErrorType.InvalidData);
         }
     } else {
         jsonReadDigits(reader)?;
@@ -469,7 +479,8 @@ Result<Json> jsonReadScalar(reader : JsonReader) {
         return jsonReadWord(reader, "null", JsonKind.Null)?;
     }
     if (next == 47) {
-        return Error(jsonLocated(reader, reader.at, "expected a value, found a comment"), ErrorType.InvalidData);
+        return Error(jsonLocated(reader, reader.at, "expected a value, found a comment"),
+                     ErrorType.InvalidData);
     }
     return Error(jsonExpected(reader, "a value"), ErrorType.InvalidData);
 }
@@ -485,7 +496,9 @@ Result<void> jsonReadName(reader : JsonReader, object : Json) {
     let name : string = jsonReadString(reader)?;
     let contents : JsonContents = jsonContentsOf(object);
     if (jsonFindName(contents, name) != null) {
-        return Error(jsonLocated(reader, start, "expected a new name, found duplicate name \"" + name + "\""), ErrorType.InvalidData);
+        return Error(jsonLocated(reader, start,
+                                 "expected a new name, found duplicate name \"" + name + "\""),
+                     ErrorType.InvalidData);
     }
     jsonSkipSpace(reader);
     if (jsonPeekByte(reader) != 58) {
@@ -535,7 +548,9 @@ Result<bool> jsonReadSeparator(reader : JsonReader, container : Json) {
 // `open` (null: its first member is next), an empty one is complete.
 Result<opt<Json>> jsonReadOpening(reader : JsonReader, open : Json[]) {
     if (open.length >= 512) {
-        return Error(jsonLocated(reader, reader.at, "expected at most 512 levels of nesting, found one more"), ErrorType.LimitReached);
+        return Error(jsonLocated(reader, reader.at,
+                                 "expected at most 512 levels of nesting, found one more"),
+                     ErrorType.LimitReached);
     }
     let container : Json = newJsonArray();
     if (jsonPeekByte(reader) == 123) {
@@ -590,7 +605,8 @@ export Result<Json> parseJson(text : string) {
     let reader : JsonReader = {text = text, at = 0};
     if (text.byteLength >= 3 && (__string_byte(text, 0) as int) == 239 &&
         (__string_byte(text, 1) as int) == 187 && (__string_byte(text, 2) as int) == 191) {
-        return Error("line 1, column 1: expected a value, found a byte order mark", ErrorType.InvalidData);
+        return Error("line 1, column 1: expected a value, found a byte order mark",
+                     ErrorType.InvalidData);
     }
     let value : Json = jsonReadDocument(reader)?;
     jsonSkipSpace(reader);
@@ -714,7 +730,8 @@ Result<int> jsonIntOf(value : Json, label : string) {
         return Error(jsonMismatch(label, "an int", value), ErrorType.InvalidData);
     }
     let number : int = int.parse(value.payload) catch problem {
-        return Error(label + "the number " + jsonShortNumber(value.payload) + " does not fit an int", ErrorType.InvalidData);
+        return Error(label + "the number " + jsonShortNumber(value.payload) +
+                     " does not fit an int", ErrorType.InvalidData);
     };
     return number;
 }
@@ -725,7 +742,8 @@ Result<long> jsonLongOf(value : Json, label : string) {
         return Error(jsonMismatch(label, "a long", value), ErrorType.InvalidData);
     }
     let number : long = long.parse(value.payload) catch problem {
-        return Error(label + "the number " + jsonShortNumber(value.payload) + " does not fit a long", ErrorType.InvalidData);
+        return Error(label + "the number " + jsonShortNumber(value.payload) +
+                     " does not fit a long", ErrorType.InvalidData);
     };
     return number;
 }

@@ -840,7 +840,8 @@ Result<void> timeField(scan : TimeScan, field : string, names : DateNames, parts
     }
     if (parts.seen[part] && parts.values[part] != value) {
         scan.at = start;
-        return Error(timeExpected(scan, "the same value as before for `" + field + "`"), ErrorType.InvalidData);
+        return Error(timeExpected(scan, "the same value as before for `" + field + "`"),
+                     ErrorType.InvalidData);
     }
     parts.seen[part] = true;
     parts.values[part] = value;
@@ -893,7 +894,8 @@ Result<DateTime> timeAssemble(caller : string, parts : TimeFields, recentYear : 
     let hour : int = parts.values[timeHour];
     if (parts.seen[timeHalfHour]) {
         if (!parts.seen[timePeriod]) {
-            return Error(caller + ": an hour from 1 to 12 (`h`) needs AM or PM (`a`)", ErrorType.InvalidArgument);
+            return Error(caller + ": an hour from 1 to 12 (`h`) needs AM or PM (`a`)",
+                         ErrorType.InvalidArgument);
         }
         let full : int = parts.values[timeHalfHour] % 12 + parts.values[timePeriod] * 12;
         if (parts.seen[timeHour] && hour != full) {
@@ -902,7 +904,8 @@ Result<DateTime> timeAssemble(caller : string, parts : TimeFields, recentYear : 
         hour = full;
     } else if (parts.seen[timePeriod] && (!parts.seen[timeHour] ||
                                           hour / 12 != parts.values[timePeriod])) {
-        return Error(caller + ": AM or PM (`a`) does not agree with the hour", ErrorType.InvalidData);
+        return Error(caller + ": AM or PM (`a`) does not agree with the hour",
+                     ErrorType.InvalidData);
     }
     let value : DateTime = newDateTime(year, parts.values[timeMonth], parts.values[timeDay], hour,
                                        parts.values[timeMinute], parts.values[timeSecond],
@@ -933,7 +936,8 @@ export int localOffset(millis : long) {
 // An error for a name with `..` or a leading `/` and when /usr/share/zoneinfo has no such zone.
 export Result<int> zoneOffset(name : string, millis : long) {
     if (!timeIsZoneName(name)) {
-        return Error("zoneOffset \"" + name + "\": expected a zone name like Europe/Istanbul", ErrorType.InvalidArgument);
+        return Error("zoneOffset \"" + name + "\": expected a zone name like Europe/Istanbul",
+                     ErrorType.InvalidArgument);
     }
     let zone : TimeZone = timeLoadZone("/usr/share/zoneinfo/" + name) catch error {
         let reason : string = error.message;
