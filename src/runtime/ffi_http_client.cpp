@@ -6,6 +6,7 @@
 #include "runtime/http_client.h"
 #include "runtime/rt.h"
 
+#include <atomic>
 #include <cerrno>
 #include <new>
 
@@ -104,9 +105,84 @@ bool rt_http_client_read_all(int64_t id, int32_t limit, void *into, void *why) {
     return fine;
 }
 
-void rt_http_client_close(int64_t id) {
+bool rt_http_client_close(int64_t id) {
     stackHeadroom();
-    httpClientClose(id);
+    return httpClientEnd(id);
+}
+
+int64_t rt_http_client_begin(int64_t connection, int32_t head, int32_t timeout,
+                             int32_t boundWhole) {
+    stackHeadroom();
+    return httpClientBegin(connection, head, timeout, boundWhole);
+}
+
+int32_t rt_http_client_feed(int64_t id, void *data, int32_t ended, int32_t limit, void *why) {
+    stackHeadroom();
+    setForeignError(0);
+    std::string text;
+    HttpFed state = HttpFed::Failed;
+    try {
+        state = httpClientFeed(id, bytesOf(data), ended, limit, text);
+    } catch (const std::bad_alloc &) {
+        text = failedBecause(ENOMEM, "out of memory");
+    }
+    if (state == HttpFed::Failed)
+        fillBytes(why, text);
+    return static_cast<int32_t>(state);
+}
+
+int32_t rt_http_client_take(int64_t id, int32_t max, void *into, void *why) {
+    stackHeadroom();
+    setForeignError(0);
+    std::string data, text;
+    HttpFed state = HttpFed::Failed;
+    try {
+        state = httpClientTake(id, max, data, text);
+    } catch (const std::bad_alloc &) {
+        text = failedBecause(ENOMEM, "out of memory");
+    }
+    fillBytes(state == HttpFed::Failed ? why : into, state == HttpFed::Failed ? text : data);
+    return static_cast<int32_t>(state);
+}
+
+bool rt_http_client_enter(int64_t id, void *why) {
+    stackHeadroom();
+    setForeignError(0);
+    std::string text;
+    bool fine = httpClientEnter(id, text);
+    if (!fine)
+        fillBytes(why, text);
+    return fine;
+}
+
+bool rt_http_client_leave(int64_t id) {
+    stackHeadroom();
+    return httpClientLeave(id);
+}
+
+bool rt_http_client_expired(int64_t id) {
+    stackHeadroom();
+    return httpClientExpired(id);
+}
+
+int64_t rt_http_client_connection(int64_t id) {
+    stackHeadroom();
+    return httpClientConnection(id);
+}
+
+void rt_http_client_abandon(int64_t id) {
+    stackHeadroom();
+    httpClientAbandon(id);
+}
+
+// The one SSL_CTX that trusts the system's certificates, built once and shared by all threads:
+// reading them takes milliseconds. 0: offers `context`; returns the one that is kept.
+int64_t rt_http_tls_context(int64_t context) {
+    static std::atomic<int64_t> kept{0};
+    int64_t none = 0;
+    if (context)
+        kept.compare_exchange_strong(none, context);
+    return kept.load();
 }
 
 } // extern "C"
