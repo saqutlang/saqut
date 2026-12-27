@@ -62,7 +62,7 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
    - **`run`:** testler `main`'den önce koşar, toplam süre sınırı vardır (öneri 1 sn), geçerse sessizdir. Bedeli: test kodu her `run`'da derlenir; ölçülmeden açılmaz.
    - **Etkileri:** formatter, LSP (belge simgesi, blok içinde tamamlama), `check` (test bloklarını da denetler), `ir`, hata ayıklayıcı ve eklentinin renkleri bloğu tanımalı; yalnız testin kullandığı `import`, `build`'de uyarı vermemeli.
    - **Açık (kullanıcıya):** blokta aynı imzayla yazılan `writeFile` gerçeğinin yerine geçsin mi? Kullanıcı fikri önerdi, aynı mesajda "çok zorlama, unut" dedi. Her test ayrı süreçte olunca karışma derdi kalkar, yapılabilir hâle gelir. İlk sürüme girmez.
-   **Linter (2.1, K-183; kod yok):** ilk kurallar: hiç okunmayan yerel, boşuna `let x = f() catch …`, kullanılmayan `import`, erişilemeyen kod. Uyarıdır, `run`'ı durdurmaz; `check` ve editör gösterir, düzeltmesi editörde tek tuş. Adı `_` ile başlayan sayılmaz (öneri). Ayrı komut mu, `check`'in parçası mı: kullanıcıya (öneri `check`). Önce std, `examples/` ve site örnekleri temizlenir.
+   **Linter (2.1, K-183; kod yok):** ilk kurallar: hiç okunmayan yerel, boşuna `let x = f() catch …`, kullanılmayan `import`, erişilemeyen kod. Uyarıdır, `run`'ı durdurmaz; `check` ve editör gösterir, düzeltmesi editörde tek tuş. Adı `_` ile başlayan sayılmaz (öneri). Ayrı komuttur: `saqut lint` (K-186); buradaki dört kural `check`'in uyarısıdır, `lint`'in kuralları planlanacak. Önce std, `examples/` ve site örnekleri temizlenir.
    **Formatter (2.1, K-183; kod yok):** tek stil, ayar yok (öneri). `tests/`'teki ayrıştırıcı altın testinin `fmt`'i (`fmt(fmt(x)) == fmt(x)`) başlangıçtır; eksiği yorumlar ve boş satırlar. Yarım ya da hatalı dosyaya dokunmaz. Komut yazımı kullanıcıya.
    **Bench'te kısa programın payları (`tui` dalı, 2026-12-26):** ilk örnek hemen istenir, kaç kez koşacağını kullanıcı seçer (K-184); 1,3 ms'lik `examples/table.sqt` ~1000 koşuda 60–90 kendi örneği verir, paylar koşudan koşuya 20–35 arası oynar. *Not, gerekirse:* daha sık örnek için işlemcinin sayacı (`perf_event_open`, bu makinede saniyede 79 000'e kadar; her sistemde açık değildir), o da yoksa laboratuvarın sayımı.
 4. **İyileştirme özeti, grafikle.**
@@ -411,7 +411,8 @@ Modül sayfaları bir fonksiyonun ne aldığını ve ne verdiğini tam yazmıyor
 
 Kullanıcının yazdığı sırayla. Hangi sürüme gireceği ve kapsamı birlikte planlanacak; o zamana kadar kod yazılmaz.
 
-1. **Linter**
+1. **Linter:** `saqut lint`, kodun görünüşüne bakar; mekanik sorunlar `saqut check`'tedir (K-186).
+   - Açık (kullanıcıya): `lint`'in ilk kuralları; LLVM'in iyileştiremediği yerleri `check` her zaman mı göstersin, istenince mi. Bugün `check` LLVM'i hiç çalıştırmaz: `json` kullanan üç satırlık programda 0,02 s sürer, iyileştirme adımı tek başına 0,2 s'dir (2026-12-27, `saqut build --trace`).
 2. **Formatter**
 3. **OpenSSL ile HTTPS**
 4. **`static`**
