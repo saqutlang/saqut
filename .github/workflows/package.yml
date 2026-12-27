@@ -4,7 +4,7 @@
 name: package
 on:
   push:
-    branches: [v2, "2.0.2"]
+    branches: [v2, "2.0.1"]
     paths:
       - .github/workflows/package.yml
       - scripts/package.sh

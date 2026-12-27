@@ -4,7 +4,7 @@
 > **Kural:** bir özellik `v2`'ye birleşirken satırı da aynı push'ta eklenir. "Site" sütunu `bekliyor` olan
 > satır varken sürüm çıkmaz. Kararlar `DECISIONS.md`'de, yapılacaklar `PLAN.md`'de durur.
 
-## 2.0.2 (yayımlanmadı)
+## 2.0.1 (yayımlanmadı)
 
 | Özellik | Örnek | Durum | Site: güncellenecek yer |
 |---|---|---|---|
