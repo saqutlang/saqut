@@ -11,10 +11,11 @@ export enum LabTab {
     Threads,
     CCalls,
     Memory,
-    Output
+    Output,
+    Code
 }
 
-export const TAB_COUNT : int = 6;
+export const TAB_COUNT : int = 7;
 // Memory samples kept for the graph, four a second.
 export const MEMORY_HISTORY : int = 400;
 

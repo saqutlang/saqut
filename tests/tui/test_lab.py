@@ -63,7 +63,7 @@ def test_tabs_of_a_measured_run(top):
     t.wait_for("busy", "the busiest path is open")
     for key, shown in (("2", "senders waited longest at"), ("3", "Threads were ready"),
                        ("4", "no C function"), ("5", "allocations, bytes, function"),
-                       ("6", "all done"), ("1", "function")):
+                       ("6", "all done"), ("7", "largest functions"), ("1", "waited")):
         t.send(key)
         t.wait_for(shown, f"tab {key}")
     click_on(t, "▾ thread spawned")

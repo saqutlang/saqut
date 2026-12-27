@@ -39,6 +39,10 @@ int rowCount(model : Model) {
             return report.allocators.length;
         }
         case LabTab.Output: return 0;
+        case LabTab.Code: {
+            let report : LabReport = lab.report else { return 0; };
+            return report.findings.length;
+        }
     }
     return 0;
 }
@@ -142,6 +146,10 @@ string placeOfRow(model : Model) {
             return report.allocators[at].name;
         }
         case LabTab.Threads, LabTab.Output: return "";
+        case LabTab.Code: {
+            let report : LabReport = lab.report else { return ""; };
+            return report.findings[at];
+        }
     }
     return "";
 }
@@ -285,6 +293,7 @@ void letter(model : Model, events : channel<Event>, key : string) {
         case "4": showTab(model, 3);
         case "5": showTab(model, 4);
         case "6": showTab(model, 5);
+        case "7": showTab(model, 6);
     }
 }
 

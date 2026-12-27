@@ -12,6 +12,8 @@ export struct LabReport {
     kinds : ReportRow[];
     // allocations, bytes, function
     allocators : ReportRow[];
+    // what was found without running, as written: headings and indented rows
+    findings : string[];
 }
 
 string[] wordsOf(line : string) {
@@ -49,11 +51,30 @@ ReportRow[] tableAt(lines : string[], start : int, numbers : int) {
     return rows;
 }
 
+bool startsFindings(line : string) {
+    return line.startsWith("never called anywhere") || line.startsWith("exported and not called") ||
+           line.startsWith("largest files");
+}
+
+// They are the last sections of the report.
+string[] findingsOf(lines : string[]) {
+    let found : string[] = [];
+    let reached : bool = false;
+    for (const line : string in lines) {
+        reached = reached || startsFindings(line);
+        if (reached && line != "") {
+            found.push(line);
+        }
+    }
+    return found;
+}
+
 export LabReport parseReport(source : string) {
     let lines : string[] = source.split("\n");
     let kinds : ReportRow[] = [];
     let allocators : ReportRow[] = [];
-    let report : LabReport = {kinds = kinds, allocators = allocators};
+    let report : LabReport = {kinds = kinds, allocators = allocators,
+                              findings = findingsOf(lines)};
     for (let i : int = 0; i < lines.length; i += 1) {
         if (lines[i].startsWith("waiting (a wait")) {
             report.kinds = tableAt(lines, i + 2, 2);
