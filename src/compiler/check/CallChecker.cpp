@@ -71,8 +71,12 @@ Ty CallChecker::checkCall(const SyntaxNode &node) {
         if (FunctionInfo *primitive =
                 standard_.findPrimitive(name)) // hidden primitive (DECISIONS.md K-78)
             return checkPrimitiveCall(node, *primitive);
+        std::string hint = check_.members.staticMemberHint(body_.currentClass, name);
+        if (hint.empty() && body_.staticContext &&
+            TypeResolver::findMethod(body_.currentClass, name) != nullptr)
+            hint = "`" + name + "` belongs to an object: write `object." + name + "(...)`";
         report(DiagnosticCode::UndefinedFunction, callee, "unknown function `" + name + "`",
-               similarExternFunction(name));
+               hint.empty() ? similarExternFunction(name) : hint);
         for (size_t i = 1; i < node.children.size(); ++i)
             argumentType(*node.children[i]);
         return Ty::Error;
@@ -253,7 +257,9 @@ void CallChecker::checkDeferredLiterals(const SyntaxNode &node,
 // double).
 Ty CallChecker::checkOverloadedCall(const SyntaxNode &node,
                                     const std::vector<FunctionInfo *> &overloads) {
-    std::string name(node.children[0]->text);
+    // `Class.name` of a static function, else the name as written (an import may rename it)
+    std::string name(node.children[0]->kind == NodeKind::Member ? overloads.front()->name
+                                                                : node.children[0]->text);
     std::vector<Ty> arguments;
     std::vector<size_t> deferred, wide;
     bool spread = false;

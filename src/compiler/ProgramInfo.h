@@ -9,6 +9,7 @@
 #include "frontend/SyntaxTree.h"
 #include "runtime/foreign_types.h"
 
+#include <map>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -143,6 +144,10 @@ struct FunctionInfo {
     // receiver (`this`), which the HIR function takes first.
     StructInfo *methodOf = nullptr;
     bool isConstructor = false;
+    // A `static` function of a class (DECISIONS.md K-188): an ordinary function without a
+    // receiver, named `Class.name`; `access` as for any member.
+    StructInfo *staticOf = nullptr;
+    std::string access;
     std::vector<TypeParameterInfo *> typeParameters; // a generic function (DECISIONS.md L-7.7)
 };
 
@@ -159,6 +164,8 @@ struct MethodInfo {
     int slot = -1;                   // virtual / interface method: the slot index
 };
 
+struct ModuleValueInfo;
+
 // Class details (DECISIONS.md L-7.5-7.9). The StructInfo's `fields` hold every field in layout
 // order (the base class's first); the vectors below run parallel to it.
 struct ClassInfo {
@@ -173,6 +180,9 @@ struct ClassInfo {
     FunctionInfo *constructor = nullptr;      // own constructor; null: the implicit one
     std::string constructorAccess = "public"; // unlike a member: nothing written means public
     int state = 0;                            // 0 new, 1 resolving, 2 done (base cycles)
+    // `static` members, by their written name; they are not inherited
+    std::map<std::string, std::vector<FunctionInfo *>> staticFunctions;
+    std::map<std::string, ModuleValueInfo *> staticValues;
 };
 
 // A module-level `const` or `let` (DECISIONS.md L-11.1, 11.3). A `const` with a literal value is
@@ -188,6 +198,8 @@ struct ModuleValueInfo {
     bool isConst = true;
     bool inlined = false; // a literal const: no global, the emitter reads the literal
     size_t initIndex = 0; // position in TypedProgram::globals (initialization order)
+    StructInfo *staticOf = nullptr; // a `static const` of this class, named `Class.name`
+    std::string access;             // of a `static const`
 };
 
 // What one body (a function, a global's initializer or a class's field defaults) reads and calls,
@@ -332,6 +344,9 @@ struct TypedProgram {
     // Member nodes naming an enum member (`Color.Red`): its value
     std::unordered_map<const frontend::SyntaxNode *, int64_t> enumValues;
     std::unordered_map<const frontend::SyntaxNode *, Ty> types; // every checked expression node
+    // Member nodes naming a `static` member (`Color.black`): a function is in `callTargets` of
+    // the call, a const in `valueReads` of the member node
+    std::unordered_set<const frontend::SyntaxNode *> staticMembers;
     // For-each nodes over a string: the declared loop variable type (`uint` or `string`, K-76)
     std::unordered_map<const frontend::SyntaxNode *, Ty> stringLoopElements;
     std::unordered_map<const frontend::SyntaxNode *, FunctionInfo *> callTargets;

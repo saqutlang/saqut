@@ -9,8 +9,9 @@ std::string_view reservedWordHint(TokenKind kind) {
         return {};
     switch (kind) {
     case TokenKind::Static:
-        return "there are no static members: instead of a static method write a function at file "
-               "level (outside the class), instead of a static field a file-level `let` or `const`";
+        return "`static` marks a member of a class, a method or a `const`: "
+               "`class Limits { public static const max : int = 10; }`; at file level write a "
+               "function or a `const` without it";
     case TokenKind::Virtual:
     case TokenKind::Override:
         return "`virtual` and `override` mark a class method, one of them per method: "
@@ -73,6 +74,7 @@ std::string_view reservedWordHint(TokenKind kind) {
 std::string skippedMessage(std::string_view what, const Token &token) {
     bool supported = false;
     switch (token.kind) {
+    case TokenKind::Static:
     case TokenKind::Virtual:
     case TokenKind::Override:
     case TokenKind::Protected:

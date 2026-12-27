@@ -8,6 +8,11 @@ namespace saqut::compiler {
 
 class TypeDeclarer : private CheckerPart {
   public:
+    using ClassMembers = std::vector<std::pair<const frontend::SyntaxNode *, std::string>>;
+    // The members of a class in source order, a group's members with the group's access level.
+    static void collectMembers(const frontend::SyntaxNode &node, std::string_view access,
+                               ClassMembers &out);
+
     TypeDeclarer(CheckContext &context, TypeResolver &types)
         : CheckerPart(context), types_(types) {}
 

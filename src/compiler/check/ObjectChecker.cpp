@@ -14,6 +14,12 @@ using frontend::SyntaxNode;
 
 Ty MemberChecker::checkThis(const SyntaxNode &node, bool asObject) {
     StructInfo *type = body_.currentClass;
+    if (body_.staticContext && compilerMutation() != 1290) { // mutation 1290: `this` in a static
+        report(DiagnosticCode::UndefinedName, node,
+               "`this` cannot be used in a `static` member: there is no object",
+               "take the object as a parameter, or make the method non-static");
+        return Ty::Error;
+    }
     // `this` reaches into `onMessage` callbacks (K-125/5), not into other lambdas or out of a
     // constructor, where the object is not built yet.
     bool callbacks = !body_.lambdas.empty() && !body_.lambdas.front().outer->isConstructor &&
@@ -96,7 +102,7 @@ std::optional<MemberSignature> MemberChecker::classMethod(const SyntaxNode &node
     MethodInfo *method = TypeResolver::findMethod(&info, name);
     if (method == nullptr) {
         report(DiagnosticCode::UndefinedName, node,
-               "`" + info.name + "` has no method `" + name + "`");
+               "`" + info.name + "` has no method `" + name + "`", staticMemberHint(&info, name));
         return std::nullopt;
     }
     if (!visible(method->access, method->owner)) {
@@ -191,6 +197,13 @@ Ty MemberChecker::checkSuperCall(const SyntaxNode &node) {
     bool first = type != nullptr && !body.children.empty() &&
                  body.children[0]->kind == NodeKind::ExpressionStatement &&
                  body.children[0]->children[0] == &node;
+    if (body_.staticContext) {
+        report(DiagnosticCode::InvalidOperandType, node,
+               "`super` cannot be used in a `static` member: there is no object");
+        for (size_t i = 1; i < node.children.size(); ++i)
+            check_.calls.argumentType(*node.children[i]);
+        return Ty::Error;
+    }
     if (base == nullptr || !first) {
         report(DiagnosticCode::InvalidOperandType, node,
                base == nullptr ? "`super(...)` calls the base class constructor: only in a "

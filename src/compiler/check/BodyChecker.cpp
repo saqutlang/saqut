@@ -12,7 +12,8 @@ void BodyChecker::checkFunctionBody(FunctionInfo &info) {
     body_ = BodyState{};
     body_.function.current = &info;
     uses.beginUseNode(&info, UseGraphRecorder::functionDisplayName(info));
-    body_.currentClass = info.methodOf;
+    body_.currentClass = info.methodOf != nullptr ? info.methodOf : info.staticOf;
+    body_.staticContext = info.staticOf != nullptr;
     body_.typeParameters = info.typeParameters;
     if (info.methodOf != nullptr)
         body_.typeParameters = info.methodOf->typeParameters;
@@ -63,6 +64,8 @@ void BodyChecker::checkModuleValue(ModuleValueInfo &value) {
     }
     body_ = BodyState{};
     body_.function.current = value.module->initializer.get();
+    body_.currentClass = value.staticOf; // a `static const` reaches the private members
+    body_.staticContext = value.staticOf != nullptr;
     uses.beginUseNode(&value, value.name);
     scopes.pushScope();
     body_.sharingGlobal = value.isConst && value.value->kind == NodeKind::ShareArgument;

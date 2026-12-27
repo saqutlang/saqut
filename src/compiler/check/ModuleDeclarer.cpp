@@ -65,8 +65,10 @@ void ModuleDeclarer::declareModuleValues(ModuleScope &module) {
             }
             break;
         case NodeKind::Class:
+            declareStaticMembers(*item);
+            break; // the rest is declared with the types
         case NodeKind::Interface:
-            break; // declared with the types
+            break;
         default:
             if (compilerMutation() == 113) // mutation 113: top-level code is ignored silently
                 break;
@@ -88,6 +90,13 @@ void ModuleDeclarer::declareModuleValue(const SyntaxNode &declarator, bool expor
                "`" + name + "` is already declared in this file");
         return;
     }
+    ModuleValueInfo &value = createModuleValue(declarator, name, isConst);
+    value.exported = exported;
+    module_->values[name] = &value;
+}
+
+ModuleValueInfo &ModuleDeclarer::createModuleValue(const SyntaxNode &declarator,
+                                                   const std::string &name, bool isConst) {
     auto info = std::make_unique<ModuleValueInfo>();
     info->name = name;
     // without a written type a literal gives it here; anything else when its value is checked
@@ -96,14 +105,14 @@ void ModuleDeclarer::declareModuleValue(const SyntaxNode &declarator, bool expor
     info->value = declarator.children.size() > 1 ? declarator.children[1] : nullptr;
     info->node = &declarator;
     info->module = module_;
-    info->exported = exported;
     info->isConst = isConst;
     // a literal const is inlined where it is read; everything else is a global (K-72)
     info->inlined = isConst && info->value != nullptr &&
                     (isLiteralLike(*info->value) || info->value->kind == NodeKind::String ||
                      info->value->kind == NodeKind::Bool);
-    module_->values[name] = info.get();
+    ModuleValueInfo &result = *info;
     program_.values.push_back(std::move(info));
+    return result;
 }
 
 // Runs twice: `types` imports structs and enums (before field types are resolved), the second pass

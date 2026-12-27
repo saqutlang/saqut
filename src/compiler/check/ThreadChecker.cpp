@@ -99,7 +99,10 @@ bool ThreadChecker::rejectTransferKeywords(const SyntaxNode &call) {
 // `send`.
 void ThreadChecker::checkSpawn(const SyntaxNode &node) {
     const SyntaxNode &call = *node.children[0];
-    if (call.kind != NodeKind::Call || call.children[0]->kind != NodeKind::Name) {
+    bool named = call.kind == NodeKind::Call && call.children[0]->kind == NodeKind::Name;
+    bool qualified = call.kind == NodeKind::Call && call.children[0]->kind == NodeKind::Member &&
+                     check_.members.classNamed(*call.children[0]->children[0]) != nullptr;
+    if (!named && !qualified) {
         report(DiagnosticCode::InvalidSpawn, node,
                "`spawn` needs a call of a function: `spawn f(a, b)`");
         check_.expressions.checkExpression(call, Ty::Error);

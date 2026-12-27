@@ -24,6 +24,8 @@ std::optional<MemberSignature> MemberChecker::resolveMember(const SyntaxNode &no
         probeMember(node);
         return std::nullopt;
     }
+    if (StructInfo *type = classNamed(object))
+        return staticValue(node, *type, asCall, writes);
     Ty typeName = typeNameOf(object);
     if (typeName.is(TyKind::Enum)) {
         record(object, typeName);
@@ -425,8 +427,9 @@ Ty MemberChecker::checkFieldAccess(const SyntaxNode &node, Ty base) {
     std::string name(node.text);
     int index = info.fieldIndex(name);
     if (index < 0) {
-        report(DiagnosticCode::UndefinedName, node,
-               "`" + info.name + "` has no field `" + name + "`", "available: " + fieldList(info));
+        std::string hint = staticMemberHint(&info, name);
+        report(DiagnosticCode::UndefinedName, node, "`" + info.name + "` has no field `" + name + "`",
+               hint.empty() ? "available: " + fieldList(info) : hint);
         return Ty::Error;
     }
     program_.fieldIndices[&node] = index;

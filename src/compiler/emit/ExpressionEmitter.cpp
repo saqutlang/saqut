@@ -104,7 +104,8 @@ Val ExpressionEmitter::emitExpressionKind(const SyntaxNode &node) {
     case NodeKind::Cast:
         return casts_.emitCast(node);
     case NodeKind::Call:
-        if (node.children[0]->kind == NodeKind::Member) {
+        if (node.children[0]->kind == NodeKind::Member &&
+            program_.staticMembers.count(node.children[0]) == 0) {
             auto builtin = program_.builtinMembers.find(node.children[0]);
             if (builtin != program_.builtinMembers.end() &&
                 builtin->second == BuiltinMember::ForeignClose)
@@ -124,6 +125,8 @@ Val ExpressionEmitter::emitExpressionKind(const SyntaxNode &node) {
     case NodeKind::Member:
         if (program_.fieldIndices.count(&node) != 0)
             return structs_.emitFieldRead(node);
+        if (program_.staticMembers.count(&node) != 0)
+            return emitName(node);
         return members_.emitMember(node);
     default:
         throw std::logic_error("HirEmitter: unsupported expression reached the emitter");

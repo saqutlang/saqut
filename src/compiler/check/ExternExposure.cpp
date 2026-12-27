@@ -51,6 +51,10 @@ void publicMemberTypes(const SyntaxNode &node, bool isPublic,
         else if (open && member->kind == NodeKind::Method)
             for (const SyntaxNode *type : signatureTypes(*member))
                 types.push_back(type);
+        else if (open && member->kind == NodeKind::Const) // `static const`
+            for (const SyntaxNode *declarator : member->children)
+                if (!declarator->children.empty())
+                    types.push_back(declarator->children[0]);
     }
 }
 

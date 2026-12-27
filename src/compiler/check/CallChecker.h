@@ -18,6 +18,7 @@ class CallChecker : private CheckerPart {
     explicit CallChecker(BodyChecker &check);
 
     Ty checkCall(const frontend::SyntaxNode &node);
+    Ty checkStaticCall(const frontend::SyntaxNode &node, StructInfo &type); // StaticAccess.cpp
     bool checkArguments(const frontend::SyntaxNode &node, const FunctionInfo &target);
     Ty argumentType(const frontend::SyntaxNode &argument); // without context; `...a` is a's type
     Ty checkArgumentValue(const frontend::SyntaxNode &argument, Ty expected);
@@ -75,6 +76,8 @@ class CallChecker : private CheckerPart {
                                const IntrinsicSignature &signature);
     Ty checkOverloadedCall(const frontend::SyntaxNode &node,
                            const std::vector<FunctionInfo *> &overloads);
+    Ty checkStaticOfGeneric(const frontend::SyntaxNode &node, StructInfo &type,
+                            FunctionInfo &target);
     Ty checkPrint(const frontend::SyntaxNode &node);
     void checkSpread(const frontend::SyntaxNode &spread, const FunctionInfo &target, size_t count);
     static bool acceptsArguments(const FunctionInfo &candidate, const std::vector<Ty> &arguments,
