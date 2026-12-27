@@ -29,6 +29,7 @@
 #define SAQUT_C_ENTRY RuntimeEntry
 #define SAQUT_C_ENTRY_WITH_ARGUMENT RuntimeEntryWithArgument
 #define SAQUT_C_ARGUMENT_VECTOR char **
+#define SAQUT_C_BOUND RuntimeBound
 
 // SAQUT_FOR_EACH(macro, a, b, c) is `macro(a), macro(b), macro(c)`; nothing for no arguments.
 #define SAQUT_FOR_EACH_1(m, a) m(a)
@@ -53,6 +54,10 @@ namespace saqut::rt {
 
 using RuntimeEntry = void (*)();
 using RuntimeEntryWithArgument = void (*)(int64_t);
+struct RuntimeBound { // HeavyIR's `bound() -> void`, passed as its two pointers
+    void (*function)(void *);
+    void *environment;
+};
 
 extern "C" {
 #define SAQUT_CALL_RUNTIME(result, name, ...) SAQUT_PROTOTYPE(result, name, __VA_ARGS__)

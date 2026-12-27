@@ -1,0 +1,73 @@
+// What a body may hold: locals, loops with their own `break`, lambdas, calls that `defer`
+// themselves; `defer` in lambdas and recursion.
+let global : int = 0;
+
+void add(n : int) {
+    defer {
+        global += n;
+    }
+}
+
+void down(n : int) {
+    if (n == 0) {
+        return;
+    }
+    let label : string = "level " + n.toString();
+    defer print(label);
+    down(n - 1);
+}
+
+void run(work : void()) {
+    work();
+}
+
+Result<int> fails() {
+    return Error("no");
+}
+
+int main() {
+    let seen : string[] = [];
+    let limit : int = 3;
+    {
+        defer {
+            let local : string[] = [];
+            for (let i : int = 0; i < 10; i += 1) {
+                if (i == limit) {
+                    break;
+                }
+                local.push(i.toString());
+            }
+            seen.push(local.join(","));
+            add(5);
+            fails() catch e { seen.push(e.message); };
+            run(void() {
+                defer seen.push("inner lambda ends");
+                seen.push("inner lambda");
+            });
+        }
+        limit = 4;
+    }
+    for (const line : string in seen) {
+        print(line);
+    }
+    print(global);
+    let count : int = 0;
+    run(void() {
+        defer {
+            count += 10;
+        }
+        count += 1;
+    });
+    print(count);
+    down(3);
+    return 0;
+}
+// OUTPUT: 0,1,2,3
+// OUTPUT: no
+// OUTPUT: inner lambda
+// OUTPUT: inner lambda ends
+// OUTPUT: 5
+// OUTPUT: 11
+// OUTPUT: level 1
+// OUTPUT: level 2
+// OUTPUT: level 3

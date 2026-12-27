@@ -62,8 +62,7 @@ std::string_view reservedWordHint(TokenKind kind) {
         return "operators cannot be overloaded: write a method with a name, "
                "`public int plus(other : int) { ... }`";
     case TokenKind::Defer:
-        return "there is no `defer`: write the cleanup call before every `return` (a `?` returns "
-               "too)";
+        return "`defer` starts a statement of its own: `defer file.close();` or `defer { ... }`";
     case TokenKind::Macro:
         return "there are no macros: write a function";
     default:

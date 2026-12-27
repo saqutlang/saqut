@@ -1,0 +1,19 @@
+// What a `defer` reads stays the function's: `copy` it to give it away. After its block the
+// variable is free again.
+void take(values : int[], done : channel<int>) {
+    done.send(values.length);
+}
+
+int main() {
+    let done : channel<int> = channel<int>(4);
+    let values : int[] = [1, 2, 3];
+    {
+        defer print(values.length);
+        spawn take(copy values, done);
+    }
+    spawn take(values, done); // the block is over
+    print((done.receive() ?? 0) + (done.receive() ?? 0));
+    return 0;
+}
+// OUTPUT: 3
+// OUTPUT: 6

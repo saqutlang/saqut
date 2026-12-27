@@ -1,7 +1,7 @@
 // `share x` freezes a local (DECISIONS.md K-120/14, K-121/10): from there on, on every path, only
 // numbers, strings and the like may be read out of it, and copies taken.
-#include "support/CompilerMutation.h"
 #include "compiler/OwnershipWalker.h"
+#include "support/CompilerMutation.h"
 
 namespace saqut::compiler::ownership {
 
@@ -61,6 +61,8 @@ void Walker::share(const SyntaxNode &argument) {
         use(value);
         return;
     }
+    if (heldByDefer(value, index))
+        return;
     bool held = variable.captured && compilerMutation() != 267;
     if ((!variable.owned || held) && compilerMutation() != 197) {
         error(DiagnosticCode::MoveNotOwned, argument,

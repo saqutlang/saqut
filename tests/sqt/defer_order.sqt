@@ -1,0 +1,57 @@
+// `defer` (DECISIONS.md K-189): latest first, at the end of the block it is written in, only when
+// it was reached.
+void note(text : string) {
+    print(text);
+}
+
+void blocks(early : bool) {
+    defer note("outer first");
+    if (true) {
+        defer note("if 1");
+        defer {
+            note("if 2");
+        }
+        note("in if");
+    }
+    note("after if");
+    if (early) {
+        return;
+    }
+    defer note("outer late");
+    note("end of body");
+}
+
+int main() {
+    blocks(false);
+    print("--");
+    blocks(true);
+    {
+        defer print("bare block");
+        print("inside");
+    }
+    switch (2) {
+        case 2: {
+            defer print("case ends");
+            print("case body");
+        }
+        default: print("no");
+    }
+    return 0;
+}
+// OUTPUT: in if
+// OUTPUT: if 2
+// OUTPUT: if 1
+// OUTPUT: after if
+// OUTPUT: end of body
+// OUTPUT: outer late
+// OUTPUT: outer first
+// OUTPUT: --
+// OUTPUT: in if
+// OUTPUT: if 2
+// OUTPUT: if 1
+// OUTPUT: after if
+// OUTPUT: outer first
+// OUTPUT: inside
+// OUTPUT: bare block
+// OUTPUT: case body
+// OUTPUT: case ends

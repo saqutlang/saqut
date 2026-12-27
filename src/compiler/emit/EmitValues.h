@@ -16,8 +16,8 @@
 #include "compiler/ProgramInfo.h"
 #include "heavyir/Builder.h"
 
-#include <type_traits>
 #include <string>
+#include <type_traits>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -47,10 +47,16 @@ struct Local {
     Ty slotType; // the variable's type: T, or opt<T> for a boxed array/struct local
 };
 
+struct DeferredCall { // a `defer` reached in a scope (DECISIONS.md K-189)
+    const frontend::SyntaxNode *node = nullptr;
+    std::vector<Binding> captures; // as the names were bound where it is written
+};
+
 struct Scope {
     std::unordered_map<std::string, Binding> names;
-    std::vector<Local> references; // reference locals declared here, in declaration order
-    struct Unlock {                // the scope of a `lock` block
+    std::vector<DeferredCall> deferred; // in the order written
+    std::vector<Local> references;      // reference locals declared here, in declaration order
+    struct Unlock {                     // the scope of a `lock` block
         hir::Var *mutex = nullptr;
         Ty type = Ty::Error;
         std::string name;
@@ -96,6 +102,7 @@ struct LambdaShape {
     hir::TypeDef *environment = nullptr; // one field per capture
     hir::Function *function = nullptr;   // (stackref<environment>, parameters...)
     std::vector<bool> cells;             // capture i is the variable that holds a heap cell
+    Ty self = Ty::Error;                 // a `defer` in a method that uses `this`: the last field
 };
 
 // A body to emit: a function, method, lambda or init function with its type bindings

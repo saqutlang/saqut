@@ -122,7 +122,9 @@ void FlowChecker::unifyYield(YieldContext &context, const SyntaxNode &at, Ty typ
 bool FlowChecker::checkYield(const SyntaxNode &node) {
     if (body_.function.yields.empty()) {
         report(DiagnosticCode::InvalidOperandType, node,
-               "`yield` is only allowed inside a value if, else block or loop",
+               body_.function.current != nullptr && body_.function.current->isDefer
+                   ? "`yield` cannot leave a `defer` block"
+                   : "`yield` is only allowed inside a value if, else block or loop",
                "use `return` to leave the function");
         if (!node.children.empty())
             check_.expressions.checkValue(*node.children[0], Ty::Error);

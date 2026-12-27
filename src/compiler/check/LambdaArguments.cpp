@@ -77,6 +77,36 @@ Ty CallChecker::checkLambda(const SyntaxNode &node) {
     return record(node, Ty::functionOf(info.returnType, info.parameters));
 }
 
+// `defer` (DECISIONS.md K-189): the body is a `void` function without parameters that reaches the
+// outer names like a lambda does. It runs later, so what it assigns does not count here.
+void CallChecker::checkDefer(const SyntaxNode &node) {
+    if (body_.function.current != nullptr && body_.function.current->isDefer)
+        report(DiagnosticCode::NotSupportedYet, node,
+               "a `defer` cannot be written inside a `defer`",
+               "write the two one after the other; they run in reverse order");
+    if (body_.lockDepth > 0)
+        report(DiagnosticCode::NotSupportedYet, node, "`defer` cannot be written inside `lock`",
+               "the lock is released at the end of the block anyway");
+    auto owned = std::make_unique<FunctionInfo>();
+    FunctionInfo &info = *owned;
+    info.isLambda = true;
+    info.isDefer = true;
+    info.node = &node;
+    info.module = module_;
+    info.name = body_.function.current != nullptr ? body_.function.current->name : "defer";
+    info.returnType = Ty::Void;
+    program_.lambdaInfos[&node] = &info;
+    program_.lambdas.push_back(std::move(owned));
+
+    FunctionFrame outer = std::exchange(body_.function, FunctionFrame{&info});
+    body_.lambdas.push_back({&info, body_.scopes.size(), false, outer.current});
+    std::vector<bool> before = check_.scopes.assignmentState();
+    check_.flow.checkBlock(*node.children[2], true);
+    check_.scopes.restoreAssignments(before);
+    body_.lambdas.pop_back();
+    body_.function = std::move(outer);
+}
+
 // `check(v)` where `check` is a function-typed parameter (or a capture of one).
 Ty CallChecker::checkLocalCall(const SyntaxNode &node, const Symbol &symbol) {
     record(*node.children[0], symbol.type);

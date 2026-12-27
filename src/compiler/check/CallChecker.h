@@ -29,6 +29,7 @@ class CallChecker : private CheckerPart {
     Ty checkGenericCall(const frontend::SyntaxNode &node, const FunctionInfo &target,
                         const Ty *receiver = nullptr, const std::vector<Ty> *written = nullptr);
     Ty checkLambda(const frontend::SyntaxNode &node);
+    void checkDefer(const frontend::SyntaxNode &node);
     // `new Box(7)` of a generic class without written type arguments (DECISIONS.md L-7.7). Nothing:
     // the constructor does not take these arguments, and the caller goes on as for a written type.
     std::optional<Ty> checkInferredNew(const frontend::SyntaxNode &node, StructInfo &generic);

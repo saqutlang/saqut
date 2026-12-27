@@ -104,7 +104,11 @@ struct GreenThread {
     const void *spawnSite = nullptr;
     void *tsanFiber = nullptr; // ThreadSanitizer builds only (tsan.h)
     std::vector<void *> held;  // what the running frames own (held.cpp)
-    ForeignFrame foreign;      // the `extern` call being prepared (foreign_call.cpp)
+    // the `defer`s reached and not yet run, the latest last, and when a panic stops waiting for
+    // them (0: no panic); runtime/defer.cpp
+    std::vector<std::pair<void (*)(void *), void *>> deferred;
+    int64_t panicDeadline = 0;
+    ForeignFrame foreign; // the `extern` call being prepared (foreign_call.cpp)
 };
 static_assert(offsetof(GreenThread, isolate) == 8 && offsetof(GreenThread, preempt) == 16 &&
                   offsetof(GreenThread, savedStackPointer) == 32 &&

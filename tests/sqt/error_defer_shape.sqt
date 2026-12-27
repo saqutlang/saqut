@@ -1,0 +1,7 @@
+// Only a call or a block follows `defer`.
+int main() {
+    let x : int = 1;
+    defer x + 1;
+    return 0;
+}
+// ERROR: error_defer_shape.sqt:4:11: error: `defer` takes a call or a block [UnexpectedToken]

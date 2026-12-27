@@ -62,6 +62,13 @@ void ScopeEmitter::popScope() {
     state_.scopes.pop_back();
 }
 
+bool ScopeEmitter::hasDeferred(size_t fromDepth) const {
+    for (size_t i = fromDepth; i < state_.scopes.size(); ++i)
+        if (!state_.scopes[i].deferred.empty())
+            return true;
+    return false;
+}
+
 // Rules 7, 8, 12: release the reference locals of scopes[fromDepth..], innermost scope and latest
 // declaration first. Only locals that were already declared are in the lists, so a not-yet-declared
 // slot is never released.
@@ -70,6 +77,11 @@ void ScopeEmitter::releaseScopes(size_t fromDepth) {
         // a `lock` scope: its values are released while the lock is held; the mutex itself, when
         // the block holds a reference of it (the first of the scope), after the unlock
         const Scope &scope = state_.scopes[i];
+        // latest first; before the locals go (mutation 1336: in the order written)
+        for (size_t k = scope.deferred.size(); k-- > 0;) {
+            size_t at = compilerMutation() == 1336 ? scope.deferred.size() - 1 - k : k;
+            lambdas_.runDeferred(scope.deferred[at]);
+        }
         hir::Value *next = locks_.unlockValue(scope);
         const auto &references = scope.references;
         size_t after = next != nullptr && scope.unlock.ownsMutex ? 1 : 0;

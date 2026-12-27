@@ -11,6 +11,7 @@ using frontend::SyntaxNode;
 bool mayLeaveEarly(const SyntaxNode &node) {
     switch (node.kind) {
     case NodeKind::Lambda:
+    case NodeKind::Defer:
         return false; // its body runs later and leaves only itself
     case NodeKind::Propagate:
         return true;

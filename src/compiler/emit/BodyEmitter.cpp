@@ -131,6 +131,8 @@ void BodyEmitter::bindSignature(const PendingBody &body, FunctionInfo &info) {
             state_.scopes.back().names[info.captures[i].name] = {
                 nullptr, context_.concrete(info.captures[i].type), static_cast<int>(i),
                 state_.shape->cells[i]};
+        if (state_.shape->self != Ty::Error)
+            state_.selfCapture = static_cast<int>(info.captures.size());
     }
     scopes_.pushScope();
     for (size_t i = 0; i < info.parameters.size(); ++i)

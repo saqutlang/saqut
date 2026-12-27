@@ -1,0 +1,11 @@
+// `exit` ends the program at once: no `defer` runs.
+import { exit } from "process";
+
+int main() {
+    defer print("never");
+    print("before");
+    exit(3);
+    return 0;
+}
+// OUTPUT: before
+// EXIT: 3
