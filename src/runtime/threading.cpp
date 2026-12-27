@@ -5,6 +5,7 @@
 #include "runtime/blocking.h"
 #include "runtime/config.h"
 #include "runtime/cycles.h"
+#include "runtime/defer.h"
 #include "runtime/graph.h"
 #include "runtime/lab/Hooks.h"
 #include "runtime/resources.h"
@@ -387,14 +388,13 @@ void rt_join(int64_t id) {
         target->joiners.push_back(currentRef());
     }
     while (target->id.load() == id)
-        rt_park();
+        parkForPeer();
 }
 
 void rt_sleep(int64_t milliseconds) {
     if (milliseconds <= 0)
         return rt_yield();
-    currentThread()->wakeAtNanos = nowNanos() + milliseconds * 1000000ll;
-    switchToScheduler(SwitchReason::Sleep);
+    sleepWithinPanic(nowNanos() + milliseconds * 1000000ll);
 }
 
 bool rt_thread_alive(int64_t id) {

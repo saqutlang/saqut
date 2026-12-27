@@ -8,6 +8,7 @@
 #include "runtime/RuntimeFunctions.h"
 #include "runtime/config.h"
 #include "runtime/cycles.h"
+#include "runtime/defer.h"
 #include "runtime/handle.h"
 #include "runtime/isolate.h"
 #include "runtime/lab/Hooks.h"
@@ -84,6 +85,7 @@ bool threadHandlePanic(int32_t code, const char *file, int32_t line, int32_t col
     if (compilerMutation() != 231 || debugChecksEnabled())
         reportThreadPanic(code, file, line, col, thread->spawnSite);
     gThreadPanicked.store(true);
+    runPanicDeferred(code);
     dropCallbackGroup(thread->isolate); // the thread and its callbacks end together (K-120/17)
     abandonCurrentThread(true);
 }

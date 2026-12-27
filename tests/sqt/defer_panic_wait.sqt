@@ -1,0 +1,15 @@
+// A body that waits for what never comes does not hang a panic: after the limit the rest is
+// skipped and the panic ends as it would have.
+int main() {
+    let never : channel<int> = channel<int>(0);
+    defer print("skipped");
+    defer {
+        print("waiting");
+        print(never.receive() ?? 0);
+    }
+    let none : int[] = [];
+    return none[0];
+}
+// OUTPUT: waiting
+// PANIC: array index out of bounds
+// STDERR: was still waiting

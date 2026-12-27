@@ -1,0 +1,38 @@
+// A panic runs the `defer`s before it closes what the thread still has open: the last words go out
+// over the thread's own connection.
+import { tcpListen, tcpConnect, Connection, Listener } from "net";
+import { encode, decode } from "utf8";
+
+void talk(port : int) {
+    let client : Connection = tcpConnect("127.0.0.1", port, 5000) catch e { return; };
+    defer {
+        client.write(encode("bye")) catch e { print(e.message); };
+    }
+    let none : int[] = [];
+    print(none[0]);
+}
+
+Result<void> run() {
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    defer server.close();
+    spawn talk(server.port);
+    let peer : Connection = (server.accept()?) else { return Error("no peer"); };
+    defer peer.close();
+    let heard : byte[] = [];
+    while (true) {
+        let part : byte[] = peer.read(16)?;
+        if (part.length == 0) {
+            break;
+        }
+        heard = heard.concat(part);
+    }
+    print(decode(heard)?);
+    return;
+}
+
+int main() {
+    run() catch e { print(e.message); };
+    return 0;
+}
+// OUTPUT: bye
+// STDERR: array index out of bounds
