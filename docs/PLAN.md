@@ -408,9 +408,9 @@ Modül sayfaları bir fonksiyonun ne aldığını ve ne verdiğini tam yazmıyor
 
 ## Kullanıcının öncelikleri (2026-12-27; güncel sıra budur)
 
-Hepsi `2.0.1` dalına birleşir (K-189).
+Hepsi `2.0.2` dalına birleşir (K-193).
 
-1. **Laboratuvar (Profiling sayfası), bitti:** `tui` dalındaki iş `2.0.1`'e girer; adımlar yukarıdaki "Laboratuvar" maddesinde.
+1. **Laboratuvar (Profiling sayfası), bitti:** `tui` dalındaki iş `2.0.2`'e girer; adımlar yukarıdaki "Laboratuvar" maddesinde.
 2. **Formatter, bitti:** tek stil, ayar yok; örnek `pseudo/` (K-187). Oradaki 66 dosyadan çıkan düzen:
    - 4 boşluk girinti, sekme yok; `{` satır sonunda, `} else {` aynı satırda; `if (`, `for (`, `while (`, `switch (` boşlukla.
    - `ad : Tip` (iki yanda boşluk), virgülden sonra boşluk, işleçlerin iki yanında boşluk; `import { a, b }` boşluklu, struct değeri `{x = 1, y = 2}` bitişik.
