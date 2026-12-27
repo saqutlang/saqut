@@ -24,6 +24,8 @@ double rt_math_floor(double value) {
 
 double rt_math_ceil(double value) {
     stackHeadroom();
+    if (compilerMutation() == 1438) // mutation 1438: `ceil` rounds down
+        return std::floor(value);
     return std::ceil(value);
 }
 
@@ -32,6 +34,8 @@ double rt_math_round(double value) {
     stackHeadroom();
     if (compilerMutation() == 383) // mutation 383: halves go up
         return std::floor(value + 0.5);
+    if (compilerMutation() == 1439) // mutation 1439: `round` cuts the fraction
+        return std::trunc(value);
     return std::round(value);
 }
 

@@ -3,6 +3,8 @@
 import glob
 import os
 import pathlib
+import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -307,6 +309,193 @@ class LspTest(unittest.TestCase):
             "context": context})["result"]
         # a list that names more than it shows (`isIncomplete`) comes as an object
         return result["items"] if isinstance(result, dict) else result
+
+    OPTIONAL = [
+        "class Request {",
+        "    public size : int;",
+        "    private secret : int;",
+        "    public Request(size : int) { this.size = size; this.secret = 0; }",
+        "    public int read(max : int) { return max; }",
+        "    private void hide() {}",
+        "    public string toString() { return \"r\"; }",
+        "}",
+        "struct Point { x : int; y : int; }",
+        "int main() {",
+        "    let e : opt<Request> = null;",
+        "    let p : opt<Point> = null;",
+        "    let s : opt<string> = null;",
+        "    let a : opt<int[]> = null;",
+        "    let m : opt<mutex<int>> = null;",
+    ]
+
+    def members(self, typed, name="o.sqt"):
+        """The labels after `typed`, the only statement behind the declarations of OPTIONAL."""
+        lines = self.OPTIONAL + ["    " + typed, "    return 0;", "}", ""]
+        uri = self.open(name, "\n".join(lines))
+        items = self.complete(uri, len(self.OPTIONAL), 4 + len(typed))
+        return [i["label"] for i in items]
+
+    def test_an_opt_offers_the_members_of_what_it_holds(self):
+        labels = self.members("e.")
+        for name in ("size", "read", "toString"):
+            self.assertIn(name, labels)
+        self.assertNotIn("secret", labels)
+        self.assertNotIn("hide", labels)
+        self.assertEqual(len(labels), len(set(labels)), labels)
+
+    def test_an_opt_member_after_a_typed_letter(self):
+        self.assertIn("read", self.members("e.r"))
+
+    def test_an_opt_struct_string_array_and_mutex(self):
+        self.assertEqual(sorted(self.members("p.", "p.sqt")), ["x", "y"])
+        text = self.members("s.", "s.sqt")
+        for name in ("length", "byteLength", "trim", "toString"):
+            self.assertIn(name, text)
+        array = self.members("a.", "a.sqt")
+        for name in ("length", "push", "toString"):
+            self.assertIn(name, array)
+        self.assertEqual(len(array), len(set(array)), array)
+        self.assertEqual(self.members("m.", "m.sqt"), [])
+
+    def test_an_opt_of_an_opt(self):
+        lines = ["struct Point { x : int; }", "int main() {",
+                 "    let p : opt<opt<Point>> = null;", "    p.", "}", ""]
+        uri = self.open("oo.sqt", "\n".join(lines))
+        # `opt<opt<T>>` is looked through as far as it goes
+        self.assertIn("x", [i["label"] for i in self.complete(uri, 3, 6, ".")])
+
+    def test_signature_and_hover_through_an_opt(self):
+        lines = self.OPTIONAL + ["    e.read(1);", "    return 0;", "}", ""]
+        uri = self.open("h.sqt", "\n".join(lines))
+        number = len(self.OPTIONAL)
+        help = self.server.request("textDocument/signatureHelp", {
+            "textDocument": {"uri": uri}, "position": {"line": number, "character": 11}})["result"]
+        self.assertIn("read(max : int)", str(help))
+        where = {"textDocument": {"uri": uri}, "position": {"line": number, "character": 7}}
+        hover = self.server.request("textDocument/hover", where)["result"]
+        self.assertIn("read(max : int)", str(hover))
+
+    def test_the_opt_hint_only_for_a_member_of_what_it_holds(self):
+        lines = self.OPTIONAL + ["    print(e.size);", "    print(e.nothing);",
+                                 "    print(e.secret);", "    return 0;", "}", ""]
+        uri = self.open("n.sqt", "\n".join(lines))
+        found = self.server.wait_for(uri, some)
+        messages = {d["range"]["start"]["line"] - len(self.OPTIONAL): d["message"]
+                    for d in found if "has no member" in d["message"]}
+        self.assertIn("const value : Request = e else { ... };", messages[0])
+        self.assertNotIn("take it out", messages[1])
+        self.assertNotIn("take it out", messages[2])
+
+    def after_dot(self, name, lines, line):
+        """The labels at the end of `lines[line]`, which ends with a `.`."""
+        uri = self.open(name, "\n".join(lines))
+        return [i["label"] for i in self.complete(uri, line, len(lines[line]), ".")]
+
+    HELD = [
+        "class Page {",
+        "    public size : int;",
+        "    public Page() { this.size = 0; }",
+        "    public int read(max : int) { return max; }",
+        "    public Result<Page> next() { return new Page(); }",
+        "}",
+        "Result<Page> get() { return new Page(); }",
+        "Result<opt<Page>> maybe() { return null; }",
+        "Result<void> run() { return; }",
+    ]
+
+    def test_a_result_offers_the_members_of_what_it_holds(self):
+        cases = {"r.sqt": "    let r : Result<Page> = get(); r.",
+                 "c.sqt": "    get().",
+                 "m.sqt": "    let p : Page = new Page(); p.next().",
+                 "o.sqt": "    maybe()."}
+        for name, typed in cases.items():
+            lines = self.HELD + ["void main() {", typed, "}", ""]
+            labels = self.after_dot(name, lines, len(self.HELD) + 1)
+            for member in ("size", "read", "next"):
+                self.assertIn(member, labels, typed)
+        lines = self.HELD + ["void main() {", "    run().", "}", ""]
+        self.assertEqual(self.after_dot("v.sqt", lines, len(self.HELD) + 1), [])
+
+    def test_signature_hover_and_hint_through_a_result(self):
+        lines = self.HELD + ["void main() {", "    get().read(1);", "}", ""]
+        uri = self.open("h.sqt", "\n".join(lines))
+        number = len(self.HELD) + 1
+        help = self.server.request("textDocument/signatureHelp", {
+            "textDocument": {"uri": uri}, "position": {"line": number, "character": 15}})["result"]
+        self.assertIn("read(max : int)", str(help))
+        where = {"textDocument": {"uri": uri}, "position": {"line": number, "character": 11}}
+        hover = self.server.request("textDocument/hover", where)["result"]
+        self.assertIn("read(max : int)", str(hover))
+        found = self.server.wait_for(uri, some)
+        self.assertIn("const value : Page = ... catch e { ... };", str(found))
+
+    def test_members_of_a_variable_without_a_value(self):
+        declared = {"s.sqt": ("struct Point { x : int; }", "Point", "x"),
+                    "k.sqt": ("class Box { public x : int; public Box() { this.x = 1; } }",
+                              "Box", "x"),
+                    "t.sqt": ("", "string", "length")}
+        for name, (before, type, member) in declared.items():
+            lines = [before, "int main() {", "    let h : " + type + ";", "    h.", "}", ""]
+            self.assertIn(member, self.after_dot(name, lines, 3), name)
+
+    def test_members_of_a_field_read_too_early(self):
+        lines = ["class Box { public x : int; public Box() { this.x = 1; } }", "class Holder {",
+                 "    public box : Box;", "    public Holder() {", "        this.box.",
+                 "    }", "}", ""]
+        self.assertIn("x", self.after_dot("f.sqt", lines, 4))
+
+    def test_signature_of_a_method_of_a_variable_without_a_value(self):
+        lines = ["class Box { public int read(max : int) { return max; } }", "int main() {",
+                 "    let h : Box;", "    h.read(", "}", ""]
+        uri = self.open("sh.sqt", "\n".join(lines))
+        help = self.server.request("textDocument/signatureHelp", {
+            "textDocument": {"uri": uri}, "position": {"line": 3, "character": 11}})["result"]
+        self.assertIn("read(max : int)", str(help))
+
+    def test_half_written_declarations_keep_the_server_up(self):
+        for number, text in enumerate(("export const", "export let", "export", "export class X { public",
+                                       "export int f(")):
+            uri = self.open("half%d.sqt" % number, text)
+            self.complete(uri, 0, len(text))
+            self.server.alive()
+
+    def test_every_cut_of_a_file_keeps_the_server_up(self):
+        text = "\n".join([
+            "export const limit : int = 3;", "export let seen : bool = false;",
+            "export struct Point { x : int; y : int; }", "export enum Color { Red, Green = 2 }",
+            "export interface Named { string name(); }",
+            "export class Box<T> extends Base implements Named { public static const size : int = 1;",
+            "    private v : T; public Box(v : T) { super(); this.v = v; } public string name() { return \"b\"; } }",
+            'extern optional "libz.so.1" as zlib { c_ulong compressBound(n : c_ulong); }',
+            "export Result<opt<Point>> find(all : int[], f : function<int, int>) {",
+            "    for (const n : int in all) { switch (n) { case 1: break; default: continue; } }",
+            "    let p : Point = { x = 1, y = 2 }; return p; }",
+            "int main() { const b : Box<int> = new Box<int>(1); print(b.name()); return 0; }", ""])
+        uri = self.open("cut.sqt", "")
+        ends = [found.end() for found in re.finditer(r"\w+|[^\w\s]", text)]
+        started = time.time()
+        for version, end in enumerate(ends, start=2):
+            part = text[:end]
+            self.server.change(uri, version, part)
+            line = part.count("\n")
+            column = len(part) - part.rfind("\n") - 1
+            self.complete(uri, line, column)
+            self.server.request("textDocument/hover", {
+                "textDocument": {"uri": uri},
+                "position": {"line": line, "character": max(0, column - 1)}})
+        self.server.alive()
+        self.assertLess(time.time() - started, 60)
+
+    def test_a_crash_says_where_it_was(self):
+        uri = self.open("c.sqt", GOOD)
+        self.server.request("textDocument/hover", {
+            "textDocument": {"uri": uri}, "position": {"line": 0, "character": 4}})
+        self.server.process.send_signal(signal.SIGSEGV)
+        self.assertEqual(self.server.process.wait(timeout=20), -signal.SIGSEGV)
+        report = self.server.errors()
+        self.assertRegex(report, r"saqut lsp \S+ crashed: SIGSEGV")
+        self.assertIn("while handling: textDocument/hover " + uri + ", line 1 column 5", report)
+        self.assertIn("stack:\n", report)
 
     def test_completion_trigger_characters(self):
         provider = self.server.capabilities["completionProvider"]

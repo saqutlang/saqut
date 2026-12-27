@@ -247,9 +247,10 @@ std::optional<Ty> CallChecker::textMethodType(Ty type) {
         std::optional<Ty> held = textMethodType(inner);
         return held == Ty::String ? held : std::nullopt;
     }
+    int arguments = body_.callArguments; // of the call this question is asked for
     body_.callArguments = 0;
     FunctionInfo *member = standard_.standardMemberFor(type, "toString");
-    body_.callArguments = -1;
+    body_.callArguments = arguments;
     if (member == nullptr)
         return std::nullopt;
     // the one generic `toString` is that of the arrays, and it gives a string

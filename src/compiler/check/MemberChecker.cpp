@@ -219,6 +219,8 @@ MemberChecker::MemberLookup MemberChecker::valueMemberLookup(const SyntaxNode &n
             lookup.similar = memberName;
         }
     }
+    if (!lookup.member) // while every member still counts, whatever it takes
+        lookup.takeOut = heldMemberHint(object, base, name);
     body_.callArguments = arguments;
     lookup.owner = "`" + tyName(base) + "`";
     return lookup;
@@ -244,6 +246,8 @@ std::optional<MemberSignature> MemberChecker::acceptMember(const SyntaxNode &nod
         if (name == "toString" && lookup.owner.rfind("`opt<", 0) == 0)
             hint = "an opt has a `toString` when what it holds has a public one: test it for "
                    "`null` first";
+        else if (!lookup.takeOut.empty())
+            hint = lookup.takeOut;
         report(DiagnosticCode::UndefinedName, node, lookup.owner + " has no member `" + name + "`",
                hint);
         return std::nullopt;

@@ -13,9 +13,14 @@
 | `saqut fmt` `share [1, 2]` ve `defer (f)()` arasındaki boşluğu korur | eskiden `share[1, 2]` | dalda, birleşmedi | anlatılmaz |
 | `static` fonksiyon ve `static const` (K-188) | `Color.black()`, `Color.max`, `Box<int>.empty()`; `private` kurucu artık kullanılabilir | dalda, birleşmedi | classes, coming-from (bu depoda yazıldı; site deposuna işlenecek) |
 | Kod biçimlendirici (K-187) | `saqut fmt app.sqt`, `saqut fmt klasör`, `saqut fmt --check`; editörde Format Document | dalda, birleşmedi | cli (yazıldı) |
-| `check` ve `run`: kullanılmayan kod uyarıları (K-186) | okunmayan yerel, kullanılmayan `import`, erişilemeyen kod; editörde soluk | dalda, birleşmedi | cli (yazıldı) |
-| `check` LLVM iyileştirmesine kadar derler; döngü notu (K-186) | `note: \`totals.step\` is read from memory again on every turn of this loop`; `run` da gösterir | dalda, birleşmedi | cli (yazıldı) |
+| `check` ve `build`: kullanılmayan kod uyarıları (K-186) | okunmayan yerel, kullanılmayan `import`, erişilemeyen kod; editörde soluk | dalda, birleşmedi | cli (yazıldı) |
+| `check` LLVM iyileştirmesine kadar derler; döngü notu (K-186) | `note: \`totals.step\` is read from memory again on every turn of this loop` | dalda, birleşmedi | cli (yazıldı) |
 | `saqut lint` (K-186) | `saqut lint app.sqt`, `saqut lint klasör` | dalda, birleşmedi | cli (yazıldı) |
+| Editör `opt<T>` ve `Result<T>` değerinde `T`'nin üyelerini de önerir; `check`'in hatası ipucu verir | `e.` yazınca `HttpExchange` üyeleri; değer önce `const value : T = e else { … };` ile alınır | dalda, birleşmedi | anlatılmadı |
+| `saqut <dosya>`, `run` ve `exec` uyarı basmaz (K-195) | ekranda yalnız program çıktısı, panic ve hata; `check` ve `build` uyarır | dalda, birleşmedi | cli, errors (depodaki sayfalar yazıldı; site deposuna işlenecek) |
+| Dil sunucusu çökünce nedenini yazar; yarım `export` bildirimi artık çökertmez (eklenti 0.2.6) | Output penceresinde sürüm, sinyal, işlenen istek, belge, imleç ve yığın izi; yalnız duran `true` satırı yok | dalda, birleşmedi | editor-setup: anlatılmadı |
+| `math`: `floor`, `ceil`, `round` `long` döndürür (K-196). **Eski kodu bozar** | `let d : double = floor(x)` derlenmez: `floor(x) as double`; `int` için `floor(x) as int` | dalda, birleşmedi | math (bu depoda yazıldı; site deposuna işlenecek) |
+| Değer atanmadan okunan değişkende ve alanda üyeler yine önerilir | `let h : HttpResponse; h.` (hata aynen kalır) | dalda, birleşmedi | anlatılmadı |
 
 ## 2.0.0 (2026-12-27)
 

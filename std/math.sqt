@@ -96,10 +96,23 @@ export double sqrt(n : double) {
 
 export double pow(base : double, exponent : double) : rt_math_pow from "runtime";
 
-// The next whole number down, up, and the nearest one (halves away from zero, as `as<round>`).
-export double floor(n : double) : rt_math_floor from "runtime";
-export double ceil(n : double) : rt_math_ceil from "runtime";
-export double round(n : double) : rt_math_round from "runtime";
+double mathFloor(n : double) : rt_math_floor from "runtime";
+double mathCeil(n : double) : rt_math_ceil from "runtime";
+double mathRound(n : double) : rt_math_round from "runtime";
+
+// The next whole number down, up, and the nearest one (halves away from zero, as `as<round>`),
+// as a `long` (K-196). A value outside `long` gives the nearest limit, NaN gives 0, as `as long`.
+export long floor(n : double) {
+    return mathFloor(n) as long;
+}
+
+export long ceil(n : double) {
+    return mathCeil(n) as long;
+}
+
+export long round(n : double) {
+    return mathRound(n) as long;
+}
 
 export const PI : double = 3.141592653589793;
 export const E : double = 2.718281828459045;
@@ -164,7 +177,8 @@ export double hypot(a : double, b : double) : rt_math_hypot from "runtime";
 
 // ---- parts of a number
 
-// The whole part: the fraction is cut off (towards zero).
+// The whole part: the fraction is cut off (towards zero). The result stays a `double`; for a whole
+// number as `long` write `n as long`, which cuts too.
 export double trunc(n : double) : rt_math_trunc from "runtime";
 
 // The fraction, with the sign of `n`: fract(-1.25) is -0.25; 0 for an infinity.

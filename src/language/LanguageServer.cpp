@@ -1,6 +1,7 @@
 // The message loop, the lifecycle and the document notifications.
 #include "language/LanguageServer.h"
 
+#include "language/CrashReport.h"
 #include "language/Uri.h"
 #include "support/CompilerMutation.h"
 
@@ -35,6 +36,7 @@ bool isQuery(llvm::StringRef method) {
 
 int runLanguageServer() {
     std::signal(SIGPIPE, SIG_IGN);
+    installCrashReport();
     int output = ::dup(STDOUT_FILENO);
     if (output < 0 || ::dup2(STDERR_FILENO, STDOUT_FILENO) < 0) {
         std::fprintf(stderr, "saqut lsp: cannot set up the output\n");
@@ -67,6 +69,7 @@ int LanguageServer::run() {
         if (!message) {
             if (ended)
                 break;
+            rememberWork("checking documents for diagnostics");
             flush();
             continue;
         }
@@ -102,6 +105,7 @@ void LanguageServer::dispatch(const json::Object &message) {
     const json::Object *params = message.getObject("params");
     if (!params)
         params = &kNoParams;
+    rememberMessage(*method, params);
     try {
         if (id)
             handleRequest(*id, *method, *params);

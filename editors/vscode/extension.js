@@ -3,7 +3,7 @@
 'use strict';
 const path = require('path');
 const vscode = require('vscode');
-const { LanguageClient } = require('vscode-languageclient/node');
+const { CloseAction, LanguageClient } = require('vscode-languageclient/node');
 const { findExecutable } = require('./executable');
 
 let client = null;
@@ -26,6 +26,15 @@ function executableOrExplain() {
   return found;
 }
 
+// What the library does after the server ends, said in words.
+function explainClosed(result) {
+  if (result.action !== CloseAction.Restart) return result;
+  return {
+    ...result,
+    message: 'the saQut language server stopped unexpectedly and is being restarted; the lines above say where',
+  };
+}
+
 async function startClient() {
   const command = executableOrExplain();
   if (!command) return;
@@ -40,7 +49,16 @@ async function startClient() {
       ],
       synchronize: { fileEvents: watcher },
       outputChannel: output,
+      errorHandler: {
+        error: (...failure) => standardHandling.error(...failure),
+        closed: async () => explainClosed(await standardHandling.closed()),
+      },
     });
+  const standardHandling = next.createDefaultErrorHandler();
+  // vscode-languageclient 9 passes a flag as the data of its "connection closed" line, which
+  // then stands alone in the output as "true"
+  const info = next.info.bind(next);
+  next.info = (message, data, notify) => info(message, typeof data === 'boolean' ? undefined : data, notify);
   try {
     await next.start();
     client = next;

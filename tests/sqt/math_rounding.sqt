@@ -6,16 +6,20 @@
 // OUTPUT: 3
 // OUTPUT: -3
 // OUTPUT: -1
-// OUTPUT: -0
 // OUTPUT: 0
-// OUTPUT: -0
-// OUTPUT: nan
-// OUTPUT: nan
-// OUTPUT: inf
-// OUTPUT: -inf
+// OUTPUT: 0
+// OUTPUT: 0
+// OUTPUT: 0
+// OUTPUT: 0
+// OUTPUT: 9223372036854775807
+// OUTPUT: -9223372036854775808
 // OUTPUT: 9007199254740992
 // OUTPUT: 4503599627370498
-// OUTPUT: 1e+21
+// OUTPUT: 9223372036854775807
+// OUTPUT: -9223372036854775808
+// OUTPUT: 9223372036854775807
+// OUTPUT: 9007199254740994
+// OUTPUT: 7
 // OUTPUT: -3
 // OUTPUT: -3
 // OUTPUT: 1024
@@ -27,9 +31,15 @@
 // OUTPUT: inf
 // OUTPUT: 3.141592653589793
 // OUTPUT: 2.718281828459045
-import { pow, floor, ceil, round, PI, E } from "math";
+// OUTPUT: -0
+// OUTPUT: -2
+import { pow, floor, ceil, round, trunc, PI, E } from "math";
 
 void show(value : double) {
+    print(value as string);
+}
+
+void whole(value : long) {
     print(value as string);
 }
 
@@ -37,25 +47,32 @@ int main() {
     let zero : double = 0.0;
     let nan : double = zero / zero;
     let inf : double = 1.0 / zero;
-    show(floor(2.5));
-    show(ceil(2.5));
-    show(floor(-2.5));
-    show(ceil(-2.5));
-    show(round(2.5));
-    show(round(-2.5));
-    show(round(-0.5));
-    show(round(-0.4));
-    show(round(0.49999999999999994));
-    show(ceil(-0.5));
-    show(floor(nan));
-    show(round(nan));
-    show(ceil(inf));
-    show(round(-inf));
+    whole(floor(2.5));
+    whole(ceil(2.5));
+    whole(floor(-2.5));
+    whole(ceil(-2.5));
+    whole(round(2.5));
+    whole(round(-2.5));
+    whole(round(-0.5));
+    whole(round(-0.4));
+    whole(round(0.49999999999999994));
+    whole(ceil(-0.5));
+    whole(floor(nan));
+    whole(round(nan));
+    whole(ceil(inf));
+    whole(round(-inf));
     let big : double = 9007199254740993.0;
-    show(round(big));
-    show(floor(4503599627370497.5));
-    show(round(1000000000000000000000.0));
-    print(round(-2.5) as<round> int);
+    whole(round(big));
+    whole(floor(4503599627370497.5));
+    whole(round(1000000000000000000000.0));
+    whole(floor(-1000000000000000000000.0));
+    // the limits of `long`: 2^63 is just past it
+    whole(ceil(9223372036854775807.0));
+    // above 2^53 every double is whole and is kept exactly
+    whole(floor(9007199254740994.0));
+    let small : int = floor(7.9) as int;
+    print(small);
+    print(round(-2.5) as int);
     print(-2.5 as<round> int);
     show(pow(2.0, 10.0));
     show(pow(2.0, -1.0));
@@ -69,5 +86,8 @@ int main() {
     show(pow(10.0, 400.0));
     show(PI);
     show(E);
+    // `trunc` stays a double, with the sign of zero
+    show(trunc(-0.5));
+    show(trunc(-2.7));
     return 0;
 }

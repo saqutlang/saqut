@@ -94,8 +94,11 @@ void noteLibraries(const compiler::TypedProgram &program, std::vector<std::strin
 } // namespace
 
 // Each diagnostic is printed against the file its span points into.
-void printDiagnostics(const frontend::DiagnosticSink &sink, const compiler::SourceSet &sources) {
+void printDiagnostics(const frontend::DiagnosticSink &sink, const compiler::SourceSet &sources,
+                      bool errorsOnly) {
     for (const frontend::Diagnostic &diagnostic : sink.diagnostics()) {
+        if (errorsOnly && diagnostic.severity == frontend::Severity::Warning)
+            continue;
         const frontend::SourceFile *file = sources.fileById(diagnostic.span.file);
         if (file == nullptr)
             file = sources.fileById(0);
@@ -127,7 +130,9 @@ int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
     }
     compiler::CheckOptions options;
     // mutation 572: every command warns
-    options.warnings = warnings != CheckerWarnings::Hidden || compilerMutation() == 572;
+    bool errorsOnly = warnings == CheckerWarnings::ErrorsOnly;
+    options.warnings =
+        (warnings != CheckerWarnings::Hidden && !errorsOnly) || compilerMutation() == 572;
     options.warningsNeedCleanProgram = warnings != CheckerWarnings::Always;
     options.lazyStandard = lazyStandard;
     options.wholeFileSet = checkOnly;
@@ -135,7 +140,7 @@ int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
         StageTimer timer(CompileStage::Check);
         return compiler::checkProgram(loader.takeSources(), std::move(sink), options);
     }();
-    printDiagnostics(checked.diagnostics(), checked.sources());
+    printDiagnostics(checked.diagnostics(), checked.sources(), errorsOnly);
     if (files != nullptr)
         for (const compiler::SourceModule &source : checked.sources().modules)
             if (!source.isStandard)
@@ -151,27 +156,17 @@ int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
         StageTimer timer(CompileStage::Lower);
         module = compiler::emitProgram(checked, internal, forDebugger);
     }
-    printDiagnostics(internal, checked.sources());
+    printDiagnostics(internal, checked.sources(), errorsOnly);
     return module == nullptr ? 1 : 0;
 }
 
 int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, bool timing,
            bool dumpHir, const std::vector<std::string> &arguments) {
     std::unique_ptr<hir::Module> module;
-    // mutation 1019: `run` does not warn
+    // mutation 1436: `run` shows the warnings again
     CheckerWarnings warnings =
-        compilerMutation() == 1019 ? CheckerWarnings::Hidden : CheckerWarnings::IfNoErrors;
-    // LLVM's notes about loops: only in an optimized run, and only for a program that has a place
-    // one could be about, so that every other run compiles as it did
-    std::vector<LoopSite> sites;
-    bool noted = options.optLevel > 0 && !options.debugger &&
-                 compilerMutation() != 1278; // mutation 1278: `run` has no notes
-    auto readSites = [&](const compiler::CheckedProgram &checked) {
-        if (noted)
-            sites = loopSites(checked);
-    };
-    if (int code = sqtCompile(path, module, nullptr, warnings, options.debugger, nullptr, false,
-                              readSites))
+        compilerMutation() == 1436 ? CheckerWarnings::IfNoErrors : CheckerWarnings::ErrorsOnly;
+    if (int code = sqtCompile(path, module, nullptr, warnings, options.debugger))
         return code; // the program never runs when there is a compile error
     if (dumpHir) {
         std::fputs(hir::print(*module).c_str(), stdout);
@@ -184,10 +179,6 @@ int sqtRun(const char *path, const backend::JitOptions &options, bool dumpLIR, b
         std::fflush(stdout);
     }
     backend::JitOptions run = options;
-    if (!sites.empty())
-        run.onRemarks = [&sites](const std::vector<backend::Remark> &remarks) {
-            printLoopNotes(loopNotes(remarks, sites));
-        };
     if (run.perfMap)
         run.perfNames = sourceNames(*module);
     return runModule(*module, run, dumpLIR, timing, arguments);

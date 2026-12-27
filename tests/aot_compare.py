@@ -115,6 +115,16 @@ def comparable(result, several, any_order):
             sorted(err.splitlines()) if several or several_panics else err)
 
 
+def without_warnings(err):
+    """`build` shows a parser warning beside the errors, `run` shows the errors alone (K-195)."""
+    kept, warned = [], False
+    for line in err.splitlines(keepends=True):
+        warned = b": warning: " in line or (warned and line.startswith(b"  hint: "))
+        if not warned:
+            kept.append(line)
+    return b"".join(kept)
+
+
 def compare(saqut, program, scratch):
     """Problems of one program; True if it ran, False if it does not compile, None if left out."""
     text = program.read_text(errors="replace")
@@ -146,7 +156,7 @@ def compare(saqut, program, scratch):
             ran = execute([saqut, "run", str(program)] + mode, text, dict(os.environ))
             if "// ERROR: " not in text:
                 problems.append("build failed: %s" % built.stderr.decode(errors="replace")[:400])
-            elif (built.returncode, built.stderr) != (ran[0], ran[2]) or output.exists():
+            elif (built.returncode, without_warnings(built.stderr)) != (ran[0], ran[2]) or output.exists():
                 problems.append("a compile error differs between build and run")
             return problems, False
         for count in workers:
