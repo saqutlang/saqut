@@ -9,6 +9,7 @@
 #include "driver/HirDriver.h"
 #include "driver/IrCommand.h"
 #include "driver/LabCommand.h"
+#include "driver/LintCommand.h"
 #include "driver/LirDriver.h"
 #include "driver/SqtDriver.h"
 #include "driver/TraceCommand.h"
@@ -232,17 +233,25 @@ int lab(const Request &request) {
                       {request.line.outPath, request.line.livePath}, request.line.programArgs);
 }
 
+// How the code looks (DECISIONS.md K-186); a file or a folder.
+int lint(const Request &request) {
+    std::error_code ignored;
+    if (!request.isSource() && !std::filesystem::is_directory(request.file, ignored))
+        return mistake("lint needs a .sqt file or a folder: saqut lint <file.sqt|folder>");
+    return lintCommand(request.file);
+}
+
 // The commands that work on one file.
 int runFileCommand(const Request &request) {
     const std::string &command = request.command;
     bool known = command == "run" || command == "build" || command == "check" || command == "ir" ||
-                 command == "bench" || command == "exec" || command == "fmt" || command == "lower" ||
-                 command == "lab";
+                 command == "bench" || command == "exec" || command == "fmt" ||
+                 command == "lower" || command == "lab" || command == "lint";
     if (!known) {
         std::fprintf(
             stderr,
             "saqut: unknown command '%s' (run, build, check, ir, bench, fmt, exec, docs, lsp, "
-            "dap, help; %s)\n",
+            "dap, lab, lint, help; %s)\n",
             command.c_str(), kUsageLine);
         return 2;
     }
@@ -268,6 +277,8 @@ int runFileCommand(const Request &request) {
         return inspect(request);
     if (command == "lab")
         return lab(request);
+    if (command == "lint")
+        return lint(request);
     if (isSourceFormat(request))
         return formatCommand(request.file, request.line.checkOnly);
     if (command == "fmt")

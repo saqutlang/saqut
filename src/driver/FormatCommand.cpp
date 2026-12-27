@@ -1,7 +1,8 @@
-// The files of `saqut fmt`: finding them, reading them and replacing them safely. A file that does
-// not change is not touched.
+// `saqut fmt`: the files are formatted and replaced safely. A file that does not change is not
+// touched. Finding and reading them is SourceFiles.cpp.
 #include "driver/FormatCommand.h"
 
+#include "driver/SourceFiles.h"
 #include "format/Formatter.h"
 #include "support/CompilerMutation.h"
 
@@ -11,8 +12,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
@@ -25,45 +24,6 @@ namespace {
 
 constexpr int kNotFormatted = 1;
 constexpr int kFailed = 2;
-
-bool cannot(const std::string &what, const std::string &path, const char *why) {
-    std::fprintf(stderr, "saqut: cannot %s '%s': %s\n", what.c_str(), path.c_str(), why);
-    return false;
-}
-
-// Symbolic links and hidden folders are not followed.
-bool collect(const std::string &folder, std::vector<std::string> &files) {
-    std::error_code error;
-    fs::directory_iterator entries(folder, error);
-    bool complete = true;
-    std::vector<std::string> folders;
-    for (; !error && entries != fs::directory_iterator(); entries.increment(error)) {
-        std::string name = entries->path().filename().string();
-        std::error_code ignored;
-        fs::file_status status = entries->symlink_status(ignored);
-        // mutation 1237: hidden folders are entered
-        if (fs::is_directory(status) && (name.front() != '.' || compilerMutation() == 1237))
-            folders.push_back(entries->path().string());
-        else if (fs::is_regular_file(status) && entries->path().extension() == ".sqt")
-            files.push_back(entries->path().string());
-    }
-    if (error)
-        complete = cannot("read", folder, error.message().c_str());
-    for (const std::string &inner : folders)
-        complete = collect(inner, files) && complete;
-    return complete;
-}
-
-bool readWhole(const std::string &path, std::string &content) {
-    std::error_code error;
-    if (!fs::is_regular_file(path, error))
-        return cannot("read", path, "not a file");
-    std::ifstream in(path, std::ios::binary);
-    if (!in)
-        return cannot("read", path, std::strerror(errno));
-    content.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-    return in.bad() ? cannot("read", path, std::strerror(errno)) : true;
-}
 
 bool writeAll(int descriptor, const std::string &content) {
     size_t done = 0;
@@ -105,7 +65,7 @@ bool replace(const std::string &path, const std::string &content) {
 
 int formatOne(const std::string &path, bool checkOnly) {
     std::string content;
-    if (!readWhole(path, content))
+    if (!readSource(path, content))
         return kFailed;
     format::FormatResult result = format::formatSource(content, path);
     if (!result.ok) {
@@ -124,16 +84,8 @@ int formatOne(const std::string &path, bool checkOnly) {
 } // namespace
 
 int formatCommand(const std::string &path, bool checkOnly) {
-    std::error_code error;
     std::vector<std::string> files;
-    int code = 0;
-    if (fs::is_directory(path, error)) {
-        if (!collect(path, files))
-            code = kFailed;
-        std::sort(files.begin(), files.end());
-    } else {
-        files.push_back(path);
-    }
+    int code = sourceFiles(path, files) ? 0 : kFailed;
     for (const std::string &file : files)
         code = std::max(code, formatOne(file, checkOnly));
     return code;
