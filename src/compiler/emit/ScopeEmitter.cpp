@@ -62,13 +62,6 @@ void ScopeEmitter::popScope() {
     state_.scopes.pop_back();
 }
 
-bool ScopeEmitter::hasDeferred(size_t fromDepth) const {
-    for (size_t i = fromDepth; i < state_.scopes.size(); ++i)
-        if (!state_.scopes[i].deferred.empty())
-            return true;
-    return false;
-}
-
 // Rules 7, 8, 12: release the reference locals of scopes[fromDepth..], innermost scope and latest
 // declaration first. Only locals that were already declared are in the lists, so a not-yet-declared
 // slot is never released.

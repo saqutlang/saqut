@@ -573,8 +573,8 @@ SQ_TSAN=${3:-build-tsan-mutation/saqut}
 # shares its name with an object member   1292 a local does not hide the class   1293 a private
 # static is reachable
 # `defer` (tests/sqt/*defer*): 1331 `return` leaves a body   1332 `?` leaves a body
-# 1333 a panic does not know of a body   1334 a finished body stays listed   1335 the returned value
-# is read after the bodies   1336 bodies run in the order written   1337 a stack overflow runs them
+# 1333 a panic does not know of a body   1334 a finished body stays listed
+# 1336 bodies run in the order written   1337 a stack overflow runs them
 # 1338 a panic runs none   1339 a panic in a body runs it again   1340 a waiting body has no limit
 # 1341 what a `defer` reads can be given away   1342 ... and is taken at its last written use
 # 1343 `saqut fmt` glues `share` to `[` (tests/format)
@@ -587,7 +587,7 @@ SQ_TSAN=${3:-build-tsan-mutation/saqut}
 MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128) $(seq 130 159) 163 165 166 167 168 169 170 171 172 173 180 181 182 183 184 186 187 189 $(seq 192 202) $(seq 205 208) $(seq 211 222) 227 228 $(seq 229 232) $(seq 235 251) $(seq 260 275) $(seq 280 287) $(seq 289 299) $(seq 300 304) $(seq 340 348) $(seq 370 372) 374 450 451 452 $(seq 380 388) $(seq 420 431) 401 402 403 $(seq 405 412) $(seq 460 472) $(seq 500 503) $(seq 510 518) $(seq 520 523) $(seq 530 554) 590 591 $(seq 600 608) $(seq 570 578) $(seq 620 625) $(seq 610 617) $(seq 630 633) $(seq 640 649) $(seq 760 774) $(seq 310 330) $(seq 333 335) 780 781 782 $(seq 784 788) $(seq 700 707) $(seq 720 733) 735 736 $(seq 740 744) $(seq 800 825) $(seq 880 884) 895 896 890 891 $(seq 885 889) $(seq 900 907) $(seq 960 963) $(seq 970 974) $(seq 1010 1014) $(seq 950 959) 965 966 967 968 969 940 941 942 943 944 945 946 947 892 893 894 $(seq 980 983) 975 985 $(seq 986 992) $(seq 994 996) $(seq 830 873) 1000 1001 1002 $(seq 1003 1009) $(seq 1015 1026) $(seq 1040 1044) $(seq 1060 1062) $(seq 480 496) 1110 1111 1112 1114 1115 $(seq 1116 1120) 1121 $(seq 920 936) $(seq 1027 1030) $(seq 1070 1075) $(seq 1080 1101) $(seq 1122 1126) $(seq 1128 1130) $(seq 1131 1169) $(seq 1181 1186) $(seq 1171 1179) 1187 1188 1189 $(seq 1191 1200)" # 129 was never define 1190 $(seq 1231 1243)"
 # one line for each later group: branches that add mutations then merge cleanly
 MUTATIONS+=" $(seq 1290 1293)"
-MUTATIONS+=" $(seq 1331 1343)"
+MUTATIONS+=" $(seq 1331 1334) $(seq 1336 1343)"
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 [ -z "${ONLY:-}" ] || MUTATIONS=$ONLY # ONLY="0 2": just these

@@ -22,7 +22,6 @@ class ScopeEmitter {
     void popScope(); // releases the scope's string locals when control can still reach its end
     // leaves scopes[fromDepth..]: their `defer`s run, then their reference locals are released
     void releaseScopes(size_t fromDepth);
-    bool hasDeferred(size_t fromDepth) const;
 
     void pushScope() { context_.state.scopes.emplace_back(); }
 

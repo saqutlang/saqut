@@ -228,10 +228,6 @@ void StatementEmitter::emitReturn(const SyntaxNode &node) {
         if (value.value->vkind == hir::ValueKind::Var)
             result = counting_.aliasOf(value.type, value.value, "result");
     }
-    // a variable read only now would show what a `defer` wrote into it
-    if (result->vkind == hir::ValueKind::Var && scopes_.hasDeferred(0) &&
-        compilerMutation() != 1335) // mutation 1335: the value is read after the `defer`
-        result = counting_.aliasOf(context_.concrete(state_.info->returnType), result, "result");
     if (compilerMutation() != 7) // mutation 7: return leaks the locals
         scopes_.releaseScopes(0);
     builder_.ret(result);
