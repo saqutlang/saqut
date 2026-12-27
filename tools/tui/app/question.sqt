@@ -2,7 +2,7 @@
 import { InputEvent, Key, MouseAction } from "../input/event.sqt";
 import { Spot } from "../views/spot.sqt";
 import { RUN_CHOICES } from "../views/question.sqt";
-import { Request, Command } from "../data/request.sqt";
+import { Request } from "../data/request.sqt";
 import { Model } from "model.sqt";
 import { Event } from "event.sqt";
 import { Screen } from "screens.sqt";

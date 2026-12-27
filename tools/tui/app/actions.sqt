@@ -1,5 +1,5 @@
 // What a key or a click does.
-import { InputEvent, Key, MouseAction } from "../input/event.sqt";
+import { InputEvent, Key } from "../input/event.sqt";
 import { Tab, outputRows } from "../views/console.sqt";
 import { isFile } from "fs";
 import { Job } from "../data/job_state.sqt";
@@ -8,7 +8,7 @@ import { lineCount, lineAt } from "../data/output_log.sqt";
 import { diagnosticOf, Diagnostic } from "../data/diagnostic.sqt";
 import { startCommand, stopCommand } from "commands.sqt";
 import { onResult, moveResult, openResult, compare } from "bench_actions.sqt";
-import { isSplit, isRunning, consoleBox } from "queries.sqt";
+import { isSplit, consoleBox } from "queries.sqt";
 import { Screen } from "screens.sqt";
 import { scrolledTo, bodyRows, Pane } from "../views/layout.sqt";
 import { Node, NodeKind, toggle, visibleRows, readDirectory } from "../data/tree.sqt";

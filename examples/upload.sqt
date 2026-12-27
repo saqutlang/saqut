@@ -2,7 +2,7 @@
 // http://127.0.0.1:8080/files/photo.jpg`. The file goes to disk piece by piece.
 //     saqut examples/upload.sqt -- [port] [folder]
 
-import { httpListen, textResponse, HttpServer, HttpExchange, HttpHeader, HttpResponse,
+import { httpListen, textResponse, HttpServer, HttpExchange, HttpResponse,
          HttpServerOptions } from "http";
 import { openWrite, renameFile, removeFile, File } from "fs";
 import { args } from "sys";

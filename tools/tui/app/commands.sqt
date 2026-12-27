@@ -8,16 +8,15 @@ import { Job, Phase, newJob } from "../data/job_state.sqt";
 import { Command, Request, commandName, argumentsOf, newRequest, DEFAULT_LEVEL }
     from "../data/request.sqt";
 import { defaultOutput } from "../data/form.sqt";
-import { addLine, appendOutput, finishOutput, lineCount } from "../data/output_log.sqt";
+import { addLine, appendOutput, finishOutput } from "../data/output_log.sqt";
 import { sampleProcess, record, Sample } from "../data/metrics.sqt";
 import { SCRATCH_PREFIXES } from "../data/tree.sqt";
 import { Tab } from "../views/console.sqt";
 import { Pane } from "../views/layout.sqt";
 import { Model } from "model.sqt";
-import { Event, EventKind } from "event.sqt";
+import { Event } from "event.sqt";
 import { forwardOutput, waitForJob } from "sources.sqt";
 import { isRunning, targetFile } from "queries.sqt";
-import { Screen } from "screens.sqt";
 import { DEFAULT_CPU } from "../data/request.sqt";
 import { fileSize } from "fs";
 import { LabTab } from "../data/lab_state.sqt";

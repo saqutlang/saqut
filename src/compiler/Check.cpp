@@ -5,6 +5,7 @@
 #include "compiler/EditorDiagnostics.h"
 
 #include "compiler/TypeChecker.h"
+#include "compiler/check/DeadCode.h"
 #include "compiler/TypeTable.h"
 #include "compiler/Warnings.h"
 
@@ -57,6 +58,9 @@ CheckedProgram checkProgram(SourceSet sources, frontend::DiagnosticSink diagnost
     TypeTable::Use use(*checked.types_);
     TypeChecker checker(checked.diagnostics_, *checked.program_);
     checker.check();
+    // a file that did not parse may hide the very read or use that is looked for
+    if (checked.program_->wantsWarnings && loading == 0)
+        warnDeadCode(*checked.program_);
     if (options.editor)
         checked.diagnostics_ = withoutFollowUps(checked.sources_, checked.diagnostics_, loading);
     if (!checked.program_->warnings.empty() &&

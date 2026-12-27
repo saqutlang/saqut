@@ -43,7 +43,7 @@ void typesAndMembers() {
                                 "int main() {\n"
                                 "  let p : $7Point = {$8x = 1};\n"
                                 "  let c : Color = Color.$9Red;\n"
-                                "  return p.x;\n}\n"}});
+                                "  print(c);\n  return p.x;\n}\n"}});
     CHECK(c.analysis->problems().empty());
     CHECK(jumps(c, 7, 1));
     CHECK(jumps(c, 8, 2));
@@ -157,7 +157,7 @@ void realFiles() {
 // A late local of a `lock` block is forgotten with the block (it was read after it was freed).
 void lateLocalInLock() {
     Case c = load({{"main.sqt", "int main() { let m : mutex<int> = mutex<int>(1);\n"
-                                "  lock (m as v) { let late : int; late = v; }\n"
+                                "  lock (m as v) { let late : int; late = v; print(late); }\n"
                                 "  for (let i : int = 0; i < 2; i += 1) { }\n  return 0; }\n"}});
     CHECK(c.analysis->problems().empty());
 }

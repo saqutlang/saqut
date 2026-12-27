@@ -2,7 +2,7 @@
 import { InputEvent, Key, MouseAction } from "../input/event.sqt";
 import { isInside, scrolledTo, Box } from "../views/layout.sqt";
 import { docsBox, docsRows, listBox } from "../views/docs.sqt";
-import { topicsOf, docsPage, Topic } from "../data/docs.sqt";
+import { topicsOf, docsPage } from "../data/docs.sqt";
 import { Model } from "model.sqt";
 import { Screen } from "screens.sqt";
 import { openMenu, spotAt, numberOf } from "menu_actions.sqt";

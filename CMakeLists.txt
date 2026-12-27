@@ -443,6 +443,8 @@ add_test(NAME sqt-cli COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/sqt_cli.sh
 add_test(NAME std-bodies COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/std_bodies.sh" $<TARGET_FILE:saqut>)
 # the command line: commands, error paths, exit codes
 add_test(NAME cli COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli.sh" $<TARGET_FILE:saqut>)
+# `check`: its warnings and LLVM's notes about loops; `lint`: the look of the code
+add_test(NAME check COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/check.sh" $<TARGET_FILE:saqut>)
 # `extern` blocks against libraries of our own: the whole probe, and a copy that lacks functions
 foreach(copy IN ITEMS full partial)
     set(source probe.c)

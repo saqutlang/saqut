@@ -1,6 +1,6 @@
 // The call tree: how long each function took with what it called, on its own, and waiting.
 import { Frame, drawText, drawClipped, paint } from "../screen/frame.sqt";
-import { TEXT, DIM, BACKGROUND, ACCENT, BORDER, STYLE_BOLD } from "../screen/color.sqt";
+import { TEXT, DIM, BACKGROUND, ACCENT, STYLE_BOLD } from "../screen/color.sqt";
 import { LabState } from "../data/lab_state.sqt";
 import { LabPicture, CallNode } from "../data/lab_picture.sqt";
 import { Column, TreeRow } from "../data/call_tree.sqt";

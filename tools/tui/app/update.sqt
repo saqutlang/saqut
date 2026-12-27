@@ -9,7 +9,7 @@ import { after } from "sources.sqt";
 import { handleInput } from "input.sqt";
 import { reloadFile } from "open_file.sqt";
 import { jobData, jobStreamEnd, jobExit, jobTick } from "commands.sqt";
-import { isRunning, layoutOf } from "queries.sqt";
+import { isRunning } from "queries.sqt";
 import { followOutput, refreshFolder } from "actions.sqt";
 import { SWEEP_TICKS, NO_SWEEP } from "../views/logo.sqt";
 import { receive } from "../data/lsp.sqt";
