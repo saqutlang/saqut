@@ -31,8 +31,8 @@ void switchedOut(GreenThread *thread);
 void switchedIn(GreenThread *thread);
 // The process is about to end: the report is written, once.
 void programEnding();
-// SIGTERM and SIGINT that nothing else handles: a thread of the lab writes the report and the
-// last picture, then the process ends as it would have (runtime/lab/Signals.cpp).
+// SIGTERM, SIGINT, SIGHUP and SIGQUIT that nothing else handles: a thread of the lab writes the
+// report and the last picture, then the process ends as it would have (runtime/lab/Signals.cpp).
 void guardEndingSignals();
 void endingSignal(int number);
 // From a signal handler of the runtime that ends the process: true when the lab's thread does.

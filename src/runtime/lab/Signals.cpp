@@ -71,7 +71,10 @@ void guardEndingSignals() {
     pthread_sigmask(SIG_BLOCK, &all, &before);
     std::thread(waitToEnd).detach();
     pthread_sigmask(SIG_SETMASK, &before, nullptr);
-    for (int number : {SIGTERM, SIGINT}) {
+    for (int number : {SIGTERM, SIGINT, SIGHUP, SIGQUIT}) {
+        // mutation 1197: a closed terminal or a quit leaves no report
+        if (compilerMutation() == 1197 && (number == SIGHUP || number == SIGQUIT))
+            continue;
         struct sigaction old{};
         if (sigaction(number, nullptr, &old) != 0 || old.sa_handler != SIG_DFL)
             continue; // ignored ones stay so
