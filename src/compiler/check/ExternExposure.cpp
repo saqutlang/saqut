@@ -76,8 +76,10 @@ void ModuleDeclarer::rejectExposedHandles(ModuleScope &module) {
                     types.push_back(field->children[0]);
             }
         else if (item->kind == NodeKind::Const || item->kind == NodeKind::Let)
-            for (const SyntaxNode *declarator : item->children)
-                types.push_back(declarator->children[0]);
+            for (const SyntaxNode *declarator : item->children) {
+                if (!declarator->children.empty()) // a half-written `export const` has no type
+                    types.push_back(declarator->children[0]);
+            }
         for (const SyntaxNode *type : types)
             // mutation 1083: a handle may be exported
             if (const SyntaxNode *local =

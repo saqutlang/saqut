@@ -226,7 +226,7 @@ run check field.sqt; checked=$err
 run run field.sqt
 [ "$code" = 0 ] && [ "$out" = 300 ] && [ -z "$err" ] && [ -n "$checked" ]; check "run shows no notes" $? "$code '$out' $err"
 "$SAQUT" field.sqt >both.txt 2>&1
-[ "$(head -c 10 both.txt)" = field.sqt: ] && [ "$(tail -1 both.txt)" = 300 ]; check "the notes come before the output" $? "$(cat both.txt)"
+[ "$(cat both.txt)" = 300 ]; check "nor does the short form" $? "$(cat both.txt)"
 for flags in -O0 --debug; do
   run run field.sqt $flags
   [ "$code" = 0 ] && [ "$out" = 300 ] && [[ "$err" != *"note:"* ]]; check "no notes with $flags" $? "$code $err"
