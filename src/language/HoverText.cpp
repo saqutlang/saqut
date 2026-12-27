@@ -21,17 +21,20 @@ Ty typeOfNode(const compiler::CheckedProgram &checked, const SyntaxNode &node) {
     return found == checked.program().types.end() ? Ty::Error : found->second;
 }
 
-std::string method(std::string_view name, const compiler::MemberSignature &member) {
+// One line for each way to call a method; a property is `name : type`.
+std::string written(const std::string &prefix, const std::string &name,
+                    const compiler::MemberSignature &member) {
     if (!member.isMethod)
-        return std::string(name) + " : " + compiler::tyName(member.result);
-    std::string text = compiler::tyName(member.result) + " " + std::string(name) + "(";
-    for (size_t i = 0; i < member.parameters.size(); ++i)
-        text += (i == 0 ? "" : ", ") + compiler::tyName(member.parameters[i]);
-    return text + ")";
+        return prefix + name + " : " + compiler::tyName(member.result);
+    std::string text;
+    for (size_t count = member.requiredParameters; count <= member.parameters.size(); ++count)
+        text += (text.empty() ? "" : "\n") + prefix + compiler::writtenMember(member, name, count);
+    return text;
 }
 
 // `a.length`, `int.max`, `Color.from`: no declaration in any file.
-std::string builtinMember(const compiler::CheckedProgram &checked, const SyntaxNode &node) {
+std::string builtinMember(const compiler::CheckedProgram &checked, const SyntaxNode &node,
+                          std::string &summary) {
     Ty base = typeOfNode(checked, *node.children[0]);
     std::string name(node.text);
     Ty own = typeOfNode(checked, node);
@@ -44,17 +47,23 @@ std::string builtinMember(const compiler::CheckedProgram &checked, const SyntaxN
         return "stack : string";
     if (base == Ty::Error)
         return {};
-    if (base.is(TyKind::Enum) && name == "from")
-        return "Result<" + compiler::tyName(base) + "> from(int)";
-    if ((base.is(TyKind::Enum) || base.is(TyKind::Optional)) && name == "toString")
-        return compiler::tyName(base) + ": string toString()";
+    if (base.is(TyKind::Enum) && name == "from") {
+        compiler::MemberSignature from = compiler::enumFromMember(base);
+        summary = from.summary;
+        return written("", name, from);
+    }
     std::optional<compiler::MemberSignature> member = compiler::valueMember(base, name);
+    if ((base.is(TyKind::Enum) || base.is(TyKind::Optional)) && name == "toString")
+        member = compiler::textMember();
     if (!member)
         member = compiler::typeMember(base, name);
     if (!member && base.is(TyKind::Struct)) // `error.message`
         if (int field = base.structInfo()->fieldIndex(name); field >= 0)
             return name + " : " + compiler::tyName(base.structInfo()->fields[field].type);
-    return member ? compiler::tyName(base) + ": " + method(name, *member) : std::string();
+    if (!member)
+        return {};
+    summary = member->summary;
+    return written(compiler::tyName(base) + ": ", name, *member);
 }
 
 // `header { ... }` with one member on each line; `header {}` without any.
@@ -197,10 +206,11 @@ std::string typeOutline(const compiler::CheckedProgram &checked, const Signature
     return outline(writer.signature(declaration), lines);
 }
 
-std::string builtin(const compiler::CheckedProgram &checked, const Occurrence &occurrence) {
+std::string builtin(const compiler::CheckedProgram &checked, const Occurrence &occurrence,
+                    std::string &summary) {
     const SyntaxNode &node = *occurrence.node;
     if (node.kind == NodeKind::Member)
-        return builtinMember(checked, node);
+        return builtinMember(checked, node, summary);
     if (node.text == "Error")
         return "Error Error(message : string, type : ErrorType, code : string)\n"
                "Error Error(message : string, cause : Error)";
@@ -215,9 +225,9 @@ std::string builtin(const compiler::CheckedProgram &checked, const Occurrence &o
     if (occurrence.call != nullptr) {
         auto target = checked.program().callTargets.find(occurrence.call);
         if (target != checked.program().callTargets.end() && target->second->builtin)
-            return "void print(any value)";
+            return "void print(value : any)";
     }
-    return node.text == "print" ? "void print(any value)" : std::string();
+    return node.text == "print" ? "void print(value : any)" : std::string();
 }
 
 // `// T = int` lines of a call of a generic function.
@@ -283,17 +293,21 @@ std::optional<Hover> externBlockHover(const compiler::CheckedProgram &checked,
 }
 
 std::string hoverSignature(const compiler::CheckedProgram &checked, const SignatureWriter &writer,
-                           const Occurrence &occurrence) {
+                           const Occurrence &occurrence, std::string &summary) {
     // `handle.close()` and `block.load()` are written by nobody: their declaration says nothing
     auto member = checked.program().builtinMembers.find(occurrence.node);
     if (member != checked.program().builtinMembers.end()) {
-        if (member->second == compiler::BuiltinMember::ForeignClose)
-            return "void close()";
-        if (member->second == compiler::BuiltinMember::ForeignLoad)
-            return "Result<void> load()";
+        if (member->second == compiler::BuiltinMember::ForeignClose) {
+            summary = compiler::foreignCloseMember().summary;
+            return written("", "close", compiler::foreignCloseMember());
+        }
+        if (member->second == compiler::BuiltinMember::ForeignLoad) {
+            summary = compiler::foreignLoadMember().summary;
+            return written("", "load", compiler::foreignLoadMember());
+        }
     }
     if (occurrence.declaration == nullptr)
-        return builtin(checked, occurrence);
+        return builtin(checked, occurrence, summary);
     const SyntaxNode *target =
         occurrence.definition != nullptr ? occurrence.definition : occurrence.declaration;
     std::string text = typeOutline(checked, writer, *target);

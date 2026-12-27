@@ -78,7 +78,7 @@ Signatures localFunction(const compiler::CheckedProgram &checked, const SyntaxNo
 
 Signatures builtinFunction(const std::string &name) {
     if (name == "print")
-        return {composedSignature("void print", {"any value"})};
+        return {composedSignature("void print", {"value : any"})};
     if (name == "Error")
         return {composedSignature("Error Error", {"message : string"})};
     if (name == "weak")
@@ -183,10 +183,9 @@ Signatures builtinMember(const std::string &name,
     if (!member || !member->isMethod)
         return result;
     for (size_t count = member->requiredParameters; count <= member->parameters.size(); ++count) {
-        std::vector<std::string> types;
-        for (size_t i = 0; i < count; ++i)
-            types.push_back(compiler::tyName(member->parameters[i]));
-        result.push_back(composedSignature(compiler::tyName(member->result) + " " + name, types));
+        result.push_back(composedSignature(compiler::tyName(member->result) + " " + name,
+                                           compiler::writtenParameters(*member, count)));
+        result.back().documentation = member->summary;
     }
     return result;
 }
@@ -242,8 +241,7 @@ Signatures memberCall(const compiler::CheckedProgram &original, const frontend::
     if (subject.is(TyKind::Enum)) {
         if (call.name != "from")
             return {};
-        std::string type = compiler::tyName(subject);
-        return {composedSignature("Result<" + type + "> from", {"int"})};
+        return builtinMember(call.name, compiler::enumFromMember(subject));
     }
     Signatures result = builtinMember(call.name, compiler::typeMember(subject, call.name));
     Signatures standard = standardMembers(*around.checked, subject, call.name, true);

@@ -12,7 +12,7 @@ namespace saqut::language {
 
 // Empty when nothing is known about the name.
 std::string hoverSignature(const compiler::CheckedProgram &checked, const SignatureWriter &writer,
-                           const Occurrence &occurrence);
+                           const Occurrence &occurrence, std::string &summary);
 
 // An `extern` block is used by its name only in `name.load()`, which no declaration stands behind:
 // hovering the name lists its functions.

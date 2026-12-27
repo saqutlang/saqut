@@ -3,10 +3,11 @@
 
 namespace saqut::language {
 
-void CompletionItems::plain(std::string name, std::string detail, SymbolKind kind) {
+void CompletionItems::plain(std::string name, std::string detail, SymbolKind kind,
+                            std::string summary) {
     if (name.empty() || isHiddenName(name) || !seen_.insert(name).second)
         return;
-    items_.push_back({std::move(name), std::move(detail), {}, kind});
+    items_.push_back({std::move(name), std::move(detail), std::move(summary), kind});
 }
 
 void CompletionItems::declared(const std::string &name, const frontend::SyntaxNode *node,

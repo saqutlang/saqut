@@ -69,8 +69,11 @@ void builtin(CompletionItems &items, const std::string &name,
              const std::optional<compiler::MemberSignature> &member) {
     if (!member)
         return;
-    std::string detail = compiler::tyName(member->result) + (member->isMethod ? "(...)" : "");
-    items.plain(name, detail, member->isMethod ? SymbolKind::Method : SymbolKind::Field);
+    std::string detail = member->isMethod
+                             ? compiler::writtenMember(*member, name, member->parameters.size())
+                             : compiler::tyName(member->result);
+    items.plain(name, detail, member->isMethod ? SymbolKind::Method : SymbolKind::Field,
+                member->summary);
 }
 
 // The members of one type, not looking into an opt.
@@ -122,14 +125,14 @@ void ownMembers(CompletionItems &items, const compiler::CheckedProgram &checked,
         return;
     if (base.is(TyKind::Struct) && base.structInfo()->externHandle) { // its field has no name
         if (base.structInfo()->closer != nullptr)
-            items.plain("close", "void close()", SymbolKind::Method);
+            builtin(items, "close", compiler::foreignCloseMember());
         return;
     }
     for (const char *name : {"length", "push", "capacity", "byteLength", "get"})
         builtin(items, name, compiler::valueMember(base, name));
     bool optionalText = base.is(TyKind::Optional) && hasText(base.element());
     if (base.is(TyKind::Enum) || optionalText)
-        items.plain("toString", "string toString()", SymbolKind::Method);
+        builtin(items, "toString", compiler::textMember());
     if (base.is(TyKind::Struct))
         structMembers(items, *base.structInfo(), from);
     // std gives its own structs members (`connection.read(max)`); mutation 824
@@ -148,7 +151,7 @@ void typeMembers(CompletionItems &items, const compiler::CheckedProgram &checked
         else // the built-in `ErrorType`
             for (const auto &member : info.members)
                 items.plain(member.name, info.name, SymbolKind::EnumMember);
-        items.plain("from", "Result<" + compiler::tyName(type) + "> from(int)", SymbolKind::Method);
+        builtin(items, "from", compiler::enumFromMember(type));
         return;
     }
     for (const char *name : {"max", "min", "create"})

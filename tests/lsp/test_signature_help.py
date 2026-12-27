@@ -3,6 +3,7 @@
 usage: python3 test_signature_help.py <path-to-saqut> [unittest args]"""
 import os
 import pathlib
+import re
 import sys
 import tempfile
 import unittest
@@ -141,17 +142,50 @@ class SignatureHelpTest(unittest.TestCase):
         result = self.body('let s : string = "abc";\n    s.startsWith(|')
         self.assertHelp(result, ["bool startsWith(prefix : string)"], 0, 0)
         result = self.body("let l : int[] = [1];\n    l.push(|")
-        self.assertHelp(result, ["void push(int)"], 0, 0)
+        self.assertHelp(result, ["void push(value : int)"], 0, 0)
         result = self.body("let l : int[] = int.create(3, |")
-        self.assertHelp(result, ["int[] create(int)", "int[] create(int, int)"], 1, 1)
+        self.assertHelp(result, ["int[] create(length : int)", "int[] create(length : int, value : int)"], 1, 1)
         result = self.body('let r : Result<int> = int.parse(|')
         self.assertEqual(result["signatures"][0]["parameters"].__len__(), 1)
         result = self.body("let c : Result<Color> = Color.from(|")
-        self.assertHelp(result, ["Result<Color> from(int)"], 0, 0)
+        self.assertHelp(result, ["Result<Color> from(value : int)"], 0, 0)
         result = self.body("print(|")
-        self.assertHelp(result, ["void print(any value)"], 0, 0)
+        self.assertHelp(result, ["void print(value : any)"], 0, 0)
         result = self.body("let c : channel<int> = channel<int>(|")
         self.assertHelp(result, ["channel<T>(capacity : int)"], 0, 0)
+
+    def test_every_built_in_member_names_its_parameters(self):
+        lines = ["enum Color { Red }", "int main() {", "    let l : int[] = [1];",
+                 "    let s : string = \"a\";", "    let c : channel<int> = channel<int>(1);",
+                 "    let o : opt<int> = 1;"]
+        receivers = ["l", "s", "c", "o", "Color", "int", "uint", "long", "ulong", "byte",
+                     "double", "decimal", "bool", "string"]
+        uri = uri_of(pathlib.Path(self.directory.name, "all.sqt"))
+        self.server.open(uri, "")
+        version, seen = 1, set()
+        for receiver in receivers:
+            version += 1
+            text = "\n".join(lines + ["    " + receiver + ".", "    return 0;", "}", ""])
+            self.server.change(uri, version, text)
+            result = self.server.request("textDocument/completion", {
+                "textDocument": {"uri": uri},
+                "position": {"line": len(lines), "character": 5 + len(receiver)}})["result"]
+            items = result["items"] if isinstance(result, dict) else result
+            for item in items:
+                detail = item.get("detail", "")
+                if "(" not in detail:
+                    continue
+                seen.add(item["label"])
+                inside = detail[detail.index("(") + 1:detail.rindex(")")]
+                # commas inside `A(A, T)` or `Pair<K, V>` separate no parameters
+                flat = inside
+                while re.search(r"\([^()]*\)|<[^<>]*>", flat):
+                    flat = re.sub(r"\([^()]*\)|<[^<>]*>", "", flat)
+                for parameter in filter(None, flat.split(", ")):
+                    self.assertIn(" : ", parameter, receiver + ": " + detail)
+                if item["label"] in ("push", "create", "from"):
+                    self.assertTrue(item.get("documentation"), detail)
+        self.assertLessEqual({"push", "create", "from", "toString"}, seen)
 
     def test_a_mutex_has_no_members(self):
         for name in ("get", "lock", "unlock"):

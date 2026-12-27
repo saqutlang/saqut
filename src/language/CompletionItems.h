@@ -13,7 +13,7 @@ namespace saqut::language {
 class CompletionItems {
   public:
     explicit CompletionItems(const compiler::CheckedProgram &checked) : writer_(checked) {}
-    void plain(std::string name, std::string detail, SymbolKind kind);
+    void plain(std::string name, std::string detail, SymbolKind kind, std::string summary = {});
     // `node` null: a built-in one without a declaration
     void declared(const std::string &name, const frontend::SyntaxNode *node, SymbolKind kind);
     std::vector<Completion> take() { return std::move(items_); }

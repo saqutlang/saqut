@@ -34,9 +34,9 @@ void signatures() {
     CHECK_EQ(hover(c, 2), "side : int");
     CHECK_EQ(hover(c, 3), "const limit : int");
     CHECK_EQ(hover(c, 4), "Color.Blue = 5");
-    CHECK_EQ(hover(c, 5), "int[]: void push(int)");
+    CHECK_EQ(hover(c, 5), "int[]: void push(value : int)");
     CHECK_EQ(hover(c, 6), "Point.x : int");
-    CHECK_EQ(hover(c, 7), "void print(any value)");
+    CHECK_EQ(hover(c, 7), "void print(value : any)");
     CHECK_EQ(hover(c, 8), "int[]: length : int");
     auto call = c.analysis->hoverAt(c.file(), c.at(9));
     CHECK(call && call->documentation == "The area.\nNever negative.");
