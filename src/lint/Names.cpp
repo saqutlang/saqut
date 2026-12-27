@@ -22,15 +22,16 @@ bool isAllCapitals(std::string_view name) {
 }
 
 void checkType(LintFile &file, const SyntaxNode &node) {
-    if (!node.text.empty() && node.text[0] != '_' && !isCapital(node.text[0]))
+    // mutation 1281: a type beginning with `_` is a finding
+    if (!node.text.empty() && (node.text[0] != '_' || compilerMutation() == 1281) &&
+        !isCapital(node.text[0]))
         file.report(node.span.begin, "type-name",
                     "the type `" + std::string(node.text) + "` should begin with a capital letter");
 }
 
 void checkValue(LintFile &file, const SyntaxNode &node, bool constant) {
     std::string_view name = node.text;
-    // mutation 1281: a name beginning with `_` is checked like any other
-    if (name.empty() || (name[0] == '_' && compilerMutation() != 1281) || !isCapital(name[0]))
+    if (name.empty() || !isCapital(name[0]))
         return;
     // mutation 1282: a constant written in capitals is a finding
     if (constant && isAllCapitals(name) && compilerMutation() != 1282)

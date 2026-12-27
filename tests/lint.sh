@@ -126,7 +126,7 @@ void a() {
     // print(x);
     // print(2);
 
-    // only one;
+    // print(only);
 
     /* let y : int = 2;
        print(y); */
@@ -134,6 +134,10 @@ void a() {
     // Returns the total.
     // The list must not be empty;
     // it is read once;
+
+    // print(first);
+    // print(second);
+    // this
 
     print(1); // print(2);
     print(3); // print(4);
@@ -150,7 +154,7 @@ void c() {
     // }
 }
 SQT
-run lint commented.sqt; expect "commented out code, not prose or documentation" commented-code "6 12 29 "
+run lint commented.sqt; expect "commented out code, not prose or documentation" commented-code "6 12 33 "
 
 printf 'void main() { let x : int = "text"; nothing(); }\nimport { a } from "missing.sqt";\n' >types.sqt
 run lint types.sqt
