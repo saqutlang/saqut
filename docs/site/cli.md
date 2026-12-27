@@ -28,6 +28,7 @@ The command comes first, then the file, then the flags. A flag is a word that st
 | `saqut build app.sqt -o app` | makes an executable file |
 | `saqut bench app.sqt` | runs the program several times and shows how long it takes |
 | `saqut ir app.sqt` | shows the code the compiler produced |
+| `saqut lab app.sqt` | runs the program once, measured, and reports where time and memory went (slower than `run`); see `saqut docs lab` |
 | `saqut exec "3 + 4 * 2"` | runs code written on the command line |
 | `saqut docs` | shows this documentation in the terminal |
 | `saqut lsp`, `saqut dap` | used by [editors](/editor-setup/), not by you |

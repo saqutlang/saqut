@@ -47,6 +47,7 @@ what-stops-when
 memory
 = Command Line
 cli
+lab
 = Standard Library
 string-members
 array-members
