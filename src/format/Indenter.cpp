@@ -124,7 +124,7 @@ size_t Indenter::commentIndent(size_t i) const {
         return frame.itemIndent;
     const Item &code = items_[next];
     if (frame.isBlock && code.partner == static_cast<int>(frame.open) && frames_.size() > 1) {
-        bool underCase = labelColumn_ > 0 && comment.column > labelColumn_;
+        bool underCase = labelColumn_ >= 0 && static_cast<int>(comment.column) > labelColumn_;
         return frame.itemIndent + (underCase ? kIndentWidth : 0);
     }
     if (code.has(kItemStart)) {
@@ -174,14 +174,16 @@ void Indenter::take(size_t i) {
         top.written = item.indent;
     }
     if (item.has(kCaseLabel))
-        labelColumn_ = item.column;
+        labelColumn_ = static_cast<int>(item.column);
     noteValueColumn(i);
-    if (!top.isBlock && i == top.open + 1)
+    // the first code behind a bracket tells how its lines are aligned; a comment does not
+    bool first = !top.isBlock && top.align < 0;
+    if (first) {
         top.align = static_cast<int>(place.column);
-    if (!top.isBlock && i > 0 && (i == top.open + 1 || items_[i - 1].is(TokenKind::Comma)))
-        top.argument = static_cast<int>(place.column);
-    if (i > 0 && !top.isBlock && i == top.open + 1)
         top.hanging = place.breakBefore;
+    }
+    if (first || (!top.isBlock && items_[i - 1].is(TokenKind::Comma)))
+        top.argument = static_cast<int>(place.column);
     if (isCloser(item) && frames_.size() > 1 && item.partner == static_cast<int>(top.open)) {
         frames_.pop_back();
         return;

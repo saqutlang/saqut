@@ -38,7 +38,7 @@ class Indenter {
     const std::vector<Item> &items_;
     const std::vector<Placed> &placed_;
     std::vector<Frame> frames_;
-    size_t labelColumn_ = 0;    // source column of the last `case`
+    int labelColumn_ = -1;      // source column of the last `case`
     int trailingSource_ = -1;   // the last trailing comment: its source column
     size_t trailingColumn_ = 0; // and where it was put
 };
