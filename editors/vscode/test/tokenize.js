@@ -36,6 +36,18 @@ const gpath = path.resolve(__dirname, '../syntaxes/saqut.tmLanguage.json');
   expect('// OUTPUT: hello', 'OUTPUT:', 'keyword.other.directive');
   expect('// ERROR: 3:5 bad', 'ERROR:', 'keyword.other.directive');
   expect('// plain comment', ' plain comment', 'comment');
+  expect('int a /* 54 BMP */ = 5;', ' 54 BMP ', 'comment.block');
+  expect('int a /* 54 BMP */ = 5;', '5', 'constant.numeric');
+  let state = vsctm.INITIAL; // a comment over several lines, then code again
+  const scopes = ['/*', '    54 BMP let', '*/', 'let'].map(line => {
+    const r = g.tokenizeLine(line, state);
+    state = r.ruleStack;
+    return r.tokens.map(t => t.scopes.join(' ')).join(' ');
+  });
+  const lasting = scopes[1].includes('comment.block') && !scopes[1].includes('constant.numeric') &&
+                  !scopes[3].includes('comment');
+  console.log((lasting ? 'OK   ' : 'FAIL ') + 'a block comment over several lines');
+  if (!lasting) fail++;
   expect('    x = y as<wrap> byte;', 'wrap', 'constant.other.conversion-mode');
   expect('    print("a\\n");', 'print', 'entity.name.function');
   expect('    __panic(1);', '__panic', 'support.function.hidden');

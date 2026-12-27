@@ -17,6 +17,13 @@
     "comment": {
       "patterns": [
         {
+          "begin": "/\\*",
+          "end": "\\*/",
+          "name": "comment.block.saqut",
+          "beginCaptures": { "0": { "name": "punctuation.definition.comment.saqut" } },
+          "endCaptures": { "0": { "name": "punctuation.definition.comment.saqut" } }
+        },
+        {
           "match": "(//)(\\s*)([A-Z][A-Z_]*(?:/[A-Z_]+)?:)(.*)$",
           "name": "comment.line.double-slash.saqut",
           "captures": {
