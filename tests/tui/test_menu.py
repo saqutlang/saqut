@@ -77,7 +77,7 @@ def test_build_options_write_the_command(top):
     t.wait_for("exit 0 after", "built")
     assert os.access(os.path.join(top, "my app"), os.X_OK)
     escape(t, "Output name")
-    assert t.find("--cpu v3 --trace -O1"), "the options are kept"
+    t.wait_for("--cpu v3 --trace -O1", "the options are kept")
     escape(t, HOME)
     # the file is remembered for the next command
     t.send("\x1b[B\r")

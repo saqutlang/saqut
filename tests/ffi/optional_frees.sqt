@@ -5,6 +5,8 @@
 // STDERR: is not loaded
 // OUTPUT: made 3 3
 // EXIT: 0
+import { sleep } from "thread";
+
 extern optional "libsaqutprobe.so" as probe {
     struct Named {
         name : string;
@@ -22,6 +24,7 @@ int main() {
     spawn before(early);
     let ran : bool = early.receive() ?? false;
     print(ran as string);
+    sleep(500); // `before` is dead by then: it must not meet a loaded library
     probe.load() catch e {
         print(e.message);
         return 1;

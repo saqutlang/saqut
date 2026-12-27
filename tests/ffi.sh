@@ -60,8 +60,16 @@ for program in *.sqt; do
 done
 for program in $PROGRAMS panic_*; do
   program=${program%.sqt}
-  capture "$SAQUT" run "$program.sqt"
-  verify "run $program" "$program.sqt"
+  # panic_many measures its own memory; ASan would keep up to 256 MB of what was freed
+  few_kept=
+  [ "$program" = panic_many ] && few_kept=:quarantine_size_mb=1:thread_local_quarantine_size_kb=16
+  ASAN_OPTIONS="${ASAN_OPTIONS:-}$few_kept" capture "$SAQUT" run "$program.sqt"
+  if [ "$program" = panic_many ] && grep -qa __tsan_init "$SAQUT"; then
+    # TSan keeps some 500 bytes for every thread that ever was: only the end of the program counts
+    [ "$code" = 0 ]; check "run $program" $? "exit $code"
+  else
+    verify "run $program" "$program.sqt"
+  fi
   capture "$SAQUT" build "$program.sqt" -o "$program"
   [ "$code" = 0 ] && [[ "$err" == *" at run time: "*"libsaqutprobe.so"* ]] && [ -z "$out" ]
   check "build $program names the library" $? "exit $code, stdout: $out, stderr: $err"

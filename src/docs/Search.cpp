@@ -214,11 +214,6 @@ std::vector<const Page *> pagesAbout(const Library &library, std::string_view wo
         if (long count = timesAsCode(page.body, wanted))
             byCode.emplace_back(-count, &page);
     }
-    // `struct` is what the page `structs` is about, not one of its places
-    for (const Page *page : named)
-        if (compilerMutation() != 492 &&
-            (lower(page->name) == wanted + "s" || lower(page->name) == wanted + "es"))
-            return {page};
     if (!named.empty()) { // the title says it; the headings are further reading
         named.insert(named.end(), byHeading.begin(), byHeading.end());
         return named;

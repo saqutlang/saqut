@@ -382,7 +382,7 @@ SQ_TSAN=${3:-build-tsan-mutation/saqut}
 # 486 a list item declares only its first name   487 names are case sensitive
 # 488 `fs.` in `fs.readFile` is ignored    489 a long answer is printed in full
 # 490 `docs` drops a flag silently         491 a table that does not fit is not stacked
-# 492 `docs struct` does not find the page `structs`
+# 492 `docs constant` does not find `Constants`
 # 493 a long code span stays whole          494 a table column breaks code that fits the terminal
 # 495 `saqut docs .` lists pages             496 a generic signature declares no name
 # 590 what the block of an opened `Result` yields is not looked at   591 `f()?` is never owned

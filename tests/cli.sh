@@ -319,7 +319,7 @@ printf 'int f(n : int) { let s : string = n as string; print(s); let r : int = f
 run run deep.sqt; under_run=$(wc -l < .out)
 run build deep.sqt -o deep.elf; ./deep.elf > .deep 2>/dev/null; code=$?; built=$(wc -l < .deep)
 # a sanitizer build instruments the code of `run` only, so its frames are of another size
-if grep -qa -e __asan_init -e __tsan_init "$SAQUT"; then under_run=$built; fi
+if grep -qa -e __asan_init -e __tsan_init -e __ubsan_handle "$SAQUT"; then under_run=$built; fi
 [ "$code" = 101 ] && [ "$under_run" = "$built" ]; check "stack overflow at the same depth" $? "run $under_run, executable $built, exit $code"
 
 # a stack overflow names no place rather than a made-up one: `main` and a thread, both levels

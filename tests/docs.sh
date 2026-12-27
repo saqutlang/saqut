@@ -124,6 +124,10 @@ for word in if for while switch enum interface class struct let const opt null s
   run docs $word; [ "$code" = 0 ]; check "docs $word" $? "$code $out"
 done
 
+# a word also finds the pages whose title or heading has its plural
+run docs constant; has "the plural in a title" "saqut docs variables  Variables and Constants"
+run docs constraint; has "the plural in a heading" $'Generics\n========'
+
 # the plural page comes before a member of that name, which is still named below it
 run docs error; has "plural page before a member" $'Errors\n======'; has "the member is named" "saqut docs Logger.error"
 run docs Error; has "plural page, any case" $'Errors\n======'

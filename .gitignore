@@ -1,6 +1,7 @@
 # Build outputs
 /build/
 /build-asan/
+/build-ubsan/
 /build-mutation/
 /build-release/
 /build-package/
