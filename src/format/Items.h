@@ -54,5 +54,9 @@ size_t characterCount(std::string_view text);
 
 std::vector<Item> makeItems(const std::vector<frontend::Token> &tokens, std::string_view source);
 void assignRoles(std::vector<Item> &items, const frontend::SyntaxNode &root);
+// `Box<int>= v`: the lexer reads `>=`, the parser takes it apart. It becomes `>` and `=` here, so
+// that it is written `> =`. Call after assignRoles; true when a token was split (roles are then to
+// be assigned again).
+bool splitTypeClosers(const std::vector<Item> &items, std::vector<frontend::Token> &tokens);
 
 } // namespace saqut::format

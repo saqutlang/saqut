@@ -15,7 +15,7 @@ struct Candidate {
     size_t next; // the item that would start the new line
     int rank;    // assignment last
     int depth;   // bracket nesting on this line: outer places first
-    int kind;    // `,` `&&` `||` `??` before the other operators
+    int binding; // how tightly the operator binds; a comma not at all
     int open;    // the innermost bracket opened on this line, -1: none
 
     bool better(const Candidate &other) const {
@@ -23,8 +23,8 @@ struct Candidate {
             return rank < other.rank;
         if (depth != other.depth)
             return depth < other.depth;
-        if (kind != other.kind)
-            return kind < other.kind;
+        if (binding != other.binding)
+            return binding < other.binding;
         return next > other.next;
     }
 };
@@ -40,6 +40,44 @@ bool isAssignment(const Item &item) {
         return true;
     default:
         return false;
+    }
+}
+
+// The precedence of the parser (ParserExpression.cpp): a line breaks at the loosest operator.
+int bindingOf(const Item &item) {
+    switch (item.token.kind) {
+    case TokenKind::QuestionQuestion:
+        return 1;
+    case TokenKind::PipePipe:
+        return 2;
+    case TokenKind::AmpersandAmpersand:
+        return 3;
+    case TokenKind::EqualEqual:
+    case TokenKind::BangEqual:
+        return 4;
+    case TokenKind::Less:
+    case TokenKind::LessEqual:
+    case TokenKind::GreaterEqual:
+        return 5;
+    case TokenKind::Greater:
+        return item.has(kShiftSecond) ? 9 : 5;
+    case TokenKind::Pipe:
+        return 6;
+    case TokenKind::Caret:
+        return 7;
+    case TokenKind::Ampersand:
+        return 8;
+    case TokenKind::ShiftLeft:
+        return 9;
+    case TokenKind::Plus:
+    case TokenKind::Minus:
+        return 10;
+    case TokenKind::Star:
+    case TokenKind::Slash:
+    case TokenKind::Percent:
+        return 11;
+    default:
+        return 0;
     }
 }
 
@@ -75,10 +113,9 @@ std::vector<Candidate> candidatesOf(const std::vector<Item> &items,
                      next.has(kShiftSecond) || next.has(kBlockOpen);
         if (!splitsBehind(item) || stays || placed[i + 1].inInline)
             continue;
-        bool loose = item.is(TokenKind::Comma) || item.is(TokenKind::AmpersandAmpersand) ||
-                     item.is(TokenKind::PipePipe) || item.is(TokenKind::QuestionQuestion);
         found.push_back({i + 1, isAssignment(item) ? 1 : 0,
-                         static_cast<int>(open.size()) + generics, loose ? 0 : 1,
+                         static_cast<int>(open.size()) + generics,
+                         compilerMutation() == 1241 ? 0 : bindingOf(item), // 1241: rightmost
                          open.empty() ? -1 : open.back()});
     }
     return found;
@@ -131,6 +168,50 @@ bool splitLine(const std::vector<Item> &items, const std::vector<Placed> &placed
     return added;
 }
 
+bool isListOpener(const Item &item) {
+    return item.is(TokenKind::LeftParen) || item.is(TokenKind::LeftBracket) ||
+           item.has(kLiteralOpen) || item.has(kImportOpen);
+}
+
+// The commas of the list opened at `open`, not those of the brackets inside it.
+std::vector<size_t> commasOf(const std::vector<Item> &items, size_t open) {
+    std::vector<size_t> commas;
+    for (size_t i = open + 1; i < static_cast<size_t>(items[open].partner); ++i) {
+        if (items[i].partner > static_cast<int>(i))
+            i = static_cast<size_t>(items[i].partner);
+        else if (items[i].is(TokenKind::Comma))
+            commas.push_back(i);
+    }
+    return commas;
+}
+
+// A list the author filled into several lines, several elements on one, is filled again from the
+// start when one of its lines is too long. One element per line stays.
+bool refillLists(const std::vector<Item> &items, const std::vector<Placed> &placed, size_t begin,
+                 size_t end, Requests &requests) {
+    bool changed = false;
+    for (size_t open = 0; open < end; ++open) {
+        int close = items[open].partner;
+        if (!isListOpener(items[open]) || close < static_cast<int>(begin) ||
+            items[open].line == items[close].line)
+            continue;
+        std::vector<size_t> commas = commasOf(items, open);
+        bool filled = std::any_of(commas.begin(), commas.end(), [&](size_t comma) {
+            return comma + 1 < static_cast<size_t>(close) &&
+                   items[comma + 1].line == items[comma].line;
+        });
+        for (size_t comma : commas) {
+            size_t next = comma + 1;
+            if (!filled || items[next].isComment() || requests.refilled[next] ||
+                !placed[next].breakBefore || items[next].line == items[comma].line)
+                continue;
+            requests.refilled[next] = true;
+            changed = true;
+        }
+    }
+    return changed;
+}
+
 bool expandBlock(const std::vector<Item> &items, const std::vector<bool> &oneLine, size_t begin,
                  size_t end, Requests &requests) {
     for (size_t i = begin; i < end; ++i)
@@ -154,7 +235,11 @@ bool splitLongLines(const std::vector<Item> &items, const std::vector<Placed> &p
         if (i < items.size() && !placed[i].breakBefore)
             continue;
         if (codeEnd(items, placed, begin, i) > kLineLimit) {
-            if (splitLine(items, placed, begin, i, requests))
+            // the lists are filled again first, on a fresh layout
+            if (compilerMutation() != 1240 && // mutation 1240: the written breaks of a list stay
+                refillLists(items, placed, begin, i, requests))
+                changed = true;
+            else if (splitLine(items, placed, begin, i, requests))
                 changed = true;
             else if (expandBlock(items, oneLine, begin, i, requests))
                 changed = true;

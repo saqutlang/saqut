@@ -19,7 +19,9 @@ bool endsOperand(const Item *before, const Item &item) {
         item.is(TokenKind::RightBracket) || item.is(TokenKind::This) || item.is(TokenKind::Super) ||
         item.is(TokenKind::Void) || item.is(TokenKind::Weak) || item.is(TokenKind::StringLiteral) ||
         frontend::isTypeKeyword(item.token.kind) ||
-        frontend::isReservedKeyword(item.token.kind)) // `set.union(...)`
+        // `set.union(...)`; `in` is the one reserved word of the syntax: `in [1, 2]`
+        (frontend::isReservedKeyword(item.token.kind) &&
+         (!item.is(TokenKind::In) || compilerMutation() == 1243))) // 1243: `in[`
         return true;
     if (item.has(kGeneric) && item.is(TokenKind::Greater))
         return true;
@@ -56,8 +58,6 @@ bool spaceBetween(const Item *before, const Item &previous, const Item &current,
         return current.is(TokenKind::Minus) && previous.is(TokenKind::Minus);
     if (current.is(TokenKind::Question) || current.has(kCaseColon) || current.has(kShiftSecond))
         return false;
-    if (current.is(TokenKind::GreaterEqual) && !current.has(kBinary))
-        return false; // `Box<int>= value`
     if (current.has(kGeneric) || (previous.has(kGeneric) && previous.is(TokenKind::Less)))
         return false;
     if (previous.has(kGeneric) && previous.is(TokenKind::Greater))

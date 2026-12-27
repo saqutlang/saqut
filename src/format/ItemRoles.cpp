@@ -242,4 +242,27 @@ void assignRoles(std::vector<Item> &items, const SyntaxNode &root) {
             item.roles |= kGeneric;
 }
 
+bool splitTypeClosers(const std::vector<Item> &items, std::vector<frontend::Token> &tokens) {
+    std::vector<size_t> closers;
+    for (const Item &item : items)
+        if (item.is(TokenKind::GreaterEqual) && !item.has(kBinary))
+            closers.push_back(item.token.span.begin);
+    for (size_t i = tokens.size(); i-- > 0 && !closers.empty();) {
+        if (tokens[i].span.begin != closers.back())
+            continue;
+        closers.pop_back();
+        frontend::Token equals = tokens[i];
+        equals.kind = TokenKind::Equal;
+        equals.span.begin += 1;
+        equals.text = equals.text.substr(1);
+        tokens[i].kind = TokenKind::Greater;
+        tokens[i].span.end = equals.span.begin;
+        tokens[i].text = tokens[i].text.substr(0, 1);
+        tokens.insert(tokens.begin() + static_cast<long>(i) + 1, equals);
+    }
+    return std::any_of(items.begin(), items.end(), [](const Item &item) {
+        return item.is(TokenKind::GreaterEqual) && !item.has(kBinary);
+    });
+}
+
 } // namespace saqut::format

@@ -46,8 +46,14 @@ Parsed parse(std::string_view text, const std::string &name) {
     for (const frontend::Diagnostic &diagnostic : sink.diagnostics())
         if (diagnostic.severity == Severity::Error)
             parsed.error += frontend::formatDiagnostic(diagnostic, *parsed.file) + "\n";
-    if (parsed.error.empty())
+    if (!parsed.error.empty())
+        return parsed;
+    parsed.items = makeItems(tokens, parsed.file->text());
+    assignRoles(parsed.items, *parsed.tree.root);
+    if (splitTypeClosers(parsed.items, tokens)) {
         parsed.items = makeItems(tokens, parsed.file->text());
+        assignRoles(parsed.items, *parsed.tree.root);
+    }
     return parsed;
 }
 
@@ -94,9 +100,7 @@ FormatResult formatSource(std::string_view bytes, const std::string &name) {
         result.error = parsed.error;
         return result;
     }
-    assignRoles(parsed.items, *parsed.tree.root);
-    Requests requests{std::vector<bool>(parsed.items.size()),
-                      std::vector<bool>(parsed.items.size())};
+    Requests requests(parsed.items.size());
     std::vector<Placed> placed = layOut(parsed.items, requests);
     while (splitLongLines(parsed.items, placed, requests))
         placed = layOut(parsed.items, requests);

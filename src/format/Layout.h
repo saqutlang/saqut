@@ -16,6 +16,9 @@ constexpr size_t kLineLimit = 100;
 struct Requests {
     std::vector<bool> breakBefore; // by item
     std::vector<bool> expanded;    // by block `{`: does not keep its one line
+    std::vector<bool> refilled;    // by item: the written break in front of it does not count
+
+    explicit Requests(size_t items) : breakBefore(items), expanded(items), refilled(items) {}
 };
 
 struct Placed {

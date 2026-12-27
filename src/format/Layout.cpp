@@ -53,7 +53,7 @@ class LayoutPass {
     bool keepsWrittenBreak(size_t i) const {
         const Item &item = items_[i];
         const Item &previous = items_[i - 1];
-        if (previous.endLine == item.line)
+        if (previous.endLine == item.line || requests_.refilled[i])
             return false;
         if (item.is(TokenKind::Comma) || item.is(TokenKind::Semicolon) || item.has(kBlockOpen) ||
             item.has(kCaseColon))
@@ -64,13 +64,23 @@ class LayoutPass {
         return !(previous.is(TokenKind::Else) && item.is(TokenKind::If));
     }
 
+    bool holdsOnlyComments(size_t open) const {
+        size_t i = open + 1;
+        while (i < items_.size() && items_[i].isComment())
+            ++i;
+        return static_cast<int>(i) == items_[open].partner;
+    }
+
     bool breaksBefore(size_t i) const {
         const Item &item = items_[i];
         const Item &previous = items_[i - 1];
         if (previous.is(TokenKind::LineComment))
             return true;
         if (item.isComment())
-            return previous.endLine != item.line;
+            return previous.endLine != item.line ||
+                   (compilerMutation() != 1242 && // mutation 1242: the comment stays behind `{`
+                    item.is(TokenKind::BlockComment) && previous.has(kBlockOpen) &&
+                    !inline_[i - 1] && holdsOnlyComments(i - 1));
         if (placed_[i].inInline)
             return false;
         bool opened = previous.has(kBlockOpen) && !inline_[i - 1];
