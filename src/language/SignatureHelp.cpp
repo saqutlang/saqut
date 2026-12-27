@@ -210,6 +210,18 @@ Signatures valueMethod(const compiler::CheckedProgram &checked, Ty base, const s
     return result;
 }
 
+// `Class.name(`: every overload of the static function.
+Signatures staticCall(const compiler::CheckedProgram &checked, const compiler::StructInfo &type,
+                      const std::string &name) {
+    Signatures result;
+    auto found = type.classInfo->staticFunctions.find(name);
+    if (found == type.classInfo->staticFunctions.end())
+        return result;
+    for (const compiler::FunctionInfo *function : found->second)
+        result.push_back(declaredSignature(checked, *function));
+    return result;
+}
+
 Signatures memberCall(const compiler::CheckedProgram &original, const frontend::SourceFile &file,
                       const CallSite &call) {
     Surroundings around = surroundingsOf(original, file, call);
@@ -220,6 +232,8 @@ Signatures memberCall(const compiler::CheckedProgram &original, const frontend::
         return {};
     if (probe.kind == compiler::Probe::Kind::Member)
         return valueMethod(*around.checked, subject, call.name);
+    if (probe.kind == compiler::Probe::Kind::StaticMember)
+        return staticCall(*around.checked, *subject.structInfo(), call.name);
     if (probe.kind != compiler::Probe::Kind::TypeMember)
         return {};
     if (subject.is(TyKind::Enum)) {

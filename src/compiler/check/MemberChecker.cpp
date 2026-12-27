@@ -412,6 +412,10 @@ void MemberChecker::probeMember(const SyntaxNode &node) {
         context_.probe(Probe::Kind::ExternBlock, Ty::Void); // `name.` of `extern optional`
         return;
     }
+    if (StructInfo *type = classNamed(object)) {
+        context_.probe(Probe::Kind::StaticMember, TypeResolver::selfType(type));
+        return;
+    }
     Ty typeName = typeNameOf(object);
     if (typeName != Ty::Error) {
         context_.probe(Probe::Kind::TypeMember, typeName);
