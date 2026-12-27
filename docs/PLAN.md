@@ -415,7 +415,7 @@ Kullanıcının yazdığı sırayla. Hangi sürüme gireceği ve kapsamı birlik
    - **`lint`'in ilk kuralları (kullanıcı onayladı, 2026-12-27):** adlar (class ve struct büyük, değişken ve fonksiyon küçük harfle başlar); çok uzun fonksiyon ve dosya, çok parametre; üst üste binen `if` ve döngüler; `x == true`, `return`'den sonraki `else`, yorum satırına alınmış kod. Sınır sayıları planlanırken belirlenir.
    - **`check` LLVM'in iyileştirmesine kadar derler (kullanıcı, 2026-12-27).** Hata varsa LLVM'e gidilmez. Bugün `ir --why`, `benchmark/algorithms/*/v2.sqt` ve `examples/*.sqt` üzerinde 725 "yapılamadı" notu veriyor; 258'i "fonksiyon büyük, gömülmedi".
    - **Öneri, sorun sayılacaklar:** döngünün her turunda yeniden okunan değer; en iç döngüde vektörleşmeyi engelleyen çağrı; dizi döngüsünü ortadan bırakan çıkış. Ölçüt: kullanıcı kodunu değiştirerek düzeltebilmeli. Sayılmayacaklar: büyük ya da özyineli fonksiyonun gömülmemesi, LLVM'in "hızlanmazdı" dediği döngü. Liste gerçek programlarda denenip kesinleşir.
-   - **Dikkat:** çağrılmayan fonksiyon ve hiç kullanılmayan generic için kod üretilmez, `main`'siz dosyada `export` edilenler kök sayılmalı. Editör her tuşta LLVM çalıştırmamalı; bu notlar orada dosya kaydedilince yenilenir (öneri).
+   - **Dikkat:** çağrılmayan fonksiyon ve hiç kullanılmayan generic için kod üretilmez, `main`'siz dosyada `export` edilenler kök sayılmalı. LLVM notları yalnız `run` ve `check`'te görünür, editörde hiç görünmez (kullanıcı, 2026-12-27); editör LLVM çalıştırmaz, hata ve uyarıları bugünkü gibi gösterir. `run`'da stderr'e yazılır, programın çıktısına karışmaz.
 2. **Formatter**
 3. **OpenSSL ile HTTPS**
 4. **`static`**
