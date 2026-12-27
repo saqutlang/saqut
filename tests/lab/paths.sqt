@@ -1,0 +1,21 @@
+// Many different call paths, for the limit of the tree.
+void leaf() {
+    print("x");
+}
+void left() {
+    leaf();
+}
+void right() {
+    leaf();
+}
+void middle() {
+    left();
+    right();
+}
+int main() {
+    middle();
+    left();
+    right();
+    leaf();
+    return 0;
+}

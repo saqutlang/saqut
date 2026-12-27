@@ -1,6 +1,7 @@
 // The loop of a worker (docs/ADR.md ADR-9/8): picks a ready thread, switches to it and does what
 // the thread asked for when it switched back. Sleeping threads wait in a heap; a callback group
 // takes turns with a baton. Nobody able to ever run again is a deadlock and ends the program.
+#include "runtime/lab/Hooks.h"
 #include "runtime/scheduler.h"
 #include "runtime/terminal_mode.h"
 #include "runtime/tsan.h"
@@ -102,7 +103,9 @@ GreenThread *steal(Scheduler &scheduler, std::unique_lock<std::mutex> &lock, Wor
     std::lock_guard<std::mutex> slot(victim->queueLock);
     if (victim->nextSequence.load(std::memory_order_relaxed) != sequence)
         return nullptr;
-    return victim->next.exchange(nullptr);
+    GreenThread *thread = victim->next.exchange(nullptr);
+    SAQUT_LAB_HOOK(threadStolen());
+    return thread;
 }
 
 // The next thread to run; waits for one. Null: the program is over.
@@ -121,7 +124,9 @@ GreenThread *pick(Scheduler &scheduler, std::unique_lock<std::mutex> &lock, Work
         if (worker.index >= usableWorkers(scheduler)) {
             if (!scheduler.ready.empty())
                 wakeWorker(scheduler);
+            SAQUT_LAB_HOOK(workerSurplus(true));
             scheduler.inactive.wait(lock);
+            SAQUT_LAB_HOOK(workerSurplus(false));
             continue;
         }
         wakeSleepers(scheduler);
@@ -168,10 +173,13 @@ void run(Worker &worker, GreenThread *thread) {
     __sanitizer_start_switch_fiber(&worker.asanFakeStack, thread->guardHigh, thread->usableBytes);
 #endif
     tsanSwitchTo(thread->tsanFiber);
+    SAQUT_LAB_HOOK(threadRunning(thread, worker.index,
+                                 worker.index == 0 && mainReserved(*worker.isolate->scheduler)));
     contextSwitch(&worker.savedStackPointer, &thread->savedStackPointer);
 #ifdef SAQUT_ASAN_BUILD
     __sanitizer_finish_switch_fiber(worker.asanFakeStack, nullptr, nullptr);
 #endif
+    SAQUT_LAB_HOOK(threadStopped(thread));
     worker.current.store(nullptr, std::memory_order_relaxed);
 }
 
@@ -287,6 +295,7 @@ void releaseBaton(Scheduler &scheduler, GreenThread *thread) {
     auto at = std::upper_bound(
         scheduler.ready.begin(), scheduler.ready.end(), next,
         [](const GreenThread *a, const GreenThread *b) { return a->readyStamp < b->readyStamp; });
+    SAQUT_LAB_HOOK(threadReadied(next));
     scheduler.ready.insert(at, next);
     countReady(scheduler);
     wakeWorker(scheduler);
@@ -328,6 +337,7 @@ void workerLoop(Worker *worker) {
     Worker *outer = workerOfThisOsThread(); // a test may run a program from a green thread
     setWorkerOfThisOsThread(worker);
     worker->tsanFiber = tsanThisFiber();
+    SAQUT_LAB_HOOK(workerStarted(worker->index));
     std::unique_lock<std::mutex> lock(scheduler.lock);
     while (GreenThread *next = pick(scheduler, lock, *worker)) {
         lock.unlock();

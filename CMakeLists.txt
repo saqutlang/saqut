@@ -44,6 +44,10 @@ list(FILTER SRC_FILES EXCLUDE REGEX "/src/frontend/")
 file(GLOB PROFILE_RUNTIME_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/profile/*.cpp")
 list(FILTER SRC_FILES EXCLUDE REGEX "/src/runtime/profile/")
 set_source_files_properties(${PROFILE_RUNTIME_SOURCES} PROPERTIES COMPILE_OPTIONS -Werror=missing-declarations)
+# The recorder of `saqut lab` belongs to the measured program only (saqutrt-lab, below)
+file(GLOB LAB_RUNTIME_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/lab/*.cpp")
+list(FILTER SRC_FILES EXCLUDE REGEX "/src/runtime/lab/")
+set_source_files_properties(${LAB_RUNTIME_SOURCES} PROPERTIES COMPILE_OPTIONS -Werror=missing-declarations)
 
 # The standard library (std/*.sqt) is embedded in the binary as generated C++ (DECISIONS.md K-55, K-78)
 file(GLOB STD_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/std/*.sqt")
@@ -268,6 +272,16 @@ add_dependencies(saqutrt-profile saqut-foreign)
 target_compile_options(saqutrt-profile PRIVATE -fno-rtti -fPIC -g0 -fno-omit-frame-pointer)
 add_dependencies(saqut_core saqutrt-profile)
 
+# The runtime of the program `saqut lab` runs (K-179): the same sources with the hooks of the lab,
+# and its recorder.
+add_library(saqutrt-lab STATIC ${RUNTIME_SOURCES} ${LAB_RUNTIME_SOURCES} ${LLHTTP_SOURCES})
+target_include_directories(saqutrt-lab PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${LLHTTP_DIR}/include"
+                           "${CMAKE_CURRENT_BINARY_DIR}/generated")
+add_dependencies(saqutrt-lab saqut-foreign)
+target_compile_definitions(saqutrt-lab PRIVATE SAQUT_LAB)
+target_compile_options(saqutrt-lab PRIVATE -fno-rtti -fPIC -g0)
+add_dependencies(saqut_core saqutrt-lab)
+
 # AOT linking: the lld of the LLVM we build (docs/BUILD.md). It never falls back to the system ld.
 # A build tree remembers where its linker, runtime library and kit are. A package (SAQUT_PACKAGE,
 # scripts/package.sh) remembers nothing: everything is beside the binary (driver/Installation.h).
@@ -277,6 +291,7 @@ if(NOT SAQUT_PACKAGE)
         target_compile_definitions(${target} PRIVATE
             SAQUT_RT_LIB="$<TARGET_FILE:saqutrt>"
             SAQUT_RT_PROFILE_LIB="$<TARGET_FILE:saqutrt-profile>"
+            SAQUT_RT_LAB_LIB="$<TARGET_FILE:saqutrt-lab>"
             SAQUT_LLD_DIR="${LLVM_TOOLS_BINARY_DIR}"
             SAQUT_KIT_DIR="${CMAKE_CURRENT_BINARY_DIR}/kit")
     endforeach()
@@ -334,7 +349,7 @@ if(NOT SAQUT_ASAN AND NOT SAQUT_TSAN)
 endif()
 
 if(SAQUT_PACKAGE)
-    foreach(target saqutrt saqutrt-profile ${SAQUT_COMPILE_TARGETS})
+    foreach(target saqutrt saqutrt-profile saqutrt-lab ${SAQUT_COMPILE_TARGETS})
         if(TARGET ${target})
             target_compile_options(${target} PRIVATE
                 "-ffile-prefix-map=${CMAKE_CURRENT_BINARY_DIR}=build"
@@ -351,7 +366,7 @@ endif()
 # Switches that deliberately inject bugs for the mutation sweep (scripts/rcopt_mutation.sh). OFF in the production binary.
 option(SAQUT_MUTATION_TESTS "Build the mutation test switches (CI sweep only)" OFF)
 if(SAQUT_MUTATION_TESTS)
-    foreach(target IN LISTS SAQUT_COMPILE_TARGETS ITEMS saqutrt-profile)
+    foreach(target IN LISTS SAQUT_COMPILE_TARGETS ITEMS saqutrt-profile saqutrt-lab)
         target_compile_definitions(${target} PRIVATE SAQUT_MUTATION_TESTS)
     endforeach()
 endif()
@@ -442,6 +457,9 @@ add_test(NAME ffi COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/ffi.sh" $<TARG
 add_test(NAME std-c COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/std_c.sh"
          $<TARGET_FILE:saqut>)
 set_tests_properties(std-c PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+# `saqut lab` (K-179): counting, the call tree, waiting and the report
+add_test(NAME lab COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/lab.sh" $<TARGET_FILE:saqut>)
+set_tests_properties(lab PROPERTIES TIMEOUT 600)
 # `saqut docs`: tests/docs.sh runs the command and saqut-docs-tests (its parts over made-up pages)
 add_test(NAME docs COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/docs.sh" $<TARGET_FILE:saqut>)
 # every tests/sqt program built ahead of time behaves as under `run`

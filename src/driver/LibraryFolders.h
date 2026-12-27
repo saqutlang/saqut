@@ -9,4 +9,10 @@ namespace saqut::driver {
 // compiler's `lib` folder is searched last. Built executables do not use this.
 void searchLibrariesFor(const std::string &programPath);
 
+// The two folders it sets, for a program that has to set them itself (`saqut lab`).
+struct LibrarySearch {
+    std::string program, compiler;
+};
+LibrarySearch librarySearchFor(const std::string &programPath);
+
 } // namespace saqut::driver

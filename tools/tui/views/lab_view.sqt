@@ -6,11 +6,13 @@ import { LabState, LabTab } from "../data/lab_state.sqt";
 import { OutputLog } from "../data/output_log.sqt";
 import { drawCalls } from "lab_calls.sqt";
 import { drawChannels } from "lab_channels.sqt";
+import { drawFindings } from "lab_findings.sqt";
 import { drawThreads, drawCCalls, drawMemory, drawProgramOutput } from "lab_tables.sqt";
 import { Box } from "layout.sqt";
 import { Spot } from "spot.sqt";
 
-const tabNames : string[] = ["Calls", "Channels", "Threads", "C calls", "Memory", "Output"];
+const tabNames : string[] = ["Calls", "Channels", "Threads", "C calls", "Memory", "Output",
+                            "Code"];
 
 export Box labBox(columns : int, rows : int) {
     return {row = 4, column = 0, height = rows - 5, width = columns};
@@ -21,7 +23,7 @@ void drawTabs(frame : Frame, row : int, chosen : int, spots : Spot[]) {
     let column : int = 0;
     for (let i : int = 0; i < tabNames.length; i += 1) {
         // the digit is the key; a narrow screen has no room for it
-        let label : string = if (frame.columns >= 70) {
+        let label : string = if (frame.columns >= 72) {
                                  yield " " + (i + 1).toString() + " " + tabNames[i] + " ";
                              } else { yield " " + tabNames[i] + " "; };
         let next : int = drawText(frame, row, column, frame.columns, label,
@@ -66,6 +68,7 @@ export void drawLab(frame : Frame, lab : LabState, log : OutputLog, state : stri
         case LabTab.CCalls: drawCCalls(frame, box, lab, spots);
         case LabTab.Memory: drawMemory(frame, box, lab, spots);
         case LabTab.Output: {}
+        case LabTab.Code: drawFindings(frame, box, lab, spots);
     }
     if (lab.problem != "") {
         drawClipped(frame, box.row + box.height - 1, 1, frame.columns, lab.problem,

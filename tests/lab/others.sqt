@@ -1,0 +1,37 @@
+// The other kinds of waiting: `yield`, the network and `main` waiting for its threads.
+import { sleep, yieldNow, setMaxRunning } from "thread";
+import { tcpListen, tcpConnect, Listener, Connection } from "net";
+void other() {
+    yieldNow();
+}
+void client(port : int) {
+    sleep(10);
+    let stream : Connection = tcpConnect("127.0.0.1", port, 1000) catch e {
+        return;
+    };
+    stream.close();
+}
+void serve() {
+    let server : Listener = tcpListen("127.0.0.1", 0) catch e {
+        print("no listener");
+        return;
+    };
+    spawn client(server.port);
+    let taken : opt<Connection> = server.accept() catch e {
+        return;
+    };
+    server.close();
+}
+void leftover() {
+    sleep(30);
+}
+int main() {
+    setMaxRunning(1);
+    spawn other();
+    spawn other();
+    yieldNow();
+    serve();
+    spawn leftover();
+    print("done");
+    return 0;
+}

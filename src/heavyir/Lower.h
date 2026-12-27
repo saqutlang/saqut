@@ -20,6 +20,8 @@ struct LowerOptions {
     bool profile = false;
     // `ir --why`: locations and names only, for LLVM's optimization remarks. The code is the same.
     bool linesForRemarks = false;
+    // every count of a reference says what it is (`saqut lab`); the code is the same
+    bool markCounters = false;
 };
 
 // The module must be verified (verify returns empty).

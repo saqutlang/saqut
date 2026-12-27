@@ -1,0 +1,10 @@
+// The place of a wait is the line in the innermost function of the program, also when that
+// function is inlined into its caller.
+import { sleep } from "thread";
+void nap() {
+    sleep(5);
+}
+int main() {
+    nap();
+    return 0;
+}

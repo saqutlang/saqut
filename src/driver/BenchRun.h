@@ -19,4 +19,7 @@ std::vector<char *> programArguments(std::string &program,
 
 void printTime(const char *label, double milliseconds);
 
+// The head line and the times of the runs; `how` follows the head line.
+void printTimes(const char *path, unsigned optLevel, std::vector<double> times, const char *how);
+
 } // namespace saqut::driver

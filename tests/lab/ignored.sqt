@@ -1,0 +1,9 @@
+// SIGINT is ignored where the program starts: it stays ignored.
+import { pid, sendSignal, SIGINT } from "process";
+int main() {
+    sendSignal(pid(), SIGINT) catch e {
+        print(e.message);
+    };
+    print("alive");
+    return 0;
+}

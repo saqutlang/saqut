@@ -8,7 +8,7 @@
 
 namespace saqut::driver {
 
-void searchLibrariesFor(const std::string &programPath) {
+LibrarySearch librarySearchFor(const std::string &programPath) {
     std::error_code failed;
     std::string program;
     if (!programPath.empty()) {
@@ -27,7 +27,12 @@ void searchLibrariesFor(const std::string &programPath) {
         if (!failed)
             compiler = (binary.parent_path() / "lib").string();
     }
-    rt::setForeignSearchFolders(program, compiler);
+    return {program, compiler};
+}
+
+void searchLibrariesFor(const std::string &programPath) {
+    LibrarySearch search = librarySearchFor(programPath);
+    rt::setForeignSearchFolders(search.program, search.compiler);
 }
 
 } // namespace saqut::driver

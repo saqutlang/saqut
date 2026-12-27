@@ -10,6 +10,7 @@
 #include "runtime/cycles.h"
 #include "runtime/handle.h"
 #include "runtime/isolate.h"
+#include "runtime/lab/Hooks.h"
 #include "runtime/rt.h"
 #include "runtime/scheduler.h"
 #include "runtime/terminal_mode.h"
@@ -60,8 +61,13 @@ void reportThreadPanic(int32_t code, const char *file, int32_t line, int32_t col
 }
 
 void interrupted(int) {
-    if (gInterrupts.fetch_add(1) >= 1)
+    if (gInterrupts.fetch_add(1) >= 1) {
+#ifdef SAQUT_LAB // the report is not written inside a signal handler
+        if (lab::endFromThread(130))
+            return;
+#endif
         endProcess(130); // the second Ctrl-C forces the exit (K-120/6)
+    }
 }
 
 } // namespace

@@ -33,7 +33,7 @@ mkdir -p "$stage/bin" "$stage/lib/saqut/kit" "$stage/licenses"
 libraries=$stage/lib/saqut
 
 cp "$build/saqut" "$stage/bin/saqut"
-cp "$build/libsaqutrt.a" "$build/libsaqutrt-profile.a" "$libraries/"
+cp "$build/libsaqutrt.a" "$build/libsaqutrt-profile.a" "$build/libsaqutrt-lab.a" "$libraries/"
 cp "$build"/kit/* "$libraries/kit/"
 cp -L "$prefix/bin/lld" "$libraries/ld.lld"
 
@@ -69,7 +69,8 @@ patchelf --remove-rpath "$libraries/ld.lld"
 # saqut keeps its symbol table: the debugger names the runtime function a thread waits in from it
 strip --strip-debug "$stage/bin/saqut"
 strip --strip-unneeded "$libraries"/*.so* "$libraries"/ffi/*.so* "$libraries/ld.lld"
-strip --strip-debug "$libraries"/kit/* "$libraries/libsaqutrt.a" "$libraries/libsaqutrt-profile.a"
+strip --strip-debug "$libraries"/kit/* "$libraries/libsaqutrt.a" \
+  "$libraries/libsaqutrt-profile.a" "$libraries/libsaqutrt-lab.a"
 
 # licences: of saQut, of what is in lib/saqut, and of the start files and libraries of the kit
 cp LICENSE "$stage/"
@@ -113,7 +114,7 @@ fi
 
 # the newest glibc symbol version anything in the package (or a program it builds) asks for
 glibc=$({ objdump -T "$stage/bin/saqut" "$libraries"/*.so* "$libraries"/ffi/*.so* "$libraries/ld.lld"
-          nm "$libraries/libsaqutrt.a" "$libraries"/kit/*.a 2>/dev/null; } |
+          nm "$libraries/libsaqutrt.a" "$libraries/libsaqutrt-lab.a" "$libraries"/kit/*.a 2>/dev/null; } |
   grep -o 'GLIBC_2\.[0-9.]*' | sort -Vu | tail -1)
 sed -e "s/@VERSION@/$version/g" -e "s/@GLIBC@/${glibc#GLIBC_}/g" scripts/package/INSTALL.txt >"$stage/INSTALL.txt"
 

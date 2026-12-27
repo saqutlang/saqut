@@ -28,6 +28,7 @@ The command comes first, then the file, then the flags. A flag is a word that st
 | `saqut build app.sqt -o app` | makes an executable file |
 | `saqut bench app.sqt` | runs the program several times and shows how long it takes |
 | `saqut ir app.sqt` | shows the code the compiler produced |
+| `saqut lab app.sqt` | runs the program once, measured, and reports where time and memory went (slower than `run`); see `saqut docs lab` |
 | `saqut exec "3 + 4 * 2"` | runs code written on the command line |
 | `saqut docs` | shows this documentation in the terminal |
 | `saqut lsp`, `saqut dap` | used by [editors](/editor-setup/), not by you |
@@ -172,7 +173,7 @@ work.sqt: 10 runs at -O3
     conversions (as)      2%
     your code            13%
 
-  functions
+  functions, of your code
     countLetters         85%   work.sqt:1
     main                 15%   work.sqt:11
 ```
@@ -187,10 +188,23 @@ Here most of the time goes to making and freeing strings, so making fewer string
 
 The percentages are **processor time**. Time spent waiting, in `sleep`, on a channel or on a lock, does not use the processor and is **not shown**.
 
-A program that finishes almost at once gives the measurement too little to work with:
+`saqut bench` runs your program ten times. With `--profile` it then runs it up to ten times more, with the measuring turned on. Whatever the program does (writing a file, using the network) happens every time, so you can say how many times it may run:
+
+```sh
+saqut bench app.sqt --runs 1
+saqut bench app.sqt --profile --runs 1000
+```
+
+With `--runs n` the program runs exactly `n` times in all, from 1 to 100000. With `--profile`, some of the runs are timed (half of them, at most ten) and the others are sampled; a single run is both at once. The report says how many times the program ran and how many samples came from it.
+
+When the start and the exit of the program take part of the time, that share has a line of its own, `program start and exit`, and the other percentages are of the rest. The list of functions is of your code: the time that lies in one of your functions, with what it asked of the runtime.
+
+A program that hardly uses the processor, one that only waits for example, gives the measurement little to work with. With fewer than 30 samples no percentage is given:
 
 ```text
-  too few samples (0) to say where the time goes: the program uses very little CPU time
+  4 samples from 10 runs
+  too few samples (4) to say where the time goes: the program uses very little CPU time
+  more runs give more samples: `--runs 1000` (the program runs 1000 times), or `saqut lab <file.sqt>` (one run, every call counted)
 ```
 
 ## Run code from the command line
@@ -392,6 +406,7 @@ The times differ from run to run and from computer to computer. `--trace` belong
 | `--fn <name>` | only this function (`ir`) |
 | `--asm` | processor instructions (`ir`) |
 | `--profile` | where the time goes (`bench`) |
+| `--runs <n>` | how many times the program runs, 1 to 100000 (`bench`) |
 | `--why` | what was optimized and what was not (`ir`) |
 | `--perf` | function names for Linux `perf` (`run`) |
 | `--trace` | where the compile time went (`build`) |

@@ -1,0 +1,77 @@
+// Reads one live picture with the `json` module of the standard library and prints what the tests
+// look at, one line each.
+import { readFile } from "fs";
+import { parseJson, Json } from "json";
+import { args } from "sys";
+Result<void> show(path : string) {
+    let text : string = readFile(path)? as string;
+    let picture : Json = parseJson(text)?;
+    print("version " + picture.getInt("version")?.toString());
+    print("sequence " + picture.getInt("sequence")?.toString());
+    print("ms " + (picture.getDouble("ms")? as int).toString());
+    print("ended " + picture.getBool("ended")?.toString());
+    let tree : Json[] = picture.get("tree")?.items()?;
+    print("nodes " + tree.length.toString());
+    for (const node : Json in tree) {
+        let name : string = node.getString("name")?;
+        if (name == "spin" || name == "main") {
+            print(name + " " + (node.getDouble("totalMs")? as int).toString());
+        }
+    }
+    for (const window : string in ["1s", "10s", "60s"]) {
+        let kinds : Json = picture.get("windows")?.get(window)?;
+        let waits : int = 0;
+        if (kinds.has("sleep")) {
+            waits = kinds.get("sleep")?.getInt("waits")?;
+        }
+        print("sleeps" + window + " " + waits.toString());
+    }
+    let channels : Json[] = picture.get("channels")?.items()?;
+    print("channels " + channels.length.toString());
+    for (const channel : Json in channels) {
+        let minuteOf : Json = channel.get("windows")?.get("60s")?;
+        print("received " + minuteOf.getInt("receiverWaits")?.toString());
+        let waiting : int = channel.getInt("sendersWaiting")?;
+        let receiving : int = channel.getInt("receiversWaiting")?;
+        if (waiting + receiving > 0) {
+            let side : string = "receiver";
+            if (waiting > 0) {
+                side = "sender";
+            }
+            let places : Json[] = channel.get(side + "Places")?.items()?;
+            let place : string = "none";
+            if (places.length > 0) {
+                place = places[0].getString("place")?;
+            }
+            print(side + "Waiting " + (waiting + receiving).toString());
+            print(side + "Place " + place);
+            let minute : Json = channel.get("windows")?.get("60s")?;
+            print(side + "Minute " + minute.getInt(side + "Waits")?.toString());
+        }
+    }
+    print("others " + picture.get("otherChannels")?.getInt("count")?.toString());
+    let externs : Json[] = picture.get("externs")?.items()?;
+    print("externs " + externs.length.toString());
+    let workers : Json[] = picture.get("workers")?.items()?;
+    print("workers " + workers.length.toString());
+    let last : int = -1;
+    let ordered : bool = true;
+    for (const worker : Json in workers) {
+        let number : int = worker.getInt("index")?;
+        ordered = ordered && number > last;
+        last = number;
+    }
+    print("ordered " + ordered.toString());
+    for (const total : Json in picture.get("externTotals")?.items()?) {
+        print("total " + total.getInt("calls")?.toString());
+    }
+    print("allocations " + picture.get("memory")?.getLong("allocations")?.toString());
+    return;
+}
+int main() {
+    show(args()[0]) catch e {
+        print("bad " + e.message);
+        return 1;
+    };
+    return 0;
+}

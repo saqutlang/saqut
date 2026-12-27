@@ -2,6 +2,7 @@
 #include "runtime/terminal_mode.h"
 
 #include "runtime/ffi.h"
+#include "runtime/lab/Hooks.h"
 #include "support/CompilerMutation.h"
 
 #include <atomic>
@@ -142,6 +143,8 @@ void restoreTerminal() {
 }
 
 void endProcess(int code) {
+    if (compilerMutation() != 1140) // mutation 1140: a panic or `exit` leaves no report
+        lab::programEnding();
     gEnding.store(true);
     if (compilerMutation() != 901)
         restoreTerminal();
@@ -170,6 +173,10 @@ void guardTerminalSignals() {
 }
 
 bool isDefaultAction(const struct sigaction &action) {
+#ifdef SAQUT_LAB // the lab's own handler stands for the default it replaced
+    if (action.sa_handler == lab::endingSignal)
+        return true;
+#endif
     return action.sa_handler == SIG_DFL || action.sa_handler == fatalSignal;
 }
 

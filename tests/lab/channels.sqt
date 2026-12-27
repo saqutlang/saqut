@@ -1,0 +1,37 @@
+// Five channels, one of them clogs: its receiver is slow. One is sent to and never read, one is
+// read and never sent to.
+import { sleep } from "thread";
+void drain(input : channel<int>, pause : int) {
+    for (let i : int = 0; i < 10; i += 1) {
+        let got : int = input.receive() ?? 0;
+        if (pause > 0) {
+            sleep(pause);
+        }
+    }
+}
+void produce(fast : channel<int>, slow : channel<int>, other : channel<int>) {
+    for (let i : int = 0; i < 10; i += 1) {
+        fast.send(i);
+        other.send(i);
+        slow.send(i);
+    }
+}
+void lonely(input : channel<int>) {
+    let got : int = input.receive() ?? -1;
+}
+int main() {
+    let fast : channel<int> = channel<int>(100);
+    let slow : channel<int> = channel<int>(1);
+    let other : channel<int> = channel<int>(0);
+    let unread : channel<int> = channel<int>(3);
+    let unsent : channel<int> = channel<int>(3);
+    spawn drain(fast, 0);
+    spawn drain(slow, 5);
+    spawn drain(other, 0);
+    spawn lonely(unsent);
+    unread.send(1);
+    spawn produce(fast, slow, other);
+    sleep(80);
+    unsent.close();
+    return 0;
+}

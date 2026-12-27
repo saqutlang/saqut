@@ -5,6 +5,7 @@
 #include "compiler/Compiler.h"
 #include "heavyir/HIR.h"
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -28,11 +29,13 @@ enum class CheckerWarnings {
 
 // Loads, checks and emits the HeavyIR; every diagnostic is printed. 0 and a module, or the exit
 // code of a program that never runs (1: errors, 2: unreadable). `files` receives the paths of the
-// program's own files. `forDebugger`: the module is built for --debug.
+// program's own files. `forDebugger`: the module is built for --debug. `inspect` is given the
+// checked program when it has no errors.
 int sqtCompile(const char *path, std::unique_ptr<hir::Module> &module,
                std::vector<std::string> *files = nullptr,
                CheckerWarnings warnings = CheckerWarnings::Hidden, bool forDebugger = false,
-               std::vector<std::string> *libraries = nullptr, bool checkOnly = false);
+               std::vector<std::string> *libraries = nullptr, bool checkOnly = false,
+               const std::function<void(const compiler::CheckedProgram &)> &inspect = {});
 
 // Compiles and runs a .sqt file. The exit code is main's return value; 1 for compile errors,
 // 2 for an unreadable file; panics and leaks use the runtime's own codes (101 / 3).
@@ -62,6 +65,11 @@ int sqtBuild(const char *path, const backend::JitOptions &options, const char *o
 int sqtBuildProfiled(const char *path, const backend::JitOptions &options, const char *outPath,
                      const char *profilePath, std::vector<std::string> &files,
                      double &compileMilliseconds, CompileClock &clock);
+
+// `saqut lab`: the measured executable at `outPath`, with the plan of what it measures. `report`
+// is the report file (empty: stderr) and must not be a source of the program.
+int sqtBuildMeasured(const char *path, const backend::JitOptions &options, const char *outPath,
+                     const std::string &report);
 
 // The program as the debugger runs it: -O0 with debug information and overflow checks.
 int sqtDebugRun(const char *path, const std::vector<std::string> &arguments, void (*beforeMain)());

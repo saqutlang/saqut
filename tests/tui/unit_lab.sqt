@@ -137,6 +137,9 @@ void reports() {
     check("allocators", report.allocators.length == 1 && report.allocators[0].second == "2962913");
     let empty : LabReport = parseReport("");
     check("an empty report", empty.kinds.isEmpty() && empty.allocators.isEmpty());
+    let found : LabReport = parseReport("never reached (your functions)\n  a  m.sqt:1\n\nnever called anywhere in the code (found without running)\n  dead  m.sqt:3\n\nlargest files\n       lines  name\n          40  m.sqt\n");
+    check("findings", found.findings.length == 5 && found.findings[1] == "  dead  m.sqt:3");
+    check("no findings", empty.findings.isEmpty());
 }
 
 void levels() {

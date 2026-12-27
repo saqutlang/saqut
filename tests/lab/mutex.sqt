@@ -1,0 +1,33 @@
+// Three threads want one lock; one holder sleeps inside it.
+import { sleep, setMaxRunning } from "thread";
+void slowHolder(total : mutex<int>, done : channel<bool>) {
+    lock (total as t) {
+        t += 1;
+        sleep(40);
+    }
+    done.send(true);
+}
+void quick(total : mutex<int>, done : channel<bool>) {
+    sleep(5);
+    for (let i : int = 0; i < 3; i += 1) {
+        lock (total as t) {
+            t += 1;
+        }
+    }
+    done.send(true);
+}
+int main() {
+    setMaxRunning(4);
+    let total : mutex<int> = mutex<int>(0);
+    let done : channel<bool> = channel<bool>(3);
+    spawn slowHolder(total, done);
+    spawn quick(total, done);
+    spawn quick(total, done);
+    for (let i : int = 0; i < 3; i += 1) {
+        let got : bool = done.receive() ?? false;
+    }
+    lock (total as t) {
+        print(t);
+    }
+    return 0;
+}

@@ -1,4 +1,5 @@
 #include "backend/Jit.h"
+#include "lab/Instrument.h"
 #include "backend/ArrayLoopVersioning.h"
 #include "backend/CallbackInlining.h"
 #include "backend/CpuTarget.h"
@@ -289,6 +290,8 @@ static std::unique_ptr<llvm::Module> buildModule(const lir::Module &m, llvm::LLV
 
     if (opts.optLevel > 0 && !opts.asan && !opts.tsan)
         linkRuntimeBitcode(*mod);
+    if (opts.lab)
+        lab::addCounters(*mod, *opts.lab);
     if (opts.optLevel > 0 || opts.asan || opts.tsan) {
         llvm::LoopAnalysisManager lam;
         llvm::FunctionAnalysisManager fam;
@@ -353,6 +356,8 @@ static std::unique_ptr<llvm::Module> buildModule(const lir::Module &m, llvm::LLV
             pb.buildPerModuleDefaultPipeline(level).run(*mod, mam);
         }
     }
+    if (opts.lab)
+        lab::addTimers(*mod, *opts.lab);
     if (opts.dumpLLVM) {
         llvm::errs() << "---- optimize LLVM IR: " << m.name << " ----\n";
         mod->print(llvm::errs(), nullptr);

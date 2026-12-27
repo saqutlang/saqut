@@ -1,0 +1,23 @@
+// A thread dies of a panic inside a lock while another waits for it: both waits end.
+import { sleep } from "thread";
+void dies(total : mutex<int>) {
+    lock (total as t) {
+        sleep(30);
+        let items : int[] = [1];
+        t += items[5];
+    }
+}
+void waits(total : mutex<int>) {
+    sleep(5);
+    lock (total as t) {
+        t += 1;
+    }
+}
+int main() {
+    let total : mutex<int> = mutex<int>(0);
+    spawn dies(total);
+    spawn waits(total);
+    sleep(60);
+    print("on");
+    return 0;
+}

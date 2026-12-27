@@ -69,12 +69,30 @@ const Frame *userFunction(const std::vector<const Frame *> &chain, const Record 
     return nullptr;
 }
 
+// The OS thread of `main` outside the program's own threads: what comes before the first and
+// after the last of them.
+bool isStartOrExit(const std::vector<const Frame *> &chain) {
+    bool inStart = false;
+    for (const Frame *frame : chain) {
+        if (frame->kind == FrameKind::User)
+            return false;
+        inStart = inStart || frame->name == "_start";
+    }
+    return inStart;
+}
+
 } // namespace
 
 Totals attribute(const SampleSet &samples, ProgramImage &image) {
     Totals totals;
     for (const Record &record : samples.records) {
         std::vector<const Frame *> chain = chainOf(record, image);
+        // mutation 1192: the start of the program is counted like its work
+        if (isStartOrExit(chain) && compilerMutation() != 1192) {
+            totals.start += record.weight;
+            continue;
+        }
+        ++totals.samples;
         totals.all += record.weight;
         totals.kinds[static_cast<int>(kindOf(chain))] += record.weight;
         if (const Frame *frame = userFunction(chain, record, image))

@@ -12,6 +12,12 @@
 
 namespace saqut::rt {
 
+#ifdef SAQUT_LAB
+namespace lab {
+struct Object;
+}
+#endif
+
 // Where the values of a channel come from when no thread sends them (the output of a child
 // process, signals): a `receive` from the empty channel asks for one, so nothing is read ahead
 // and no thread has to run for it.
@@ -35,6 +41,9 @@ struct Channel : Handle {
     bool closed = false;
     bool references = false;
     ChannelSource *source = nullptr; // set before the channel is used, never changed
+#ifdef SAQUT_LAB // last, so that the offsets the debugger reads stay
+    lab::Object *lab = nullptr;
+#endif
 };
 
 } // namespace saqut::rt

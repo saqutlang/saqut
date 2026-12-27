@@ -1,6 +1,7 @@
 // The worker OS threads (docs/ADR.md ADR-9/8): how many there are, when they start and how the
 // limit changes while the program runs. A program without a language thread stays on one.
 #include "runtime/cycles.h"
+#include "runtime/lab/Hooks.h"
 #include "runtime/scheduler.h"
 #ifdef SAQUT_EXPERIMENT
 #include "runtime/Experiment.h"
@@ -112,6 +113,7 @@ void standInFor(Scheduler &scheduler, Worker &worker) {
         return;
     }
     ++scheduler.blockedInForeign;
+    SAQUT_LAB_HOOK(standInStarted(scheduler.blockedInForeign.load()));
     applyWorkerCount(scheduler);
 }
 

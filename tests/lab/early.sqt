@@ -1,0 +1,46 @@
+// Early returns, `?` leaving a function, a generic function, a class method, a function that is
+// never called and one that only the optimizer removes from the tree.
+class Counter {
+    public seen : int;
+    public Counter() {
+        this.seen = 0;
+    }
+    public void note(value : int) {
+        if (value < 0) {
+            return;
+        }
+        this.seen += 1;
+    }
+}
+T first<T>(items : T[]) {
+    return items[0];
+}
+Result<int> half(value : int) {
+    if (value % 2 != 0) {
+        return Error("odd");
+    }
+    return value / 2;
+}
+Result<int> quarter(value : int) {
+    let once : int = half(value)?;
+    return half(once)?;
+}
+int neverCalled(value : int) {
+    return value + 1;
+}
+int main() {
+    let counter : Counter = new Counter();
+    let good : int = 0;
+    for (let i : int = 0; i < 100; i += 1) {
+        counter.note(i - 10);
+        let value : int = quarter(i) catch e {
+            continue;
+        };
+        good += value;
+    }
+    print(counter.seen);
+    print(good);
+    print(first<int>([7]));
+    print(first<string>(["a" + "b"]));
+    return 0;
+}

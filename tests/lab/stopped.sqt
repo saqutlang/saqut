@@ -1,0 +1,39 @@
+// Stopped from outside while two threads wait at channels: one can never send, one can never
+// receive. Before that: 35 calls into C and more channels than a picture lists.
+import { signals, pid, sendSignal } from "process";
+import { sleep } from "thread";
+import { args } from "sys";
+extern "libz.so.1" {
+    long crc32(seed : long, data : byte[], count : int);
+}
+void stuck(out : channel<int>) {
+    out.send(1);
+    out.send(2);
+}
+void starved(input : channel<int>) {
+    let got : int = input.receive() ?? 0;
+}
+void stopper(number : int) {
+    sleep(200);
+    sendSignal(pid(), number) catch e {
+        print(e.message);
+    };
+    sleep(5000);
+}
+int main() {
+    let data : byte[] = [1, 2, 3];
+    for (let i : int = 0; i < 35; i += 1) {
+        let sum : long = crc32(0, data, data.length);
+    }
+    for (let i : int = 0; i < 55; i += 1) {
+        let spare : channel<int> = channel<int>(1);
+        spare.send(i);
+    }
+    let full : channel<int> = channel<int>(1);
+    let none : channel<int> = channel<int>(1);
+    spawn starved(none);
+    spawn stopper(args()[0] as int);
+    print("running");
+    stuck(full);
+    return 0;
+}

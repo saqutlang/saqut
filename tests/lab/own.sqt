@@ -1,0 +1,14 @@
+// The program listens to SIGTERM itself: the laboratory leaves the signal to it.
+import { signals, pid, sendSignal, SIGTERM } from "process";
+int main() {
+    let stops : channel<int> = signals([SIGTERM]) catch e {
+        print(e.message);
+        return 1;
+    };
+    sendSignal(pid(), SIGTERM) catch e {
+        print(e.message);
+    };
+    let got : int = stops.receive() ?? 0;
+    print("got " + got.toString());
+    return 0;
+}

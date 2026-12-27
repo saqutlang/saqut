@@ -1,0 +1,735 @@
+// 120 spawn lines give a tree larger than a live picture holds.
+void one(done : channel<int>) {
+    let sum : int = 0;
+    for (let i : int = 0; i < 10; i += 1) {
+        sum += i;
+    }
+    done.send(sum);
+}
+void from0(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from1(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from2(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from3(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from4(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from5(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from6(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from7(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from8(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from9(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from10(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from11(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from12(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from13(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from14(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from15(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from16(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from17(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from18(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from19(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from20(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from21(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from22(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from23(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from24(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from25(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from26(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from27(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from28(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from29(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from30(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from31(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from32(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from33(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from34(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from35(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from36(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from37(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from38(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from39(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from40(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from41(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from42(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from43(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from44(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from45(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from46(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from47(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from48(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from49(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from50(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from51(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from52(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from53(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from54(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from55(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from56(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from57(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from58(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from59(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from60(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from61(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from62(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from63(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from64(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from65(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from66(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from67(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from68(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from69(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from70(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from71(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from72(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from73(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from74(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from75(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from76(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from77(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from78(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from79(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from80(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from81(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from82(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from83(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from84(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from85(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from86(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from87(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from88(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from89(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from90(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from91(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from92(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from93(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from94(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from95(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from96(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from97(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from98(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from99(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from100(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from101(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from102(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from103(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from104(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from105(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from106(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from107(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from108(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from109(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from110(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from111(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from112(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from113(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from114(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from115(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from116(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from117(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from118(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+void from119(done : channel<int>) {
+    for (let i : int = 0; i < 1; i += 1) {
+        spawn one(done);
+    }
+}
+int main() {
+    let done : channel<int> = channel<int>(200);
+    from0(done);
+    from1(done);
+    from2(done);
+    from3(done);
+    from4(done);
+    from5(done);
+    from6(done);
+    from7(done);
+    from8(done);
+    from9(done);
+    from10(done);
+    from11(done);
+    from12(done);
+    from13(done);
+    from14(done);
+    from15(done);
+    from16(done);
+    from17(done);
+    from18(done);
+    from19(done);
+    from20(done);
+    from21(done);
+    from22(done);
+    from23(done);
+    from24(done);
+    from25(done);
+    from26(done);
+    from27(done);
+    from28(done);
+    from29(done);
+    from30(done);
+    from31(done);
+    from32(done);
+    from33(done);
+    from34(done);
+    from35(done);
+    from36(done);
+    from37(done);
+    from38(done);
+    from39(done);
+    from40(done);
+    from41(done);
+    from42(done);
+    from43(done);
+    from44(done);
+    from45(done);
+    from46(done);
+    from47(done);
+    from48(done);
+    from49(done);
+    from50(done);
+    from51(done);
+    from52(done);
+    from53(done);
+    from54(done);
+    from55(done);
+    from56(done);
+    from57(done);
+    from58(done);
+    from59(done);
+    from60(done);
+    from61(done);
+    from62(done);
+    from63(done);
+    from64(done);
+    from65(done);
+    from66(done);
+    from67(done);
+    from68(done);
+    from69(done);
+    from70(done);
+    from71(done);
+    from72(done);
+    from73(done);
+    from74(done);
+    from75(done);
+    from76(done);
+    from77(done);
+    from78(done);
+    from79(done);
+    from80(done);
+    from81(done);
+    from82(done);
+    from83(done);
+    from84(done);
+    from85(done);
+    from86(done);
+    from87(done);
+    from88(done);
+    from89(done);
+    from90(done);
+    from91(done);
+    from92(done);
+    from93(done);
+    from94(done);
+    from95(done);
+    from96(done);
+    from97(done);
+    from98(done);
+    from99(done);
+    from100(done);
+    from101(done);
+    from102(done);
+    from103(done);
+    from104(done);
+    from105(done);
+    from106(done);
+    from107(done);
+    from108(done);
+    from109(done);
+    from110(done);
+    from111(done);
+    from112(done);
+    from113(done);
+    from114(done);
+    from115(done);
+    from116(done);
+    from117(done);
+    from118(done);
+    from119(done);
+    for (let i : int = 0; i < 120; i += 1) {
+        print(done.receive() ?? 0);
+    }
+    return 0;
+}

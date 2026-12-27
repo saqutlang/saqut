@@ -1,0 +1,34 @@
+// What was found without running the program: functions nothing calls, the largest files and
+// functions. It arrives with the report.
+import { Frame, drawClipped, paint } from "../screen/frame.sqt";
+import { TEXT, DIM, BACKGROUND, STYLE_BOLD } from "../screen/color.sqt";
+import { LabState } from "../data/lab_state.sqt";
+import { LabReport } from "../data/lab_report.sqt";
+import { listRow, RowLook } from "lab_row.sqt";
+import { scrolledTo, Box } from "layout.sqt";
+import { Spot } from "spot.sqt";
+
+export void drawFindings(frame : Frame, box : Box, lab : LabState, spots : Spot[]) {
+    let report : opt<LabReport> = lab.report;
+    if (report == null) {
+        drawClipped(frame, box.row, 1, frame.columns,
+                    "unused functions and the largest ones: after it ends",
+                    paint(DIM, BACKGROUND));
+        return;
+    }
+    let full : LabReport = report else { return; };
+    let lines : string[] = full.findings;
+    let chosen : int = lab.cursors[6].chosen;
+    lab.cursors[6].top = scrolledTo(lab.cursors[6].top, chosen, box.height, lines.length);
+    let top : int = lab.cursors[6].top;
+    for (let i : int = 0; i < box.height && top + i < lines.length; i += 1) {
+        let row : int = box.row + i;
+        let look : RowLook = listRow(frame, row, top + i == chosen,
+                                     "row:" + (top + i).toString(), spots);
+        // a heading is not indented
+        let style : int = if (lines[top + i].startsWith(" ")) { yield look.style; }
+                          else { yield STYLE_BOLD; };
+        drawClipped(frame, row, 1, frame.columns, lines[top + i],
+                    paint(TEXT, look.ground, style));
+    }
+}

@@ -5,13 +5,59 @@
 
 namespace saqut::hir::lowering {
 
+namespace {
+
+// A type as the program writes it, not as the compiler names it.
+std::string sourceName(const Type *t) {
+    // mutation 1169: the compiler's names reach the report
+    if (compilerMutation() == 1169)
+        return t->str();
+    switch (t->kind) {
+    case TypeKind::Int:
+        if (t->bits == 8)
+            return "byte";
+        if (t->bits == 32)
+            return t->isSigned ? "int" : "uint";
+        return t->isSigned ? "long" : "ulong";
+    case TypeKind::Float:
+        return "double";
+    case TypeKind::Dec:
+        return "decimal";
+    case TypeKind::Array:
+        return sourceName(t->elem) + "[]";
+    case TypeKind::Opt:
+        return "opt<" + sourceName(t->elem) + ">";
+    case TypeKind::Obj:
+    case TypeKind::Struct:
+        if (!t->def->dbgName.empty())
+            return t->def->dbgName;
+        // the objects the compiler makes for itself
+        return t->def->name.rfind("sqt.spawn.arguments.", 0) == 0 ? "spawn arguments"
+                                                                  : "(compiler's own)";
+    case TypeKind::AnyObj:
+        return "(object of an interface)";
+    case TypeKind::Fn:
+    case TypeKind::Bound:
+        return "function";
+    default:
+        return t->str();
+    }
+}
+
+} // namespace
+
+void Counters::note(L::Value *counting, char sign, const Type *t) {
+    if (mark_)
+        static_cast<L::Instruction *>(counting)->note = std::string(1, sign) + sourceName(t);
+}
+
 void Counters::retain(const Type *t, L::Value *x) {
     if (experiment::noRc())
         return; // T-0 NORC mode: no counter operations at all
     switch (t->kind) {
     case TypeKind::Obj:
         if (t->def->atomicRc) { // a handle: several threads count it
-            b_.atomicRMW(L::RMWOp::Add, x, b_.i64(1), L::Ordering::Relaxed);
+            note(b_.atomicRMW(L::RMWOp::Add, x, b_.i64(1), L::Ordering::Relaxed), '+', t);
             break;
         }
         [[fallthrough]];
@@ -20,7 +66,7 @@ void Counters::retain(const Type *t, L::Value *x) {
         retainObject(t, x);
         break;
     case TypeKind::String: // an immortal literal (rc < 0, read-only memory) is never written
-        retainString(x);
+        retainString(t, x);
         break;
     case TypeKind::Opt: {
         x = flow_.carry(x);
@@ -44,9 +90,9 @@ void Counters::retainObject(const Type *t, L::Value *x) {
         x = flow_.carry(x);
         auto *word = flow_.carry(b_.load(lt_.i64(), x, "rc"));
         flow_.when(b_.icmp(L::Pred::SLT, word, b_.i64(0)), "frozen",
-                   [&] { b_.call(runtime_.rtFrozenRetain_, {x}); });
+                   [&] { note(b_.call(runtime_.rtFrozenRetain_, {x}), '+', t); });
         flow_.when(b_.icmp(L::Pred::SGE, word, b_.i64(0)), "retain", [&] {
-            b_.store(b_.add(word, b_.i64(1)), x);
+            note(b_.store(b_.add(word, b_.i64(1)), x), '+', t);
             if (runtime_.rtExpRetain_)
                 b_.call(runtime_.rtExpRetain_, {});
         });
@@ -54,37 +100,38 @@ void Counters::retainObject(const Type *t, L::Value *x) {
     }
     auto *rc = b_.load(lt_.i64(), x, "rc");
     auto *grown = b_.add(rc, b_.i64(1));
-    b_.store(grown, x);
+    note(b_.store(grown, x), '+', t);
     if (runtime_.rtExpRetain_)
         b_.call(runtime_.rtExpRetain_, {});
 }
 
-void Counters::retainString(L::Value *x) {
+void Counters::retainString(const Type *t, L::Value *x) {
     x = flow_.carry(x);
     auto *rc = b_.load(lt_.i64(), x, "rc");
     flow_.when(b_.icmp(L::Pred::SGE, rc, b_.i64(0)), "retain", [&] {
         auto *grown = b_.add(b_.load(lt_.i64(), x, "rc"), b_.i64(1));
-        b_.store(grown, x);
+        note(b_.store(grown, x), '+', t);
         if (runtime_.rtExpRetain_)
             b_.call(runtime_.rtExpRetain_, {});
     });
     if (!hm_.shareable.empty()) // a string of a frozen graph
-        whenFrozenString(x, runtime_.rtFrozenRetain_);
+        whenFrozenString(t, x, runtime_.rtFrozenRetain_, '+');
 }
 
-void Counters::releaseHandle(L::Value *x) {
+void Counters::releaseHandle(const Type *t, L::Value *x) {
     x = flow_.carry(x);
     auto *before = b_.atomicRMW(L::RMWOp::Sub, x, b_.i64(1), L::Ordering::AcqRel);
+    note(before, '-', t);
     flow_.when(
         b_.icmp(L::Pred::EQ, before, b_.i64(1)), "destroy",
         [&] { b_.call(runtime_.rtHandleDestroy_, {x}); }, L::BranchHint::Unlikely);
 }
 
-void Counters::whenFrozenString(L::Value *x, L::Function *call) {
+void Counters::whenFrozenString(const Type *t, L::Value *x, L::Function *call, char sign) {
     auto *word = b_.load(lt_.i64(), x, "rc");
     flow_.when(b_.and_(b_.icmp(L::Pred::SLT, word, b_.i64(0)),
                        b_.icmp(L::Pred::NE, word, b_.i64(rt::RT_IMMORTAL))),
-               "frozen", [&] { b_.call(call, {x}); });
+               "frozen", [&] { note(b_.call(call, {x}), sign, t); });
 }
 
 bool Counters::needsCandidate(const Type *t) {
@@ -103,7 +150,7 @@ void Counters::release(const Type *t, L::Value *x, const Var *stamp) {
     case TypeKind::Obj:
         if (t->def->atomicRc) {
             if (compilerMutation() != 212) // mutation 212: a handle is never let go
-                releaseHandle(x);
+                releaseHandle(t, x);
             break;
         }
         [[fallthrough]];
@@ -139,13 +186,13 @@ void Counters::releaseCounted(const Type *t, L::Value *x, const Var *stamp) {
         if (!hm_.shareable.empty()) // a string of a frozen graph
             flow_.when(b_.and_(b_.icmp(L::Pred::SLT, word, b_.i64(0)),
                                b_.icmp(L::Pred::NE, word, b_.i64(rt::RT_IMMORTAL))),
-                       "frozen", [&] { b_.call(runtime_.rtFrozenRelease_, {x}); });
+                       "frozen", [&] { note(b_.call(runtime_.rtFrozenRelease_, {x}), '-', t); });
     } else if (hm_.isShareable(t)) {
         auto *word = flow_.carry(b_.load(lt_.i64(), x, "rc"));
         flow_.when(b_.icmp(L::Pred::SGE, word, b_.i64(0)), "release",
                    [&] { decrement(t, x, stamp); });
         flow_.when(b_.icmp(L::Pred::SLT, word, b_.i64(0)), "frozen",
-                   [&] { b_.call(runtime_.rtFrozenRelease_, {x}); });
+                   [&] { note(b_.call(runtime_.rtFrozenRelease_, {x}), '-', t); });
     } else {
         decrement(t, x, stamp);
     }
@@ -154,7 +201,7 @@ void Counters::releaseCounted(const Type *t, L::Value *x, const Var *stamp) {
 // The count goes down by one; then what follows from the new word
 void Counters::decrement(const Type *t, L::Value *x, const Var *stamp) {
     auto *nrc = b_.sub(b_.load(lt_.i64(), x, "rc"), b_.i64(1));
-    b_.store(nrc, x);
+    note(b_.store(nrc, x), '-', t);
     if (runtime_.rtExpRelease_)
         b_.call(runtime_.rtExpRelease_, {});
     // dead: obj/array go to the iterative drop queue; a string has no sub-objects,

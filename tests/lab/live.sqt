@@ -1,0 +1,30 @@
+// Runs for a few seconds, for the live pictures: a long stretch without any call (`spin`), then a
+// wait in each of twenty rounds, calls into C and more functions than a picture holds nodes.
+import { sleep } from "thread";
+extern "libz.so.1" {
+    long crc32(seed : long, data : byte[], count : int);
+}
+void spin(rounds : int) {
+    let sum : int = 0;
+    for (let i : int = 0; i < rounds; i += 1) {
+        sum = (sum + i * 7) % 1000003;
+    }
+    print(sum);
+}
+void feed(out : channel<int>) {
+    for (let i : int = 0; i < 20; i += 1) {
+        sleep(100);
+        out.send(i);
+    }
+    out.close();
+}
+int main() {
+    let data : byte[] = [1, 2, 3];
+    let values : channel<int> = channel<int>(1);
+    spawn feed(values);
+    for (const i : int in values) {
+        let sum : long = crc32(0, data, data.length);
+    }
+    spin(400000000);
+    return 0;
+}

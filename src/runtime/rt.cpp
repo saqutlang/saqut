@@ -1,3 +1,4 @@
+#include "runtime/lab/Hooks.h"
 #include "runtime/rt.h"
 #include "runtime/RuntimeFunctions.h"
 #include "runtime/http_client.h"
@@ -616,6 +617,7 @@ int64_t rt_aot_run() {
 }
 int32_t rt_aot_finish(int64_t ret) {
     std::fflush(stdout);
+    lab::programEnding();
     int64_t live = liveAllocations();
     // As under `run`: the runtime's own threads still walk the isolates while the process exits,
     // and would walk into a list that the exit has destroyed.
