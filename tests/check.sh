@@ -150,7 +150,7 @@ run check syntax.sqt
 
 printf 'int main() { let a : int = 1; print("ran"); return 0; }\n' >runs.sqt
 run run runs.sqt
-[ "$code" = 0 ] && [ "$out" = ran ] && [[ "$err" == *UnusedVariable* ]]; check "run warns and runs" $? "$code $out $err"
+[ "$code" = 0 ] && [ "$out" = ran ] && [ -z "$err" ]; check "run is quiet and runs" $? "$code $out $err"
 run build runs.sqt -o runs.elf
 [ "$code" = 0 ] && [[ "$err" == *UnusedVariable* ]]; check "build warns" $? "$code $err"
 printf 'import { Map } from "map";\nvoid main() { let m : Map<string, int> = new Map<string, int>(); m.set("a", 1); }\n' >std.sqt
@@ -221,10 +221,10 @@ sed '/^void main/d' field.sqt >>wrong.sqt
 run check wrong.sqt
 [ "$code" = 1 ] && [[ "$err" != *"note:"* ]]; check "with an error LLVM is not asked" $? "$code $err"
 
-# run shows the same notes, on stderr, before the program; nothing else does
+# only check shows the notes
 run check field.sqt; checked=$err
 run run field.sqt
-[ "$code" = 0 ] && [ "$out" = 300 ] && [ "$err" = "$checked" ]; check "run shows the notes of check" $? "$code '$out' $err"
+[ "$code" = 0 ] && [ "$out" = 300 ] && [ -z "$err" ] && [ -n "$checked" ]; check "run shows no notes" $? "$code '$out' $err"
 "$SAQUT" field.sqt >both.txt 2>&1
 [ "$(head -c 10 both.txt)" = field.sqt: ] && [ "$(tail -1 both.txt)" = 300 ]; check "the notes come before the output" $? "$(cat both.txt)"
 for flags in -O0 --debug; do

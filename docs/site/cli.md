@@ -88,7 +88,7 @@ broken.sqt:2:21: error: cannot initialize int variable `age` with string
 
 The numbers are the line and the column: line 2, column 21. The file does not need a `main` function.
 
-A **warning** points at something that is probably a mistake but does not stop the program, such as an [ignored `Result`](/errors/#ignoring-a-result). `check`, `run` and `build` all show warnings. `run` writes them to the error output before the program starts; what the program prints and its exit code stay the same.
+A **warning** points at something that is probably a mistake but does not stop the program, such as an [ignored `Result`](/errors/#ignoring-a-result). `check`, `build` and the editor show warnings. `run` shows none: you see only what the program prints, its panics, and the errors that stop it from starting.
 
 ### Code that does nothing
 
@@ -155,7 +155,7 @@ void add(totals : Totals, values : int[]) {
 }
 ```
 
-A note is not a mistake: the program is correct and the exit code does not change. `run` shows the same notes on the error output before the program starts. `build` does not, and neither does the editor; with `-O0` or `--debug` there are none.
+A note is not a mistake: the program is correct and the exit code does not change. Only `check` shows notes; `run`, `build` and the editor do not.
 
 ## Look over the style with lint
 

@@ -1,5 +1,6 @@
 // What the name after a `.` (or a field initializer) means: from the checker's call targets, and
 // otherwise from the type of the object, so a call with wrong arguments still finds its method.
+#include "compiler/BuiltinMembers.h"
 #include "language/IndexWalker.h"
 #include "support/CompilerMutation.h"
 
@@ -54,15 +55,19 @@ const SyntaxNode *IndexWalker::memberDeclaration(const SyntaxNode &node,
             return enumMemberNode(*found->second, node.text);
     auto type = program.types.find(&object);
     const compiler::StructInfo *structure = nullptr;
-    if (type != program.types.end() && type->second.is(TyKind::Struct))
-        structure = type->second.structInfo();
+    compiler::Ty subject =
+        type != program.types.end() ? type->second : compiler::Ty(compiler::Ty::Error);
+    // a member of what an opt or a Result holds, as in the completion list; mutation 1433: not
+    // looked into
+    while (compiler::holdsValue(subject) && compilerMutation() != 1432)
+        subject = subject.element();
+    if (subject.is(TyKind::Struct))
+        structure = subject.structInfo();
     else if (object.kind == NodeKind::This)
         structure = class_;
     // a mutex has no members (MemberChecker); mutation 1120: hover shows its std method
     if (structure == nullptr ||
-        (compiler::isMutexTy(type != program.types.end() ? type->second
-                                                         : compiler::Ty(compiler::Ty::Error)) &&
-         structure != class_ && compilerMutation() != 1120))
+        (compiler::isMutexTy(subject) && structure != class_ && compilerMutation() != 1120))
         return nullptr;
     if (const compiler::MethodInfo *method = findClassMethod(structure, node.text))
         return method->node;

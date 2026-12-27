@@ -17,13 +17,16 @@ class CompileClock;
 
 namespace saqut::driver {
 
-// Each diagnostic on stderr, against the file its span points into.
-void printDiagnostics(const frontend::DiagnosticSink &sink, const compiler::SourceSet &sources);
+// Each diagnostic on stderr, against the file its span points into. `errorsOnly` leaves the
+// warnings out: `run` and `exec` show only what stops the program (DECISIONS.md K-195).
+void printDiagnostics(const frontend::DiagnosticSink &sink, const compiler::SourceSet &sources,
+                      bool errorsOnly = false);
 
 // Which warnings of the type checker a compilation shows (DECISIONS.md K-165).
 enum class CheckerWarnings {
     Hidden,     // `ir`, `bench` and the debugger
-    IfNoErrors, // `run` and `build`: before the program starts or the executable is written
+    ErrorsOnly, // `run`: no warning at all, not even one of the parser (K-195)
+    IfNoErrors, // `build`: before the executable is written
     Always,     // `check`
 };
 
