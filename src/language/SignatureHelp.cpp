@@ -207,6 +207,9 @@ Signatures valueMethod(const compiler::CheckedProgram &checked, Ty base, const s
     Signatures result = builtinMember(name, compiler::valueMember(base, name));
     Signatures standard = standardMembers(checked, base.unshared(), name, false);
     result.insert(result.end(), standard.begin(), standard.end());
+    // as in the completion list, a member of what an opt holds; mutation 1432: no signature
+    if (result.empty() && base.is(TyKind::Optional) && compilerMutation() != 1432)
+        return valueMethod(checked, base.element(), name);
     return result;
 }
 

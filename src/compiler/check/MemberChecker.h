@@ -37,6 +37,7 @@ class MemberChecker : private CheckerPart {
     struct MemberLookup {
         std::optional<MemberSignature> member;
         std::string owner, available, similar; // for the "has no member" diagnostic
+        std::string takeOut;                   // hint: the member is one of what an opt holds
         bool decided = false;
     };
     static MemberLookup found(std::optional<MemberSignature> member);
@@ -48,6 +49,10 @@ class MemberChecker : private CheckerPart {
                                                 const std::string &name, MemberLookup lookup,
                                                 bool asCall);
     void probeMember(const frontend::SyntaxNode &node);
+    // OptionalMemberHint.cpp
+    std::string heldMemberHint(const frontend::SyntaxNode &object, Ty base,
+                               const std::string &name) const;
+    bool hasMember(Ty type, const std::string &name) const;
     Ty checkFieldAccess(const frontend::SyntaxNode &node, Ty base);
     Ty typeNameOf(const frontend::SyntaxNode &node) const;
     std::optional<MemberSignature> enumMember(const frontend::SyntaxNode &node, Ty type,

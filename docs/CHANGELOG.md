@@ -4,6 +4,12 @@
 > **Kural:** bir özellik `v2`'ye birleşirken satırı da aynı push'ta eklenir. "Site" sütunu `bekliyor` olan
 > satır varken sürüm çıkmaz. Kararlar `DECISIONS.md`'de, yapılacaklar `PLAN.md`'de durur.
 
+## 2.0.1 (yayımlanmadı)
+
+| Özellik | Örnek | Durum | Site: güncellenecek yer |
+|---|---|---|---|
+| Editör `opt<T>` değerinde `T`'nin üyelerini de önerir; `check`'in hatası ipucu verir | `e.` yazınca `HttpExchange` üyeleri; değer önce `const value : T = e else { … };` ile alınır | dalda, birleşmedi | anlatılmadı |
+
 ## 2.0.0 (2026-12-27)
 
 | Özellik | Örnek | Durum | Site: güncellenecek yer |

@@ -73,6 +73,10 @@ void builtin(CompletionItems &items, const std::string &name,
     items.plain(name, detail, member->isMethod ? SymbolKind::Method : SymbolKind::Field);
 }
 
+// The members of one type, not looking into an opt.
+void ownMembers(CompletionItems &items, const compiler::CheckedProgram &checked, Ty base,
+                const compiler::StructInfo *from);
+
 } // namespace
 
 // Whether `new name(...)` is allowed in the body of class `from`: the list after `new` hides what
@@ -100,6 +104,19 @@ bool hasText(Ty type) {
 void valueMembers(CompletionItems &items, const compiler::CheckedProgram &checked,
                   const compiler::Probe &probe) {
     Ty base = probe.subject;
+    ownMembers(items, checked, base, probe.currentClass);
+    // The editor also offers what an opt holds, though the checker refuses it there: the user
+    // picks the member first and takes the value out after. mutation 1431: the opt's own only
+    while (base.is(TyKind::Optional) && compilerMutation() != 1431) {
+        base = base.element();
+        ownMembers(items, checked, base, probe.currentClass); // a name listed once stays
+    }
+}
+
+namespace {
+
+void ownMembers(CompletionItems &items, const compiler::CheckedProgram &checked, Ty base,
+                const compiler::StructInfo *from) {
     // a mutex has no members (MemberChecker); mutation 1118: they are offered
     if (base == Ty::Error || (compiler::isMutexTy(base) && compilerMutation() != 1118))
         return;
@@ -114,11 +131,13 @@ void valueMembers(CompletionItems &items, const compiler::CheckedProgram &checke
     if (base.is(TyKind::Enum) || optionalText)
         items.plain("toString", "string toString()", SymbolKind::Method);
     if (base.is(TyKind::Struct))
-        structMembers(items, *base.structInfo(), probe.currentClass);
+        structMembers(items, *base.structInfo(), from);
     // std gives its own structs members (`connection.read(max)`); mutation 824
     if (!base.is(TyKind::Struct) || compilerMutation() != 824)
         standardMembers(items, checked, base.unshared(), false);
 }
+
+} // namespace
 
 void typeMembers(CompletionItems &items, const compiler::CheckedProgram &checked, Ty type) {
     if (type.is(TyKind::Enum)) {

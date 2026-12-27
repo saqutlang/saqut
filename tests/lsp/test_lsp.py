@@ -294,6 +294,83 @@ class LspTest(unittest.TestCase):
         # a list that names more than it shows (`isIncomplete`) comes as an object
         return result["items"] if isinstance(result, dict) else result
 
+    OPTIONAL = [
+        "class Request {",
+        "    public size : int;",
+        "    private secret : int;",
+        "    public Request(size : int) { this.size = size; this.secret = 0; }",
+        "    public int read(max : int) { return max; }",
+        "    private void hide() {}",
+        "    public string toString() { return \"r\"; }",
+        "}",
+        "struct Point { x : int; y : int; }",
+        "int main() {",
+        "    let e : opt<Request> = null;",
+        "    let p : opt<Point> = null;",
+        "    let s : opt<string> = null;",
+        "    let a : opt<int[]> = null;",
+        "    let m : opt<mutex<int>> = null;",
+    ]
+
+    def members(self, typed, name="o.sqt"):
+        """The labels after `typed`, the only statement behind the declarations of OPTIONAL."""
+        lines = self.OPTIONAL + ["    if (e != null) {", "        " + typed, "    }",
+                                 "    return 0;", "}", ""]
+        uri = self.open(name, "\n".join(lines))
+        items = self.complete(uri, len(self.OPTIONAL) + 1, 8 + len(typed))
+        return [i["label"] for i in items]
+
+    def test_an_opt_offers_the_members_of_what_it_holds(self):
+        labels = self.members("e.")
+        for name in ("size", "read", "toString"):
+            self.assertIn(name, labels)
+        self.assertNotIn("secret", labels)
+        self.assertNotIn("hide", labels)
+        self.assertEqual(len(labels), len(set(labels)), labels)
+
+    def test_an_opt_member_after_a_typed_letter(self):
+        self.assertIn("read", self.members("e.r"))
+
+    def test_an_opt_struct_string_array_and_mutex(self):
+        self.assertEqual(sorted(self.members("p.", "p.sqt")), ["x", "y"])
+        text = self.members("s.", "s.sqt")
+        for name in ("length", "byteLength", "trim", "toString"):
+            self.assertIn(name, text)
+        array = self.members("a.", "a.sqt")
+        for name in ("length", "push", "toString"):
+            self.assertIn(name, array)
+        self.assertEqual(len(array), len(set(array)), array)
+        self.assertEqual(self.members("m.", "m.sqt"), [])
+
+    def test_an_opt_of_an_opt(self):
+        lines = ["struct Point { x : int; }", "int main() {",
+                 "    let p : opt<opt<Point>> = null;", "    p.", "}", ""]
+        uri = self.open("oo.sqt", "\n".join(lines))
+        # `opt<opt<T>>` is looked through as far as it goes
+        self.assertIn("x", [i["label"] for i in self.complete(uri, 3, 6, ".")])
+
+    def test_signature_and_hover_through_an_opt(self):
+        lines = self.OPTIONAL + ["    e.read(1);", "    return 0;", "}", ""]
+        uri = self.open("h.sqt", "\n".join(lines))
+        number = len(self.OPTIONAL)
+        help = self.server.request("textDocument/signatureHelp", {
+            "textDocument": {"uri": uri}, "position": {"line": number, "character": 11}})["result"]
+        self.assertIn("read(max : int)", str(help))
+        where = {"textDocument": {"uri": uri}, "position": {"line": number, "character": 7}}
+        hover = self.server.request("textDocument/hover", where)["result"]
+        self.assertIn("read(max : int)", str(hover))
+
+    def test_the_opt_hint_only_for_a_member_of_what_it_holds(self):
+        lines = self.OPTIONAL + ["    print(e.size);", "    print(e.nothing);",
+                                 "    print(e.secret);", "    return 0;", "}", ""]
+        uri = self.open("n.sqt", "\n".join(lines))
+        found = self.server.wait_for(uri, some)
+        messages = {d["range"]["start"]["line"] - len(self.OPTIONAL): d["message"]
+                    for d in found if "has no member" in d["message"]}
+        self.assertIn("const value : Request = e else { ... };", messages[0])
+        self.assertNotIn("take it out", messages[1])
+        self.assertNotIn("take it out", messages[2])
+
     def test_completion_trigger_characters(self):
         provider = self.server.capabilities["completionProvider"]
         self.assertEqual(provider["triggerCharacters"], [".", '"', "/"])
