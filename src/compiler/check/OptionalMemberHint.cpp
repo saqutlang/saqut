@@ -1,5 +1,5 @@
-// The hint for a member asked of an `opt<T>` or a `Result<T>` when `T` has it: the language does
-// not narrow after a test, so the value has to be taken out first.
+// The hint for a member asked of an `opt<T>` or a `Result<T>` when `T` has it: where no test has
+// narrowed the value, it has to be taken out first.
 #include "compiler/BuiltinMembers.h"
 #include "compiler/check/BodyChecker.h"
 #include "support/CompilerMutation.h"

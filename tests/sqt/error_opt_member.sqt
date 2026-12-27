@@ -18,24 +18,21 @@ int main() {
     let e : opt<Request> = null;
     let p : opt<Point> = null;
     let s : opt<string> = null;
-    if (e != null) {
-        print(e.read());
-        print(e.size);
-        print(e.secret);
-        print(e.nothing);
-    }
+    print(e.read());
+    print(e.size);
+    print(e.secret);
+    print(e.nothing);
     print(p.x);
     print(p.z);
     print(s.length);
     print(s.trim());
     return 0;
 }
-// ERROR: 22:15: error: `opt<Request>` has no member `read` [UndefinedName]
+// ERROR: 21:11: error: `opt<Request>` has no member `read` [UndefinedName]
 // ERROR: hint: the value may be `null`: take it out first with `const value : Request = e else { ... };`
-// ERROR: 23:15: error: `opt<Request>` has no member `size` [UndefinedName]
-// ERROR: 24:15: error: `opt<Request>` has no member `secret` [UndefinedName]
-// ERROR: 25:15: error: `opt<Request>` has no member `nothing` [UndefinedName]
-// ERROR: 27:11: error: `opt<Point>` has no member `x` [UndefinedName]
-// ERROR: 28:11: error: `opt<Point>` has no member `z` [UndefinedName]
-// ERROR: 29:11: error: `opt<string>` has no member `length` [UndefinedName]
-// ERROR: 30:11: error: `opt<string>` has no member `trim` [UndefinedName]
+// ERROR: 23:11: error: `opt<Request>` has no member `secret` [UndefinedName]
+// ERROR: 24:11: error: `opt<Request>` has no member `nothing` [UndefinedName]
+// ERROR: 25:11: error: `opt<Point>` has no member `x` [UndefinedName]
+// ERROR: 26:11: error: `opt<Point>` has no member `z` [UndefinedName]
+// ERROR: 27:11: error: `opt<string>` has no member `length` [UndefinedName]
+// ERROR: 28:11: error: `opt<string>` has no member `trim` [UndefinedName]

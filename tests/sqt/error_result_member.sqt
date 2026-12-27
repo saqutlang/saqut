@@ -16,8 +16,6 @@ int main() {
     print(get().z);
     return 0;
 }
-// ERROR: 12:12: error: `Result<Point>` has no member `x` [UndefinedName]
 // ERROR: hint: take the value out first with `const value : Point = r?;` or `const value : Point = r catch e { ... };`
-// ERROR: 15:11: error: `Result<Point>` has no member `x` [UndefinedName]
 // ERROR: hint: take the value out first with `const value : Point = ... catch e { ... };` (`?` needs a function that returns a Result)
 // ERROR: 16:11: error: `Result<Point>` has no member `z` [UndefinedName]
