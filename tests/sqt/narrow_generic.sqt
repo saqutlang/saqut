@@ -1,0 +1,67 @@
+// Narrowing in generic bodies and with owned parameters, sends, spawns and `this` methods
+// (DECISIONS.md K-194).
+// OUTPUT: some 2 none
+// OUTPUT: kept 2 ab
+// OUTPUT: sent 8
+// OUTPUT: equal true concat ab!
+// OUTPUT: strings a b
+// OUTPUT: walk 6
+// OUTPUT: class fallback 3
+// OUTPUT: spawned xy
+class Name {
+    public text : string;
+    public Name(text : string) { this.text = text; }
+    public int size() { return this.text.length; }
+}
+
+string show<T>(value : opt<T>) {
+    if (value == null) { return "none"; }
+    const inner : T = value;
+    let same : T[] = [inner, value];
+    return "some " + same.length.toString();
+}
+
+void keep(all : Name[], name : opt<Name>) {
+    if (name == null) { return; }
+    all.push(name);
+}
+
+void report(text : string) { print("spawned " + text); }
+
+int count<T>(items : T[]) { return items.length; }
+
+int main() {
+    const none : opt<int> = null;
+    print(show<int>(7) + " " + show<int>(none));
+    let all : Name[] = [];
+    for (let i : int = 0; i < 2; i += 1) { keep(all, new Name("ab")); }
+    print("kept " + all.length.toString() + " " + all[1].text);
+    let inbox : channel<int> = channel<int>(1);
+    let number : opt<int> = null;
+    number = 8;
+    inbox.send(number);
+    print("sent " + inbox.receive().toString());
+    let a : opt<string> = null;
+    let b : opt<string> = null;
+    a = "a" + "b";
+    b = "ab";
+    print("equal " + (a == b).toString() + " concat " + a + "!");
+    for (const word : opt<string> in ["a", null, "b"]) {
+        if (word != null) {
+            const copied : string = word;
+            if (copied == "a") { print("strings " + copied + " b"); }
+        }
+    }
+    let values : opt<int[]> = null;
+    let total : int = 0;
+    values = [1, 2, 3];
+    for (let i : int = 0; i < count(values); i += 1) { total += values[i]; }
+    print("walk " + total.toString());
+    let name : opt<Name> = null;
+    name = new Name("abc");
+    print("class fallback " + (name ?? new Name("")).size().toString());
+    let text : opt<string> = null;
+    text = "x" + "y";
+    spawn report(text);
+    return 0;
+}
