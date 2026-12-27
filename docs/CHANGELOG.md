@@ -8,6 +8,7 @@
 
 | Özellik | Örnek | Durum | Site: güncellenecek yer |
 |---|---|---|---|
+| `static` fonksiyon ve `static const` (K-188) | `Color.black()`, `Color.max`, `Box<int>.empty()`; `private` kurucu artık kullanılabilir | dalda, birleşmedi | classes, coming-from (bu depoda yazıldı; site deposuna işlenecek) |
 | Kod biçimlendirici (K-187) | `saqut fmt app.sqt`, `saqut fmt klasör`, `saqut fmt --check`; editörde Format Document | dalda, birleşmedi | cli (yazıldı) |
 
 ## 2.0.0 (2026-12-27)

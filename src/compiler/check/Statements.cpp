@@ -88,7 +88,8 @@ Ty FlowChecker::checkAssignmentTarget(const SyntaxNode &target) {
         if (member->member == BuiltinMember::StructField) // `p.x = v` (also on a const p: 1.3)
             return record(target, member->result);
         report(DiagnosticCode::AssignToConst, target,
-               "`" + std::string(target.text) + "` cannot be assigned");
+               "`" + std::string(target.text) + "` cannot be assigned",
+               member->member == BuiltinMember::StaticValue ? "it is a `static const`" : "");
         return Ty::Error;
     }
     if (target.kind != NodeKind::Name) {
@@ -112,7 +113,8 @@ Ty FlowChecker::checkAssignmentTarget(const SyntaxNode &target) {
     }
     if (symbol == nullptr) {
         report(DiagnosticCode::UndefinedName, target,
-               "unknown name `" + std::string(target.text) + "`");
+               "unknown name `" + std::string(target.text) + "`",
+               check_.members.staticMemberHint(body_.currentClass, std::string(target.text)));
         return Ty::Error;
     }
     record(target, symbol->type);

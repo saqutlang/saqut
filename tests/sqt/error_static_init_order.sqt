@@ -1,0 +1,18 @@
+// A `static const` is initialized in source order, like a file level const (L-11.3).
+class Order {
+    public static const first : int = Order.read();
+    public static const second : int = Order.helper();
+
+    private static int helper() {
+        return 1;
+    }
+
+    private static int read() {
+        return Order.second;
+    }
+}
+
+int main() {
+    return 0;
+}
+// ERROR: 3:25: error: `Order.first` reads `Order.second` before it is initialized (Order.first -> Order.read -> Order.second) [GlobalUsedBeforeInit]

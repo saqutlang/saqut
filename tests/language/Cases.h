@@ -35,6 +35,7 @@ void testDefinitions();
 void testHover();
 void testCompletions();
 void testImports();
+void testStatics();
 void testWarnings();
 
 } // namespace saqut::language::testing

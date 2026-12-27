@@ -1,0 +1,96 @@
+// What `static` members refuse (DECISIONS.md K-188); every message says the right spelling.
+import { Library } from "modules/static_lib.sqt";
+class Base {
+    public static const n : int = 1;
+    private static int secret() { return 1; }
+    private static const key : int = 2;
+    protected static int shared() { return 3; }
+    public static int f() { return 1; }
+    public int obj() { return 1; }
+    private v : int = 0;
+    public int m() { return f() + n + this.f(); }
+    public static int g() { return this.v; }
+    public static int h() { n = 2; return obj(); }
+}
+class Child extends Base {
+    public static int ok() { return Base.shared(); }
+    public static void sup() { super(); }
+}
+class Clash {
+    private a : int = 0;
+    public static const a : int = 1;
+    public void b() {}
+    public static int b() { return 1; }
+    public static int c() { return 1; }
+    public static int c() { return 2; }
+    public static const d : int = 1;
+    public static int d() { return 2; }
+}
+class G<T> {
+    public static const z : int = 1;
+    public static int zero() { return 0; }
+}
+int apply(f : int(int)) { return f(1); }
+int main() {
+    let b : Base = new Base();
+    b.f();
+    b.n;
+    print(Child.f());
+    print(Child.n);
+    Base.secret();
+    print(Base.key);
+    Base.shared();
+    Base.n = 3;
+    Base.n += 3;
+    Base.obj();
+    print(Base.v);
+    Base.nothing();
+    apply(Base.f);
+    let w = Base.f;
+    G.zero();
+    G<int, int>.zero();
+    Base<int>.f();
+    return 0;
+}
+void outside() {
+    print(Library.hidden);
+    print(Library.compute());
+    Library.get.again();
+}
+class Built {
+    static Built() {
+    }
+}
+// ERROR: 61:5: error: a constructor cannot be `static` [TypeMismatch]
+// ERROR: 21:25: error: `a` is already a member of `Clash` [DuplicateDeclaration]
+// ERROR: 23:5: error: `b` is already a member of `Clash` [DuplicateDeclaration]
+// ERROR: 25:5: error: function `Clash.c` is already defined with the same parameter types [DuplicateDeclaration]
+// ERROR: 27:5: error: `d` is already a member of `Clash` [DuplicateDeclaration]
+// ERROR: 30:25: error: a generic class cannot have a `static const` [NotSupportedYet]
+// ERROR: 12:36: error: `this` cannot be used in a `static` member: there is no object [UndefinedName]
+// ERROR: 13:29: error: unknown name `n` [UndefinedName]
+// ERROR: 13:43: error: unknown function `obj` [UndefinedFunction]
+// ERROR: 17:32: error: `super` cannot be used in a `static` member: there is no object [InvalidOperandType]
+// ERROR: 36:5: error: `Base` has no method `f` [UndefinedName]
+// ERROR: 37:5: error: `Base` has no field `n` [UndefinedName]
+// ERROR: 38:11: error: `Child` has no static member `f` [UndefinedName]
+// ERROR: 39:11: error: `Child` has no static member `n` [UndefinedName]
+// ERROR: 40:5: error: `secret` is private to `Base` [InvalidOperandType]
+// ERROR: 41:11: error: `key` is private to `Base` [InvalidOperandType]
+// ERROR: 42:5: error: `shared` is protected to `Base` [InvalidOperandType]
+// ERROR: 43:5: error: `n` cannot be assigned [AssignToConst]
+// ERROR: 44:5: error: `n` cannot be assigned [AssignToConst]
+// ERROR: 45:5: error: `Base` has no static member `obj` [UndefinedName]
+// ERROR: 46:11: error: `Base` has no static member `v` [UndefinedName]
+// ERROR: 47:5: error: `Base` has no static member `nothing` [UndefinedName]
+// ERROR: 48:11: error: a named function is not a value: `Base.f` [InvalidFunctionValue]
+// ERROR: 49:13: error: a named function is not a value: `Base.f` [InvalidFunctionValue]
+// ERROR: 50:5: error: `G` takes 1 type argument(s), found 0 [WrongArgumentCount]
+// ERROR: 51:5: error: `G` takes 1 type argument(s), found 2 [WrongArgumentCount]
+// ERROR: 52:5: error: `Base` is not generic: it takes no type arguments [TypeMismatch]
+// ERROR: 56:11: error: `hidden` is private to `Library` [InvalidOperandType]
+// ERROR: 57:11: error: `compute` is private to `Library` [InvalidOperandType]
+// ERROR: 58:5: error: a named function is not a value: `Library.get` [InvalidFunctionValue]
+// ERROR: 11:29: error: unknown function `f` [UndefinedFunction]
+// ERROR: 11:35: error: unknown name `n` [UndefinedName]
+// ERROR: 11:39: error: `Base` has no method `f` [UndefinedName]

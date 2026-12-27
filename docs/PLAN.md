@@ -191,8 +191,6 @@ switch + enum, modüller (kısmi), değişken sayıda parametre, lambda, class +
 - **beta.1 yayımlandı (2026-12-24):** `v2.0.0-beta.1`, commit `6e2f112`; paket, eklenti 0.2.3 ve SHA256SUMS sürümde; README güncel. Site `v2` dalında hazır, yüklemesini kullanıcı yapar. Sırada (beta sonrası, dallarda hazır ya da sürüyor): küçük eksikler, `decimal` yuvaları, harf okuma, dizi döngüleri, çok çekirdek zamanlayıcı (birleşmeden önce TSan); sonra bulunan hatalar ve rc.
 - **beta.2 (2026-12-25, kullanıcı: "hemen derlesin, paketlesin ve release alsın"):** beta.1'den sonra birleşen her şey. Kaynak açılırken ölen thread'in sızıntısı, sondaki virgül ve `run`/`build` uyarıları `uyari-virgul` dalında, bu sürümde yok.
 - **Tanı eksikleri (2026-12-24):** dördü bitti ve birleşti (`var`/`def` ipuçları, `check` import ipucu, bilinmeyen tip, `[1, 2].map(...)`). Kalan küçükler: yazım hatasında "did you mean"; `for (var i = 0; ...)` doğru ipucundan sonra üç ek hata daha yazıyor; `run` uyarıları göstermiyor.
-- **`static` gelene kadar** `private` kurucusu olan sınıftan nesne üretilemez; `static` işinde hatırlanacak.
-- **`static` (beta'dan sonra; zamanı kullanıcıyla konuşuldu, 2026-12-23):** mimarın önerisi beta'dan sonraki ilk dil özelliği olması ve yalnız `static` metot ile `static const`; değişebilen `static` alan yok (dosya düzeyinde `let` var). Kapsam ve yazım başlamadan önce kullanıcıya sorulur. `static` zaten ayrılmış sözcük, sonradan eklemek kod bozmaz.
 - **Şimdi (2026-12-24):** TCP ve HTTP sunucusu bitti (kullanıcının sırası). Yeni optimizasyon işi açılmaz. JSON, XML ve CSV başladı (`json`, `xml`, `csv` dalları); sonra TLS (OpenSSL, `dlopen`).
 - **`saqut docs` denemesi (kullanıcının isteği, 2026-12-24):** Sonnet 5.6 low, yalnız `saqut docs` okuyarak JSON çözen ve yazan bir kütüphane yazdı (476 satır, kendi 59 denetimi geçiyor; `saqut-laboratory/belge-denemesi`). İlk derlemede altı hatanın altısı metindeki tek `{` idi; belgede yoktu, yazıldı. `json.sqt`'te hiç `catch` yok, hata hep `?` ile çıkıyor. Kaçış yolu `??`: dört yerde `indexOf(x) ?? -1` ile `null` gizli sayıya çevrildi (belge sayfası `opt`'un `if` ile açılışını `indexOf` örneğiyle göstermeli).
   - Bulduğu derleyici hatası: bozuk UTF-8'de `for..in`, `length` ve `at` ile uyuşmuyor (`harf-dongusu` dalı).
@@ -412,8 +410,8 @@ Modül sayfaları bir fonksiyonun ne aldığını ve ne verdiğini tam yazmıyor
 
 Hepsi `2.0.1` dalına birleşir (K-189).
 
-1. **Laboratuvar (Profiling sayfası):** `tui` dalındaki iş `2.0.1`'e girer; adımlar yukarıdaki "Laboratuvar" maddesinde.
-2. **Formatter:** tek stil, ayar yok; örnek `pseudo/` (K-187). Oradaki 66 dosyadan çıkan düzen:
+1. **Laboratuvar (Profiling sayfası), bitti:** `tui` dalındaki iş `2.0.1`'e girer; adımlar yukarıdaki "Laboratuvar" maddesinde.
+2. **Formatter, bitti:** tek stil, ayar yok; örnek `pseudo/` (K-187). Oradaki 66 dosyadan çıkan düzen:
    - 4 boşluk girinti, sekme yok; `{` satır sonunda, `} else {` aynı satırda; `if (`, `for (`, `while (`, `switch (` boşlukla.
    - `ad : Tip` (iki yanda boşluk), virgülden sonra boşluk, işleçlerin iki yanında boşluk; `import { a, b }` boşluklu, struct değeri `{x = 1, y = 2}` bitişik.
    - Tek ifadelik lambda ve `yield` bloğu tek satırda kalabilir: `bool(n : int) { return n > 5; }`; `if`, döngü ve fonksiyon gövdesi her zaman alt satıra açılır.
@@ -427,7 +425,7 @@ Hepsi `2.0.1` dalına birleşir (K-189).
    - **`check` LLVM'in iyileştirmesine kadar derler (kullanıcı, 2026-12-27).** Hata varsa LLVM'e gidilmez. Bugün `ir --why`, `benchmark/algorithms/*/v2.sqt` ve `examples/*.sqt` üzerinde 725 "yapılamadı" notu veriyor; 258'i "fonksiyon büyük, gömülmedi".
    - **Öneri, sorun sayılacaklar:** döngünün her turunda yeniden okunan değer; en iç döngüde vektörleşmeyi engelleyen çağrı; dizi döngüsünü ortadan bırakan çıkış. Ölçüt: kullanıcı kodunu değiştirerek düzeltebilmeli. Sayılmayacaklar: büyük ya da özyineli fonksiyonun gömülmemesi, LLVM'in "hızlanmazdı" dediği döngü. Liste gerçek programlarda denenip kesinleşir.
    - **Dikkat:** çağrılmayan fonksiyon ve hiç kullanılmayan generic için kod üretilmez, `main`'siz dosyada `export` edilenler kök sayılmalı. LLVM notları yalnız `run` ve `check`'te görünür, editörde hiç görünmez (kullanıcı, 2026-12-27); editör LLVM çalıştırmaz, hata ve uyarıları bugünkü gibi gösterir. `run`'da stderr'e yazılır, programın çıktısına karışmaz.
-4. **`static`:** yalnız fonksiyon ve `static const`; değişebilen `static` alan yok (K-188).
+4. **`static`, bitti** (K-190).
 5. **`defer`**
 6. **OpenSSL ile HTTPS:** OpenSSL bizimle gelir, `extern` ile bağlanır; sistemde varsa sistemdeki, yoksa bizdeki kullanılır (K-188).
 7. **Derlenmiş std önbelleği:** o işlemci için bir kez derlenir, diskte saklanır (K-188).

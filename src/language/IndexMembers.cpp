@@ -33,7 +33,21 @@ const SyntaxNode *IndexWalker::memberDeclaration(const SyntaxNode &node,
     if (auto function = program.memberFunctions.find(&node);
         function != program.memberFunctions.end())
         return function->second->node;
+    if (auto value = program.valueReads.find(&node); value != program.valueReads.end())
+        return value->second->node; // a `static const`
     const SyntaxNode &object = *node.children[0];
+    // `Class.name` of a call the checker refused
+    if (object.kind == NodeKind::Name && program.record.localUses.count(&object) == 0)
+        if (auto found = module_->structs.find(std::string(object.text));
+            found != module_->structs.end() && found->second->classInfo != nullptr) {
+            const compiler::ClassInfo &details = *found->second->classInfo;
+            std::string name(node.text);
+            if (auto functions = details.staticFunctions.find(name);
+                functions != details.staticFunctions.end() && !functions->second.empty())
+                return functions->second.front()->node;
+            if (auto member = details.staticValues.find(name); member != details.staticValues.end())
+                return member->second->node;
+        }
     if (object.kind == NodeKind::Name && program.record.localUses.count(&object) == 0)
         if (auto found = module_->enums.find(std::string(object.text));
             found != module_->enums.end())

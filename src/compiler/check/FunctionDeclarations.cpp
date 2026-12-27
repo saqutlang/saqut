@@ -42,12 +42,17 @@ void ModuleDeclarer::declareFunction(const SyntaxNode &node) {
     registerOverload(std::move(info), node);
 }
 
-std::unique_ptr<FunctionInfo> ModuleDeclarer::resolveSignature(const SyntaxNode &node) {
+std::unique_ptr<FunctionInfo>
+ModuleDeclarer::resolveSignature(const SyntaxNode &node,
+                                 const std::vector<TypeParameterInfo *> &inherited) {
     std::string name(node.text);
     auto info = std::make_unique<FunctionInfo>();
     info->name = name;
     info->node = &node;
-    info->typeParameters = types_.declareTypeParameters(TypeResolver::typeParameterList(node));
+    info->typeParameters =
+        inherited.empty()
+            ? types_.declareTypeParameters(TypeResolver::typeParameterList(node))
+            : inherited;
     body_.typeParameters = info->typeParameters;
     info->returnType = types_.resolveType(*node.children[0]);
     const SyntaxNode &parameters = *node.children[1];
@@ -75,6 +80,36 @@ std::unique_ptr<FunctionInfo> ModuleDeclarer::resolveSignature(const SyntaxNode 
     return info;
 }
 
+bool ModuleDeclarer::fitsOverloads(const FunctionInfo &info,
+                                   const std::vector<FunctionInfo *> &overloads,
+                                   const SyntaxNode &node) {
+    const std::string &name = info.name;
+    for (const FunctionInfo *existing : overloads) {
+        if (existing->external) {
+            report(DiagnosticCode::DuplicateDeclaration, node,
+                   "`" + name + "` is defined twice: it is already a function of an `extern` block",
+                   "a C function has one signature; give the saQut function another name");
+            return false;
+        }
+        if (!existing->typeParameters.empty() || !info.typeParameters.empty()) {
+            report(DiagnosticCode::DuplicateDeclaration, node,
+                   "function `" + name +
+                       "` is already defined; a generic function is not "
+                       "overloaded");
+            return false;
+        }
+        if (existing->parameters != info.parameters)
+            continue;
+        report(DiagnosticCode::DuplicateDeclaration, node,
+               "function `" + name + "` is already defined with the same parameter types",
+               existing->returnType != info.returnType
+                   ? "functions that differ only in their return type are not allowed"
+                   : "");
+        return false;
+    }
+    return true;
+}
+
 // Adds a function to the module's table of callable names.
 void ModuleDeclarer::registerOverload(std::unique_ptr<FunctionInfo> info, const SyntaxNode &node) {
     const std::string &name = info->name;
@@ -91,29 +126,8 @@ void ModuleDeclarer::registerOverload(std::unique_ptr<FunctionInfo> info, const 
     // Overloads (#309 round 7): the same name with another parameter list. The same parameter
     // types again is a duplicate, also when only the return type differs (2.0.2, #330).
     std::vector<FunctionInfo *> &overloads = module_->functions[name];
-    for (const FunctionInfo *existing : overloads) {
-        if (existing->external) {
-            report(DiagnosticCode::DuplicateDeclaration, node,
-                   "`" + name + "` is defined twice: it is already a function of an `extern` block",
-                   "a C function has one signature; give the saQut function another name");
-            return;
-        }
-        if (!existing->typeParameters.empty() || !info->typeParameters.empty()) {
-            report(DiagnosticCode::DuplicateDeclaration, node,
-                   "function `" + name +
-                       "` is already defined; a generic function is not "
-                       "overloaded");
-            return;
-        }
-        if (existing->parameters != info->parameters)
-            continue;
-        report(DiagnosticCode::DuplicateDeclaration, node,
-               "function `" + name + "` is already defined with the same parameter types",
-               existing->returnType != info->returnType
-                   ? "functions that differ only in their return type are not allowed"
-                   : "");
+    if (!fitsOverloads(*info, overloads, node))
         return;
-    }
     info->overloadIndex = overloads.size();
     overloads.push_back(info.get());
     if (module_->isStandard && info->overloadIndex == 0)

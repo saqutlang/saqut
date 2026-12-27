@@ -125,6 +125,15 @@ void BodyChecker::checkAfterDependencies(ModuleValueInfo &value, const SyntaxNod
         if (found != value.module->values.end() && needsCheckedType(*found->second))
             checkAfterDependencies(*found->second, *found->second->value, visited);
     }
+    if (node.kind == NodeKind::Member && node.children[0]->kind == NodeKind::Name) { // `C.x`
+        auto found = value.module->structs.find(std::string(node.children[0]->text));
+        if (found != value.module->structs.end() && found->second->classInfo != nullptr) {
+            auto member = found->second->classInfo->staticValues.find(std::string(node.text));
+            if (member != found->second->classInfo->staticValues.end() &&
+                needsCheckedType(*member->second))
+                checkAfterDependencies(*member->second, *member->second->value, visited);
+        }
+    }
     for (const SyntaxNode *child : node.children)
         checkAfterDependencies(value, *child, visited);
     if (root)

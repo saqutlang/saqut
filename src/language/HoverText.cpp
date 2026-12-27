@@ -119,6 +119,20 @@ void memberLines(const frontend::SourceFile &file, const SyntaxNode &owner, bool
             memberLines(file, *member, isStandard, member->access, kind, lines);
             continue;
         }
+        if (kind == NodeKind::Class && member->kind == NodeKind::Const) { // `static const`
+            std::string_view level = member->access.empty() ? groupAccess : member->access;
+            if (isStandard && level != "public")
+                continue;
+            for (const SyntaxNode *declarator : member->children) {
+                std::string line = std::string(level.empty() ? "private" : level) +
+                                   " static const " + std::string(declarator->text);
+                if (!declarator->children.empty() &&
+                    declarator->children[0]->kind != NodeKind::Missing)
+                    line += " : " + written(file, *declarator->children[0]);
+                lines.push_back(line + ";");
+            }
+            continue;
+        }
         bool field = member->kind == NodeKind::Field;
         if ((!field && member->kind != NodeKind::Method) || member->text.empty())
             continue;

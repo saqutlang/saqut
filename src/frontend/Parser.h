@@ -210,6 +210,8 @@ class Parser {
     void parseClassHeader(SyntaxNode *node);
     SyntaxNode *parseClassMember(bool insideGroup);
     SyntaxNode *parseMemberGroup();
+    SyntaxNode *parseStaticMember(size_t begin, std::string_view access);
+    void rejectStaticDispatch(SourceSpan span);
     SyntaxNode *parseField(size_t begin, std::string_view access, bool allowInitializer);
     SyntaxNode *parseMethod(size_t begin, std::string_view access);
     SyntaxNode *parseEnum();

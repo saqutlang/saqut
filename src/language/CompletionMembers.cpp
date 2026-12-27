@@ -137,6 +137,19 @@ void typeMembers(CompletionItems &items, const compiler::CheckedProgram &checked
     standardMembers(items, checked, type, true);
 }
 
+void staticMembers(CompletionItems &items, const compiler::Probe &probe) {
+    const compiler::StructInfo &type = *probe.subject.structInfo();
+    for (const auto &[name, functions] : type.classInfo->staticFunctions)
+        for (const compiler::FunctionInfo *function : functions)
+            if (visible(function->access, &type, probe.currentClass)) {
+                items.declared(name, function->node, SymbolKind::Method);
+                break; // overloads are one entry
+            }
+    for (const auto &[name, value] : type.classInfo->staticValues)
+        if (visible(value->access, &type, probe.currentClass))
+            items.declared(name, value->node, SymbolKind::Constant);
+}
+
 void fieldNames(CompletionItems &items, Ty type) {
     if (!type.is(TyKind::Struct))
         return;
