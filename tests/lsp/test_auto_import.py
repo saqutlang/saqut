@@ -409,7 +409,7 @@ class QuickFixTest(AutoImportCase):
         self.check("main.sqt", apply(text, found[0]["edit"]["changes"][uri]))
 
     def test_unknown_name(self):
-        text = main_using("let d : double = PI;")
+        text = main_using("let d : double = PI;\n    print(d);")
         uri, diagnostics, found = self.fix(text, ['Import `PI` from "math"'])
         self.assertIn('import it: import { PI } from "math";', diagnostics[0]["message"])
         self.check("main.sqt", apply(text, found[0]["edit"]["changes"][uri]))

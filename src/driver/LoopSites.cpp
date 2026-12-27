@@ -53,10 +53,12 @@ class SiteReader {
     void read(const SyntaxNode &loop, std::vector<LoopSite> &sites) {
         std::vector<const SyntaxNode *> nodes = turnOf(loop);
         bool calls = false;
+        bool locks = false;
         std::unordered_set<std::string_view> rebound; // names that mean something else each turn
         for (const SyntaxNode *node : nodes) {
             calls = calls || node->kind == NodeKind::Call || node->kind == NodeKind::New ||
                     node->kind == NodeKind::SpawnStatement;
+            locks = locks || node->kind == NodeKind::LockStatement;
             if (node->kind == NodeKind::Declarator || node->kind == NodeKind::ForEachStatement)
                 rebound.insert(node->text);
             if (node->kind == NodeKind::Assignment && node->children[0]->kind == NodeKind::Name)
@@ -67,8 +69,9 @@ class SiteReader {
         LoopSite site;
         site.begin = place(loop.span.begin);
         site.end = place(loop.span.end);
-        // mutation 1271: a call hides nothing
-        if (!calls || compilerMutation() == 1271)
+        // A value read under a lock taken on every turn must not be copied out of the loop.
+        // mutation 1271: a call hides nothing; 1293: a lock hides nothing
+        if ((!calls || compilerMutation() == 1271) && (!locks || compilerMutation() == 1293))
             noteReads(nodes, rebound, site);
         if (site.reads.empty())
             return;

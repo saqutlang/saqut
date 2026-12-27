@@ -11,7 +11,7 @@ void printUsage() {
         "usage: saqut [command] [file] [flags] [-- program arguments]\n\n"
         "  run <file.sqt>                 compile and run (also: saqut <file.sqt>)\n"
         "  build <file.sqt> -o <output>   compile to an executable\n"
-        "  check <file.sqt>               errors, warnings and slow loops; run nothing\n"
+        "  check <file.sqt>               report errors and warnings, run nothing; slow loops too\n"
         "  lint <file.sqt|folder>         report how the code looks, change nothing\n"
         "  ir <file.sqt>                  show the generated code (LLVM IR)\n"
         "  lab <file.sqt>                 run once, every function call measured\n"

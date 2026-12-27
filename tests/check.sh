@@ -191,6 +191,8 @@ printf 'let factor : int = 3;\nvoid work(v : int[]) { for (let i : int = 0; i < 
 notes "a loop LLVM made fast anyway" fast.sqt ""
 printf 'class Totals { public sum : int = 0; public step : int = 3; }\nvoid work(t : Totals, v : int[]) { for (let i : int = 0; i < v.length; i += 1) { t.sum += v[i] * t.step; print(t.sum); } }\nvoid main() { work(new Totals(), int.create(3, 1)); }\n' >called.sqt
 notes "a loop with a call" called.sqt ""
+printf 'class Totals { public step : int = 3; }\nvoid work(t : Totals, m : mutex<int>) { for (let i : int = 0; i < 100; i += 1) { lock (m as n) { n += t.step; } } }\nvoid main() { work(new Totals(), mutex<int>(0)); }\n' >locked.sqt
+notes "a loop that locks on every turn" locked.sqt ""
 printf 'class Cell { public v : int = 1; }\nint work(cells : Cell[]) { let s : int = 0; for (let i : int = 0; i < cells.length; i += 1) { s += cells[i].v; cells[i].v = s; } return s; }\nvoid main() { print(work([new Cell(), new Cell()])); }\n' >moving.sqt
 notes "a value that changes with the turn" moving.sqt ""
 printf 'int work(v : int[]) { let s : int = 0; for (let i : int = 0; i < v.length; i += 1) { v[i] += s; s += 1; } return s; }\nvoid main() { print(work(int.create(100, 1))); }\n' >length.sqt
