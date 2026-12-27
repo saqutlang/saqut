@@ -1,7 +1,7 @@
 int main() {
     let a : int = null;
     let b : int = 5 ?? 6;
-    let c : opt<int> = 1;
+    let c : opt<int> = null;
     let d : int = c;
     let e : int = null ?? 74;
     let f : int = if (true) { yield 75; };

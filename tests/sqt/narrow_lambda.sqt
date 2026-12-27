@@ -2,10 +2,10 @@
 // test narrows. A spawned function takes the value.
 // OUTPUT: lambda 4 8
 // OUTPUT: own test 6
-// OUTPUT: spawned 3
 // OUTPUT: body
 // OUTPUT: deferred 5
 // OUTPUT: deferred late 2
+// OUTPUT: spawned 3
 struct Job {
     size : int;
 }
@@ -42,7 +42,7 @@ int main() {
     });
     print("own test " + c.toString());
     let job : opt<Job> = find();
-    if (job != null) { spawn work(move job); }
     deferred(5);
+    if (job != null) { spawn work(move job); }
     return 0;
 }

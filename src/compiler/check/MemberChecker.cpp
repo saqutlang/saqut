@@ -113,7 +113,9 @@ MemberChecker::MemberLookup MemberChecker::valueMemberLookup(const SyntaxNode &n
               : asCall                      ? receiverType(object)
                                             : check_.expressions.checkValue(object, Ty::Error);
     // `x.toString()` of an opt stays what it was; every other member is one of the value
-    if (!(asCall && name == "toString" && check_.calls.textMethodType(base) == Ty::String))
+    bool optText = base.is(TyKind::Optional) && asCall && name == "toString" &&
+                   check_.calls.textMethodType(base) == Ty::String;
+    if (!optText)
         base = check_.expressions.demand(object, base);
     if (base == Ty::Error)
         return found(std::nullopt);
