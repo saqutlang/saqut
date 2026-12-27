@@ -1,5 +1,6 @@
 // Check, find the type of the last value, check again with the printing and run.
 #include "driver/ExecCommand.h"
+#include "support/CompilerMutation.h"
 
 #include "compiler/Compiler.h"
 #include "compiler/ProgramInfo.h"
@@ -71,13 +72,14 @@ int execCommand(const std::string &text, const backend::JitOptions &options, boo
         compilation = &second;
     }
     const compiler::CheckedProgram &checked = *compilation->checked;
-    printDiagnostics(inTheTextsWords(checked.diagnostics()), checked.sources());
+    bool errorsOnly = compilerMutation() != 1436; // as `run` (K-195)
+    printDiagnostics(inTheTextsWords(checked.diagnostics()), checked.sources(), errorsOnly);
     if (checked.hasErrors())
         return 1;
     frontend::DiagnosticSink internal;
     std::unique_ptr<hir::Module> module =
         compiler::emitProgram(checked, internal, options.debugger);
-    printDiagnostics(internal, checked.sources());
+    printDiagnostics(internal, checked.sources(), errorsOnly);
     if (module == nullptr)
         return 1;
     applyRcOpt(*module, options);

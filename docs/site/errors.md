@@ -241,9 +241,9 @@ int main() {
 done
 ```
 
-`saqut run`, `saqut check`, `saqut build` and the editor warn about it. `run` writes the warning to the error output before the program starts:
+`saqut check`, `saqut build` and the editor warn about it. `saqut run` does not: it shows only what the program prints, its panics and errors. This is what `check` says:
 
-```text stderr
+```text
 warn.sqt:9:5: warning: the `Result<void>` of this call is ignored: a failure would go unnoticed [IgnoredResult]
   hint: handle the failure with `save(...) catch e { ... };` (`?` needs a function that returns a Result)
 ```

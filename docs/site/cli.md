@@ -71,7 +71,7 @@ broken.sqt:2:21: error: cannot initialize int variable `age` with string
 
 The numbers are the line and the column: line 2, column 21. The file needs a `main` function, as with `run`.
 
-A **warning** points at something that is probably a mistake but does not stop the program, such as an [ignored `Result`](/errors/#ignoring-a-result). `check`, `run` and `build` all show warnings. `run` writes them to the error output before the program starts; what the program prints and its exit code stay the same.
+A **warning** points at something that is probably a mistake but does not stop the program, such as an [ignored `Result`](/errors/#ignoring-a-result). `check`, `build` and the editor show warnings. `run` shows none: you see only what the program prints, its panics, and the errors that stop it from starting.
 
 ## Make an executable
 
