@@ -585,6 +585,7 @@ MUTATIONS="$(seq 0 19) 20 21 22 24 25 26 27 28 30 31 32 33 34 35 36 $(seq 37 128
 # one line for each later group: branches that add mutations then merge cleanly
 MUTATIONS+=" $(seq 1290 1293)"
 MUTATIONS+=" $(seq 1261 1269) 1271 1273 1274 $(seq 1276 1279) $(seq 1281 1289) $(seq 1371 1375)"
+MUTATIONS+=" $(seq 1376 1381)"
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 [ -z "${ONLY:-}" ] || MUTATIONS=$ONLY # ONLY="0 2": just these

@@ -7,6 +7,7 @@ import { extension } from "path";
 import { parseUrl, resolveUrl, parseQuery, Url, QueryPair } from "url";
 import { monotonicNanos } from "time";
 import { Connection } from "net";
+import { env } from "sys";
 
 long httpServerOpen(address : string, port : int, settings : long[], why : byte[])
     : rt_http_open from "runtime";
@@ -469,6 +470,508 @@ export HttpResponse fileResponse(root : string, request : HttpRequest) {
     return {status = 200, headers = headers, body = body};
 }
 
+// ======== TLS (the client; docs/research/https.md)
+
+// OpenSSL is loaded by the first `https://` request and never for another program. It reads and
+// writes memory buffers only; the socket is read and written here, so a slow server parks one
+// green thread. libssl brings the libcrypto of the same OpenSSL with it, and every function below
+// is looked up through it. The error queue belongs to the operating system thread: it is read
+// right after the call that failed, with no loop and no saQut call in between (DECISIONS.md K-171).
+extern optional "libssl.so.3", "libssl.so.4" as httpTlsLibrary {
+    handle HttpSsl close(session) { SSL_free(session); }
+
+    long TLS_client_method();
+    long SSL_CTX_new(method : long);
+    void SSL_CTX_free(context : long);
+    long SSL_CTX_ctrl(context : long, command : int, value : c_long, data : long);
+    ulong SSL_CTX_set_options(context : long, options : ulong);
+    // `callback` is always NULL
+    void SSL_CTX_set_verify(context : long, mode : int, callback : long);
+    int SSL_CTX_load_verify_locations(context : long, file : opt<string>, folder : opt<string>);
+
+    opt<HttpSsl> SSL_new(context : long);
+    void SSL_free(closes session : HttpSsl);
+    long BIO_s_mem();
+    long BIO_new(type : long);
+    void SSL_set_bio(session : HttpSsl, incoming : long, outgoing : long);
+    long SSL_get_rbio(session : HttpSsl);
+    long SSL_get_wbio(session : HttpSsl);
+    int BIO_write(memory : long, data : byte[], length : int);
+    int BIO_read(memory : long, into : byte[], length : int);
+    size_t BIO_ctrl_pending(memory : long);
+
+    long SSL_ctrl(session : HttpSsl, command : int, value : c_long, name : string);
+    void SSL_set_hostflags(session : HttpSsl, flags : uint);
+    int SSL_set1_host(session : HttpSsl, name : string);
+    long SSL_get0_param(session : HttpSsl);
+    int X509_VERIFY_PARAM_set1_ip_asc(parameters : long, address : string);
+
+    int SSL_connect(session : HttpSsl);
+    int SSL_read(session : HttpSsl, into : byte[], length : int);
+    int SSL_write(session : HttpSsl, data : byte[], length : int);
+    int SSL_get_error(session : HttpSsl, result : int);
+    c_long SSL_get_verify_result(session : HttpSsl);
+    string X509_verify_cert_error_string(code : c_long);
+
+    void ERR_clear_error();
+    c_ulong ERR_get_error();
+    void ERR_error_string_n(code : c_ulong, buffer : byte[], length : size_t);
+}
+
+bool httpNetRead(connection : long, max : int, into : byte[], why : byte[]) : rt_net_read
+    from "runtime";
+bool httpNetWrite(connection : long, data : byte[], why : byte[]) : rt_net_write from "runtime";
+long httpNetConnect(host : string, port : int, timeout : int, why : byte[]) : rt_net_connect
+    from "runtime";
+long httpTlsContextKept(context : long) : rt_http_tls_context from "runtime";
+
+// SSL_ERROR_WANT_READ and SSL_ERROR_ZERO_RETURN
+const httpTlsWantsBytes : int = 2;
+const httpTlsClosed : int = 6;
+// the most a TLS record holds
+const httpTlsChunk : int = 16384;
+
+// The text of an OpenSSL error that was already taken from the queue.
+string httpTlsReason(code : ulong) {
+    if (code == 0) {
+        return "no details";
+    }
+    let buffer : byte[] = byte.create(256);
+    ERR_error_string_n(code, buffer, buffer.length as ulong);
+    let end : int = buffer.indexOf(0) ?? buffer.length;
+    return buffer.slice(0, end) as string;
+}
+
+Error httpTlsError(what : string) {
+    let code : ulong = ERR_get_error();
+    let reason : string = httpTlsReason(code);
+    ERR_clear_error();
+    return Error(what + ": " + reason, ErrorType.ConnectionFailed);
+}
+
+// Adds what the system trusts: `SSL_CERT_FILE` and `SSL_CERT_DIR` when one of them is set,
+// otherwise the first of the known files (the path built into an OpenSSL is that of the machine
+// it was built on). False when there is nothing to trust.
+Result<bool> httpTlsTrustSystem(context : long) {
+    let file : opt<string> = env("SSL_CERT_FILE");
+    let folder : opt<string> = env("SSL_CERT_DIR");
+    if ((file ?? "") == "") {
+        file = null;
+    }
+    if ((folder ?? "") == "") {
+        folder = null;
+    }
+    if (file != null || folder != null) {
+        ERR_clear_error();
+        if (SSL_CTX_load_verify_locations(context, file, folder) != 1) {
+            return httpTlsError("cannot read the certificates of SSL_CERT_FILE or SSL_CERT_DIR");
+        }
+        return true;
+    }
+    // Debian and Arch, Fedora, openSUSE, Alpine
+    let known : string[] = ["/etc/ssl/certs/ca-certificates.crt",
+                            "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/ca-bundle.pem",
+                            "/etc/ssl/cert.pem"];
+    for (const path : string in known) {
+        if (!isFile(path)) {
+            continue;
+        }
+        ERR_clear_error();
+        if (SSL_CTX_load_verify_locations(context, path, null) != 1) {
+            return httpTlsError("cannot read the trusted certificates in " + path);
+        }
+        return true;
+    }
+    return false;
+}
+
+// TLS 1.2 or newer, and the server's certificate is always checked.
+Result<void> httpTlsRules(context : long, certificates : opt<string>) {
+    ERR_clear_error();
+    // SSL_CTRL_SET_MIN_PROTO_VERSION, TLS1_2_VERSION
+    if (SSL_CTX_ctrl(context, 123, 771, 0) != 1) {
+        return httpTlsError("cannot require TLS 1.2");
+    }
+    // SSL_OP_NO_RENEGOTIATION
+    SSL_CTX_set_options(context, 1073741824 as ulong);
+    // SSL_VERIFY_PEER
+    SSL_CTX_set_verify(context, 1, 0);
+    let trusted : bool = httpTlsTrustSystem(context)?;
+    if (certificates != null) {
+        let extra : string = certificates ?? "";
+        ERR_clear_error();
+        if (!isFile(extra) || SSL_CTX_load_verify_locations(context, extra, null) != 1) {
+            ERR_clear_error();
+            return Error("cannot read certificates from \"" + extra + "\" (a PEM file)",
+                         ErrorType.InvalidArgument);
+        }
+    } else if (!trusted) {
+        return Error("no trusted certificates found on this system; set SSL_CERT_FILE to a " +
+                     "PEM file of them", ErrorType.NotFound);
+    }
+    return;
+}
+
+Result<long> httpTlsNewContext(certificates : opt<string>) {
+    ERR_clear_error();
+    let context : long = SSL_CTX_new(TLS_client_method());
+    if (context == 0) {
+        return httpTlsError("SSL_CTX_new");
+    }
+    httpTlsRules(context, certificates) catch e {
+        SSL_CTX_free(context);
+        return e;
+    };
+    return context;
+}
+
+// Four decimal numbers up to 255, or anything with a `:`. OpenSSL would also take
+// "10.0.0.1.example.com" for an address.
+bool httpIsAddress(host : string) {
+    if (host.contains(":")) {
+        return true;
+    }
+    let parts : string[] = host.split(".");
+    if (parts.length != 4) {
+        return false;
+    }
+    for (const part : string in parts) {
+        if (part == "" || part.byteLength > 3) {
+            return false;
+        }
+        let number : int = 0;
+        for (const value : byte in part as byte[]) {
+            let code : int = value as int;
+            if (code < 48 || code > 57) {
+                return false;
+            }
+            number = number * 10 + code - 48;
+        }
+        if (number > 255) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The name or address the certificate must be for, and the name sent to the server (SNI).
+Result<void> httpTlsExpect(session : HttpSsl, host : string) {
+    ERR_clear_error();
+    if (httpIsAddress(host)) {
+        if (X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(session), host) != 1) {
+            return httpTlsError("cannot check for the address " + host);
+        }
+        return;
+    }
+    let name : string = host;
+    if (name.endsWith(".")) {
+        let bytes : byte[] = name as byte[];
+        name = bytes.slice(0, bytes.length - 1) as string;
+    }
+    if (name == "") {
+        return Error("bad host \"" + host + "\"", ErrorType.InvalidData);
+    }
+    // X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS
+    SSL_set_hostflags(session, 4 as uint);
+    // SSL_CTRL_SET_TLSEXT_HOSTNAME, TLSEXT_NAMETYPE_host_name
+    if (SSL_set1_host(session, name) != 1 || SSL_ctrl(session, 55, 0, name) != 1) {
+        return httpTlsError("cannot check for the name " + name);
+    }
+    return;
+}
+
+// The context of a request: the one kept for all requests, or one of its own for `certificates`
+// (`SSL_CTX_free` after `SSL_new`: the session holds it).
+Result<long> httpTlsContext(certificates : opt<string>) {
+    if (certificates != null) {
+        return httpTlsNewContext(certificates);
+    }
+    let kept : long = httpTlsContextKept(0);
+    if (kept != 0) {
+        return kept;
+    }
+    let made : long = httpTlsNewContext(certificates)?;
+    kept = httpTlsContextKept(made);
+    if (kept != made) {
+        SSL_CTX_free(made); // another thread was first
+    }
+    return kept;
+}
+
+// A session over two memory buffers that expects `host`.
+Result<HttpSsl> httpTlsSession(host : string, certificates : opt<string>) {
+    httpTlsLibrary.load()?;
+    let context : long = httpTlsContext(certificates)?;
+    ERR_clear_error();
+    let made : opt<HttpSsl> = SSL_new(context);
+    if (certificates != null) {
+        SSL_CTX_free(context);
+    }
+    let session : HttpSsl = made else {
+        return httpTlsError("SSL_new");
+    };
+    SSL_set_bio(session, BIO_new(BIO_s_mem()), BIO_new(BIO_s_mem()));
+    httpTlsExpect(session, host) catch e {
+        session.close();
+        return e;
+    };
+    return session;
+}
+
+// Sends what OpenSSL has written.
+Result<void> httpTlsFlush(connection : long, session : HttpSsl) {
+    let memory : long = SSL_get_wbio(session);
+    while (BIO_ctrl_pending(memory) != 0 as ulong) {
+        let chunk : byte[] = byte.create(httpTlsChunk);
+        let count : int = BIO_read(memory, chunk, chunk.length);
+        if (count <= 0) {
+            break;
+        }
+        let why : byte[] = [];
+        if (!httpNetWrite(connection, chunk.slice(0, count), why)) {
+            return __systemError(why as string);
+        }
+    }
+    return;
+}
+
+// Hands the next bytes of the server to OpenSSL; false: the server has closed the connection.
+Result<bool> httpTlsReceive(connection : long, session : HttpSsl) {
+    let data : byte[] = [];
+    let why : byte[] = [];
+    if (!httpNetRead(connection, httpTlsChunk, data, why)) {
+        return __systemError(why as string);
+    }
+    if (data.isEmpty()) {
+        return false;
+    }
+    if (BIO_write(SSL_get_rbio(session), data, data.length) != data.length) {
+        return Error("out of memory", ErrorType.LimitReached);
+    }
+    return true;
+}
+
+// The alert that tells the server why the handshake failed; it does not matter if it gets there.
+void httpTlsSayWhy(connection : long, session : HttpSsl) {
+    let chunk : byte[] = byte.create(httpTlsChunk);
+    let count : int = BIO_read(SSL_get_wbio(session), chunk, chunk.length);
+    if (count > 0) {
+        let why : byte[] = [];
+        httpNetWrite(connection, chunk.slice(0, count), why);
+    }
+}
+
+Result<void> httpTlsHandshake(connection : long, session : HttpSsl) {
+    while (true) {
+        ERR_clear_error();
+        let done : int = SSL_connect(session);
+        let kind : int = SSL_get_error(session, done);
+        let code : ulong = ERR_get_error();
+        if (done == 1) {
+            return; // the last message goes out together with the request
+        }
+        if (kind != httpTlsWantsBytes) {
+            let verdict : long = SSL_get_verify_result(session);
+            httpTlsSayWhy(connection, session);
+            ERR_clear_error();
+            if (verdict != 0) {
+                return Error("the server's certificate is not accepted: " +
+                             X509_verify_cert_error_string(verdict), ErrorType.ConnectionFailed);
+            }
+            return Error("TLS handshake failed: " + httpTlsReason(code),
+                         ErrorType.ConnectionFailed);
+        }
+        httpTlsFlush(connection, session)?;
+        if (!httpTlsReceive(connection, session)?) {
+            return Error("the server closed the connection during the TLS handshake",
+                         ErrorType.ConnectionFailed);
+        }
+    }
+    return Error("unreachable");
+}
+
+Result<void> httpTlsSend(connection : long, session : HttpSsl, data : byte[]) {
+    for (let at : int = 0; at < data.length; at += httpTlsChunk) {
+        let end : int = at + httpTlsChunk;
+        if (end > data.length) {
+            end = data.length;
+        }
+        let part : byte[] = data.slice(at, end);
+        ERR_clear_error();
+        let sent : int = SSL_write(session, part, part.length);
+        let code : ulong = ERR_get_error();
+        if (sent != part.length) {
+            return Error("TLS write failed: " + httpTlsReason(code), ErrorType.ConnectionFailed);
+        }
+        httpTlsFlush(connection, session)?;
+    }
+    return;
+}
+
+// The next decrypted bytes; an empty array: the server has ended the stream with `close_notify`.
+// A connection that just stops is an error: somebody between may have cut the data off.
+Result<byte[]> httpTlsDecrypt(connection : long, session : HttpSsl) {
+    let buffer : byte[] = byte.create(httpTlsChunk);
+    while (true) {
+        ERR_clear_error();
+        let count : int = SSL_read(session, buffer, buffer.length);
+        let kind : int = SSL_get_error(session, count);
+        let code : ulong = ERR_get_error();
+        if (count > 0) {
+            return buffer.slice(0, count);
+        }
+        if (kind == httpTlsClosed) {
+            let nothing : byte[] = [];
+            return nothing;
+        }
+        if (kind != httpTlsWantsBytes) {
+            return Error("TLS read failed: " + httpTlsReason(code), ErrorType.ConnectionFailed);
+        }
+        httpTlsFlush(connection, session)?;
+        if (!httpTlsReceive(connection, session)?) {
+            return Error("the connection ended without TLS close_notify: the data may be cut off",
+                         ErrorType.ConnectionFailed);
+        }
+    }
+    return Error("unreachable");
+}
+
+// What the runtime's parser has (HttpFed in src/runtime/http_client.h).
+const httpFedHead : int = 1;
+const httpFedComplete : int = 2;
+
+// Decrypts once and gives it to the parser. A body above `limit` (-1: none) that is still kept
+// there is an error.
+Result<int> httpTlsAdvance(response : long, session : HttpSsl, limit : int) {
+    let data : byte[] = httpTlsDecrypt(httpConnectionOf(response), session)?;
+    let ended : int = 0;
+    if (data.isEmpty()) {
+        ended = 1;
+    }
+    let why : byte[] = [];
+    let state : int = httpFeed(response, data, ended, limit, why);
+    if (state < 0) {
+        return __systemError(why as string);
+    }
+    return state;
+}
+
+// An error of a request whose time is over says so, whatever woke it.
+Error httpTlsCause(response : long, error : Error) {
+    if (httpExpired(response)) {
+        return Error("timed out", ErrorType.TimedOut);
+    }
+    return error;
+}
+
+// Handshake, request and the header section of the response.
+Result<void> httpTlsOpen(response : long, session : HttpSsl, out : HttpOutgoing) {
+    let connection : long = httpConnectionOf(response);
+    httpTlsHandshake(connection, session)?;
+    let request : byte[] = httpRequestHead(out) as byte[];
+    httpTlsSend(connection, session, request.concat(out.body))?;
+    while (httpTlsAdvance(response, session, -1)? < httpFedHead) {
+    }
+    return;
+}
+
+// `httpExchangeOnce` for `https://`: a connection of its own, never kept.
+Result<HttpIncoming> httpTlsExchange(out : HttpOutgoing, timeout : int, boundWhole : bool) {
+    let started : long = monotonicNanos();
+    let session : HttpSsl = httpTlsSession(out.url.host, out.certificates)?;
+    let why : byte[] = [];
+    let connection : long = httpNetConnect(out.url.host, httpPortOf(out.url), timeout, why);
+    if (connection < 0) {
+        session.close();
+        return __systemError(why as string);
+    }
+    let left : int = timeout - ((monotonicNanos() - started) / 1000000) as int;
+    if (left < 1) {
+        left = 1;
+    }
+    let head : int = 0;
+    if (out.method == "HEAD") {
+        head = 1;
+    }
+    let bound : int = 0;
+    if (boundWhole) {
+        bound = 1;
+    }
+    // the response owns the connection and its time limit from here on
+    let response : long = httpBeginResponse(connection, head, left, bound);
+    httpTlsOpen(response, session, out) catch e {
+        let cause : Error = httpTlsCause(response, e);
+        httpEnd(response);
+        session.close();
+        return cause;
+    };
+    let incoming : HttpIncoming = httpIncomingOf(response, out);
+    incoming.session = session;
+    httpOwnIncoming([incoming]);
+    return incoming;
+}
+
+// `read` of an `https://` response.
+Result<byte[]> httpTlsRead(response : long, session : HttpSsl, max : int) {
+    if (max < 1) {
+        return Error("`max` must be at least 1", ErrorType.InvalidArgument);
+    }
+    let why : byte[] = [];
+    if (!httpEnter(response, why)) {
+        return __systemError(why as string);
+    }
+    let part : Result<byte[]> = httpTlsNext(response, session, max);
+    let cause : opt<Error> = null;
+    let data : byte[] = [];
+    data = part catch e {
+        cause = httpTlsCause(response, e);
+        yield data;
+    };
+    if (!httpLeave(response)) {
+        session.close(); // `close` came while we read: it left the session to us
+    } else if (cause != null) {
+        httpAbandon(response);
+    }
+    let failed : Error = cause else {
+        return data;
+    };
+    return failed;
+}
+
+Result<byte[]> httpTlsNext(response : long, session : HttpSsl, max : int) {
+    while (true) {
+        let data : byte[] = [];
+        let why : byte[] = [];
+        let state : int = httpTake(response, max, data, why);
+        if (state < 0) {
+            return __systemError(why as string);
+        }
+        if (!data.isEmpty() || state == httpFedComplete) {
+            return data;
+        }
+        httpTlsAdvance(response, session, -1)?;
+    }
+    return Error("unreachable");
+}
+
+// The whole body of an `https://` response, at most `limit` bytes.
+Result<byte[]> httpTlsCollect(response : long, session : HttpSsl, limit : int) {
+    let why : byte[] = [];
+    let none : byte[] = [];
+    let state : int = httpFeed(response, none, 0, limit, why);
+    while (state >= 0 && state < httpFedComplete) {
+        state = httpTlsAdvance(response, session, limit) catch e {
+            return httpTlsCause(response, e);
+        };
+    }
+    if (state < 0) {
+        return __systemError(why as string);
+    }
+    let body : byte[] = [];
+    httpTake(response, limit, body, why);
+    return body;
+}
+
 // ======== client
 
 long httpSend(host : string, port : int, head : string, body : byte[], flags : int, timeout : int,
@@ -478,13 +981,26 @@ bool httpReadBody(response : long, max : int, into : byte[], why : byte[]) : rt_
     from "runtime";
 bool httpReadAll(response : long, limit : int, into : byte[], why : byte[])
     : rt_http_client_read_all from "runtime";
-void httpEnd(response : long) : rt_http_client_close from "runtime";
+bool httpEnd(response : long) : rt_http_client_close from "runtime";
+long httpBeginResponse(connection : long, head : int, timeout : int, boundWhole : int)
+    : rt_http_client_begin from "runtime";
+long httpConnectionOf(response : long) : rt_http_client_connection from "runtime";
+int httpFeed(response : long, data : byte[], ended : int, limit : int, why : byte[])
+    : rt_http_client_feed from "runtime";
+int httpTake(response : long, max : int, into : byte[], why : byte[]) : rt_http_client_take
+    from "runtime";
+bool httpEnter(response : long, why : byte[]) : rt_http_client_enter from "runtime";
+bool httpLeave(response : long) : rt_http_client_leave from "runtime";
+bool httpExpired(response : long) : rt_http_client_expired from "runtime";
+void httpAbandon(response : long) : rt_http_client_abandon from "runtime";
 
-// What to ask for. Only `url` (`http://...`) is needed. `method` is "GET" without it. `Host`,
+// What to ask for. Only `url` (`http://...` or `https://...`) is needed. `method` is "GET" without it. `Host`,
 // `Content-Length`, `Connection`, `Transfer-Encoding`, `Upgrade` and `Expect` are written by the
 // library and must not be among `headers`. `timeout` is in milliseconds (30000) and `maxRedirects`
 // (5) says how many redirects are followed; 0 gives the redirect back as it is. `maxBody` (16 MiB)
-// bounds the body that `httpFetch` collects.
+// bounds the body that `httpFetch` collects. Over HTTPS the server's certificate is always
+// checked; `certificates` names a PEM file of further certificates to trust, for a server with a
+// certificate of its own.
 export struct HttpFetch {
     url : string;
     method : opt<string>;
@@ -493,6 +1009,7 @@ export struct HttpFetch {
     timeout : opt<int>;
     maxRedirects : opt<int>;
     maxBody : opt<int>;
+    certificates : opt<string>;
 }
 
 // A response whose body is still to be read; `url` is the address after the redirects.
@@ -501,6 +1018,7 @@ export struct HttpIncoming {
     status : int;
     headers : HttpHeader[];
     url : string;
+    session : opt<HttpSsl>; // of an `https://` response
 }
 
 void httpOwnIncoming(response : HttpIncoming[]) : rt_resource_http_incoming from "runtime";
@@ -511,6 +1029,7 @@ struct HttpOutgoing {
     method : string;
     headers : HttpHeader[];
     body : byte[];
+    certificates : opt<string>;
 }
 
 bool httpIsToken(text : string) {
@@ -565,13 +1084,9 @@ Result<void> httpCheckFields(headers : HttpHeader[]) {
 
 Result<Url> httpClientUrl(text : string) {
     let url : Url = parseUrl(text)?;
-    if (url.scheme == "https") {
-        return Error("https is not supported; put a proxy that speaks TLS (such as nginx) " +
-                     "between this program and the server and use http://", ErrorType.Unsupported);
-    }
-    if (url.scheme != "http") {
-        return Error("only http:// addresses can be fetched, not " + url.scheme + "://",
-                     ErrorType.Unsupported);
+    if (url.scheme != "http" && url.scheme != "https") {
+        return Error("only http:// and https:// addresses can be fetched, not " + url.scheme +
+                     "://", ErrorType.Unsupported);
     }
     if (url.user != null) {
         return Error("a user in the address is not supported; send an Authorization header",
@@ -580,8 +1095,15 @@ Result<Url> httpClientUrl(text : string) {
     return url;
 }
 
+int httpDefaultPort(url : Url) {
+    if (url.scheme == "https") {
+        return 443;
+    }
+    return 80;
+}
+
 int httpPortOf(url : Url) {
-    return url.port ?? 80;
+    return url.port ?? httpDefaultPort(url);
 }
 
 // The request line and the fields, with the empty line that ends them.
@@ -598,11 +1120,15 @@ string httpRequestHead(out : HttpOutgoing) {
     if (host.contains(":")) {
         host = "[" + host + "]";
     }
-    if (httpPortOf(url) != 80) {
+    if (httpPortOf(url) != httpDefaultPort(url)) {
         host = host + ":" + httpPortOf(url).toString();
     }
+    let kept : string = "keep-alive";
+    if (url.scheme == "https") {
+        kept = "close"; // one connection, one request
+    }
     let lines : string[] = [out.method + " " + target + " HTTP/1.1", "Host: " + host,
-                           "Connection: keep-alive"];
+                           "Connection: " + kept];
     for (const header : HttpHeader in out.headers) {
         lines.push(header.name + ": " + header.value);
     }
@@ -616,6 +1142,9 @@ string httpRequestHead(out : HttpOutgoing) {
 Result<HttpIncoming> httpExchangeOnce(out : HttpOutgoing, timeout : int, boundWhole : bool) {
     if (out.url.host.contains("%")) {
         return Error("a `%` in the host is not supported", ErrorType.Unsupported);
+    }
+    if (out.url.scheme == "https") {
+        return httpTlsExchange(out, timeout, boundWhole);
     }
     let flags : int = 0;
     if (out.method == "HEAD") {
@@ -633,16 +1162,20 @@ Result<HttpIncoming> httpExchangeOnce(out : HttpOutgoing, timeout : int, boundWh
     if (id < 0) {
         return __systemError(why as string);
     }
+    let incoming : HttpIncoming = httpIncomingOf(id, out);
+    httpOwnIncoming([incoming]);
+    return incoming;
+}
+
+// The response whose header section the runtime has read.
+HttpIncoming httpIncomingOf(response : long, out : HttpOutgoing) {
     let texts : string[] = [];
-    let status : int = httpHead(id, texts);
+    let status : int = httpHead(response, texts);
     let headers : HttpHeader[] = [];
     for (let i : int = 0; i + 1 < texts.length; i += 2) {
         headers.push({name = texts[i], value = texts[i + 1]});
     }
-    let incoming : HttpIncoming = {id = id, status = status, headers = headers,
-                                   url = out.url.toString()};
-    httpOwnIncoming([incoming]);
-    return incoming;
+    return {id = response, status = status, headers = headers, url = out.url.toString()};
 }
 
 // Changes `out` for the redirect that `status` and `location` ask for.
@@ -650,7 +1183,12 @@ Result<void> httpRedirect(out : HttpOutgoing, status : int, location : string) {
     let next : Url = httpClientUrl(resolveUrl(out.url.toString(), location)?)?;
     let toGet : bool = status == 303 && out.method != "HEAD"
         || (status == 301 || status == 302) && out.method == "POST";
-    let elsewhere : bool = next.host != out.url.host || httpPortOf(next) != httpPortOf(out.url);
+    if (out.url.scheme == "https" && next.scheme == "http") {
+        return Error("redirected from https:// to http://, which is not followed",
+                     ErrorType.Unsupported);
+    }
+    let elsewhere : bool = next.scheme != out.url.scheme || next.host != out.url.host
+        || httpPortOf(next) != httpPortOf(out.url);
     let kept : HttpHeader[] = [];
     for (const header : HttpHeader in out.headers) {
         let secret : bool = httpSameName(header.name, "authorization")
@@ -690,7 +1228,8 @@ Result<HttpIncoming> httpFollow(fetch : HttpFetch, boundWhole : bool) {
     httpSetting("maxBody", fetch.maxBody, 0)?; // as the server's: a negative one is no limit
     let empty : byte[] = [];
     let out : HttpOutgoing = {url = httpClientUrl(fetch.url)?, method = method,
-                              headers = headers, body = fetch.body ?? empty};
+                              headers = headers, body = fetch.body ?? empty,
+                              certificates = fetch.certificates};
     let limit : int = left;
     let started : long = monotonicNanos();
     while (true) {
@@ -708,10 +1247,12 @@ Result<HttpIncoming> httpFollow(fetch : HttpFetch, boundWhole : bool) {
             return incoming;
         }
         // a short body is read, so that the connection can be used again
-        let skipped : byte[] = [];
-        let ignored : byte[] = [];
-        httpReadAll(incoming.id, 65536, skipped, ignored);
-        httpEnd(incoming.id);
+        if (incoming.session == null) {
+            let skipped : byte[] = [];
+            let ignored : byte[] = [];
+            httpReadAll(incoming.id, 65536, skipped, ignored);
+        }
+        incoming.close();
         if (left == 0) {
             return Error("more than " + limit.toString() + " redirects", ErrorType.LimitReached);
         }
@@ -731,8 +1272,21 @@ export Result<HttpIncoming> httpOpen(fetch : HttpFetch) {
     return incoming;
 }
 
+Result<byte[]> httpTlsReadOf(incoming : HttpIncoming, max : int) {
+    let session : HttpSsl = incoming.session else {
+        return Error("the response is closed", ErrorType.Closed);
+    };
+    return httpTlsRead(incoming.id, session, max);
+}
+
 // The next part of the body, at most `max` bytes; an empty array: it has ended.
 export Result<byte[]> read(self : HttpIncoming, max : int) {
+    if (self.session != null) {
+        let part : byte[] = httpTlsReadOf(self, max) catch e {
+            return Error("read \"" + self.url + "\": " + e.message, e);
+        };
+        return part;
+    }
     let data : byte[] = [];
     let why : byte[] = [];
     if (!httpReadBody(self.id, max, data, why)) {
@@ -743,7 +1297,25 @@ export Result<byte[]> read(self : HttpIncoming, max : int) {
 
 // Ends the response. A connection whose body was not read to the end is closed.
 export void close(self : HttpIncoming) {
-    httpEnd(self.id);
+    let session : HttpSsl = self.session else {
+        httpEnd(self.id);
+        return;
+    };
+    if (httpEnd(self.id)) {
+        session.close(); // no thread is reading; otherwise the reader does it
+    }
+}
+
+Result<byte[]> httpWholeBody(incoming : HttpIncoming, limit : int) {
+    let session : HttpSsl = incoming.session else {
+        let body : byte[] = [];
+        let why : byte[] = [];
+        if (!httpReadAll(incoming.id, limit, body, why)) {
+            return __systemError(why as string);
+        }
+        return body;
+    };
+    return httpTlsCollect(incoming.id, session, limit);
 }
 
 // Sends the request and collects the whole response. A status such as 404 is not an error;
@@ -752,14 +1324,11 @@ export Result<HttpResponse> httpFetch(fetch : HttpFetch) {
     let incoming : HttpIncoming = httpFollow(fetch, true) catch e {
         return Error("httpFetch \"" + fetch.url + "\": " + e.message, e);
     };
-    let body : byte[] = [];
-    let why : byte[] = [];
-    let limit : int = fetch.maxBody ?? 16777216;
-    let fine : bool = httpReadAll(incoming.id, limit, body, why);
-    httpEnd(incoming.id);
-    if (!fine) {
-        return __systemError("httpFetch \"" + fetch.url + "\": " + why as string);
-    }
+    let body : byte[] = httpWholeBody(incoming, fetch.maxBody ?? 16777216) catch e {
+        incoming.close();
+        return Error("httpFetch \"" + fetch.url + "\": " + e.message, e);
+    };
+    incoming.close();
     let response : HttpResponse = {status = incoming.status, headers = incoming.headers,
                                    body = body};
     return response;
