@@ -424,7 +424,7 @@ Kullanıcının yazdığı sırayla. Hangi sürüme gireceği ve kapsamı birlik
    - Satır en çok 100 harf; sığmayan satır virgülden ya da işleçten sonra bölünür, devamı açan parantezin hizasından başlar.
    - Üst üste en çok bir boş satır; yazılanın sırası ve yorumların metni değişmez, uzun yorum bölünmez.
    - Kabul testleri: `fmt(fmt(x)) == fmt(x)`; `pseudo/`, `std/` ve `examples/` biçimlendirilince üretilen kod aynı kalır; yorum kaybolmaz; hatalı dosyaya dokunulmaz.
-   - Açık (kullanıcıya): komutun yazımı ve dosyayı doğrudan değiştirip değiştirmeyeceği.
+   - **Komut (kullanıcı onayladı, 2026-12-27):** `saqut fmt app.sqt` dosyayı doğrudan düzeltir; `saqut fmt klasör` içindeki bütün `.sqt` dosyalarını; `saqut fmt --check` değiştirmez, düzeni bozuk dosyaları söyler. Editörde "Belgeyi Biçimlendir" aynı işi yapar.
 3. **OpenSSL ile HTTPS**
 4. **`static`**
 5. **`is` ve birleşik tipler** (`string | int`)
