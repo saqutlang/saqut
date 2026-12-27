@@ -8,6 +8,7 @@
 
 | Özellik | Örnek | Durum | Site: güncellenecek yer |
 |---|---|---|---|
+| `opt<T>` yereli `null` denetiminden ya da dolu atamadan sonra `T` sayılır (K-194); iki yeni uyarı | `if (e != null) { e.reply(h); }` | dalda, birleşmedi | optional (bu depoda yazıldı; site deposuna işlenecek) |
 | `defer` (K-192) | `defer db.close();`, `defer { … }`: blok nasıl bitirilirse bitsin, panic'te de çalışır | dalda, birleşmedi | errors (bu depoda yazıldı; site deposuna işlenecek) |
 | `saqut fmt` `share [1, 2]` ve `defer (f)()` arasındaki boşluğu korur | eskiden `share[1, 2]` | dalda, birleşmedi | anlatılmaz |
 | `static` fonksiyon ve `static const` (K-188) | `Color.black()`, `Color.max`, `Box<int>.empty()`; `private` kurucu artık kullanılabilir | dalda, birleşmedi | classes, coming-from (bu depoda yazıldı; site deposuna işlenecek) |

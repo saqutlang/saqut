@@ -1,0 +1,12 @@
+// ERROR: found opt<int> and int
+opt<int> number() { return null; }
+int main() {
+    let n : opt<int> = 1;
+    let flag : opt<bool> = number() == null;
+    let v : int = number() else {
+        n = number();
+        yield 0;
+    };
+    print(n + 1);
+    return v;
+}

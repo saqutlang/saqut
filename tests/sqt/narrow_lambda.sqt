@@ -1,0 +1,48 @@
+// A lambda or `defer` body keeps a fact only for a local that is never assigned again; its own
+// test narrows. A spawned function takes the value.
+// OUTPUT: lambda 4 8
+// OUTPUT: own test 6
+// OUTPUT: spawned 3
+// OUTPUT: body
+// OUTPUT: deferred 5
+// OUTPUT: deferred late 2
+struct Job {
+    size : int;
+}
+
+int apply(f : int(int)) { return f(2); }
+
+void work(job : Job) { print("spawned " + job.size.toString()); }
+
+void deferred(n : opt<int>) {
+    let late : opt<int> = null;
+    defer {
+        if (late != null) { print("deferred late " + late.toString()); }
+    }
+    if (n == null) { return; }
+    defer {
+        print("deferred " + n.toString());
+    }
+    late = 2;
+    print("body");
+}
+
+opt<Job> find() { return {size = 3}; }
+
+int main() {
+    const fixed : opt<int> = 4;
+    let other : opt<int> = null;
+    other = 6;
+    const a : int = apply(int(x : int) { return fixed; });
+    const b : int = apply(int(x : int) { return x * fixed; });
+    print("lambda " + a.toString() + " " + b.toString());
+    const c : int = apply(int(x : int) {
+        if (other == null) { return 0; }
+        return other;
+    });
+    print("own test " + c.toString());
+    let job : opt<Job> = find();
+    if (job != null) { spawn work(move job); }
+    deferred(5);
+    return 0;
+}

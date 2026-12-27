@@ -93,6 +93,21 @@ std::optional<Definition> Analysis::definitionAt(const frontend::SourceFile &fil
     return Definition{locationOf(checked_, name), locationOf(checked_, target->span)};
 }
 
+// A read where an opt local is known to hold a value shows the value's type (DECISIONS.md K-194).
+static void showNarrowed(const compiler::TypedProgram &program, const Occurrence &found,
+                         std::string &signature) {
+    if (found.node == nullptr || found.declaration == nullptr || found.isDeclaration ||
+        program.narrowableReads.count(found.node) == 0)
+        return;
+    auto declared = program.record.declaredTypes.find(found.declaration);
+    if (declared == program.record.declaredTypes.end())
+        return;
+    std::string written = compiler::tyName(declared->second);
+    size_t at = signature.rfind(written);
+    if (at != std::string::npos && compilerMutation() != 1449) // mutation 1449
+        signature.replace(at, written.size(), compiler::tyName(declared->second.element()));
+}
+
 std::optional<Hover> Analysis::hoverAt(const frontend::SourceFile &file, size_t offset) const {
     if (auto conversion = conversionHoverAt(checked_, file, offset))
         return conversion;
@@ -107,6 +122,7 @@ std::optional<Hover> Analysis::hoverAt(const frontend::SourceFile &file, size_t 
     Hover hover{found->name, hoverSignature(checked_, writer, *found), {}};
     if (hover.signature.empty())
         return std::nullopt;
+    showNarrowed(checked_.program(), *found, hover.signature);
     const SyntaxNode *target =
         found->definition != nullptr ? found->definition : found->declaration;
     if (target != nullptr)

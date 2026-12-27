@@ -581,6 +581,11 @@ SQ_TSAN=${3:-build-tsan-mutation/saqut}
 # 1338 a panic runs none   1339 a panic in a body runs it again   1340 a waiting body has no limit
 # 1341 what a `defer` reads can be given away   1342 ... and is taken at its last written use
 # 1343 `saqut fmt` glues `share` to `[` (tests/format)
+# opt narrowing (K-194, check/NullFacts.cpp; tests/sqt/narrow*): 1440 `||` read like `&&`
+# 1441 any assigned value narrows  1442 facts survive a loop  1443 an early exit gives no fact
+# 1444 a `break` is forgotten  1445 a lambda keeps every fact  1446 a lambda's writes are ignored
+# 1447 an initializer does not narrow  1448 an unwrapped read is not retained
+# 1449 hover shows the opt (tests/lsp/test_lsp.py)
 # `saqut fmt` (tests/format): 1231 every one-line body keeps its line   1232 no space before `:`
 # 1233 no alignment behind `=`   1234 blank lines are dropped   1235 long lines stay
 # 1236 the last token is lost (the self check refuses)   1237 hidden folders are entered
@@ -593,6 +598,7 @@ MUTATIONS+=" $(seq 1290 1293)"
 MUTATIONS+=" $(seq 1261 1269) 1271 1273 1274 1276 1277 1279 $(seq 1281 1289) $(seq 1371 1375)"
 MUTATIONS+=" $(seq 1331 1334) $(seq 1336 1343)"
 MUTATIONS+=" 1431 1432 1433 1434 1435 1436 1437 1438 1439"
+MUTATIONS+=" $(seq 1440 1449)"
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 [ -z "${ONLY:-}" ] || MUTATIONS=$ONLY # ONLY="0 2": just these
@@ -727,6 +733,7 @@ for n in $MUTATIONS; do
     128[1-9]|137[1-3]) binary="$(dirname "$0")/../tests/lint.sh"; suite=$saqut; label='^lint: ' ;;
     1269) binary="$(dirname "$0")/../tests/lsp/test_lsp.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
     143[1-57]) binary="$(dirname "$0")/../tests/lsp/test_lsp.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
+    1449) binary="$(dirname "$0")/../tests/lsp/test_lsp.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
     1119) binary="$(dirname "$0")/../tests/lsp/test_signature_help.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
     54[89]|55[0-4]) binary="$(dirname "$0")/../tests/lsp/test_signature_help.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
   esac

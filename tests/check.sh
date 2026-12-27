@@ -95,6 +95,28 @@ run check $file
 [ "$(grep -o '`[A-Za-z]*` is imported' .err | tr '\n' ' ')" = '`idle` is imported `LIMIT` is imported ' ]
 check "unused imports, a type and an alias are uses" $? "$code $err"
 
+# ---- opt narrowing (K-194): one problem, one warning ----
+cat >nullstate.sqt <<'SQT'
+opt<int> number() { return 2; }
+void main() {
+    let fixed : opt<int> = 1;
+    print(fixed ?? 0);
+    print(fixed == null);
+    let found : opt<int> = number();
+    if (found == null) { return; }
+    print(found ?? 0);
+    print(found else { yield 0; });
+    let later : opt<int> = 1;
+    later = number();
+    print(later ?? 0);
+}
+SQT
+file=nullstate.sqt
+run check $file
+[ "$code" = 0 ]; check "the null state warnings do not fail the check" $? "$code $err"
+expect "an opt that can never be null" NeverNullOptional "3 "
+expect "a fallback on a narrowed name" RedundantNullFallback "8 9 "
+
 cat >dead.sqt <<'SQT'
 int first() {
     return 1;

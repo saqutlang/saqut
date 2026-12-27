@@ -1,0 +1,16 @@
+// ERROR: `Box` has no member `name`
+// ERROR: found opt<int> and int
+class Box { public name : string = "b"; }
+opt<Box> find() { return null; }
+opt<int> number() { return null; }
+int main() {
+    let box : opt<Box> = new Box();
+    let n : opt<int> = 1;
+    if (box != null) {
+        box = find();
+        print(box.name);
+    }
+    n = number();
+    print(n + 1);
+    return 0;
+}

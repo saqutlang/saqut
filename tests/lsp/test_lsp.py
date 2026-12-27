@@ -620,6 +620,23 @@ class LspTest(unittest.TestCase):
         self.server.wait_for(uri, lambda params: True)
         self.assertEqual(self.hovered(uri, text, marked), expected)
 
+    def test_narrowed_opt_shows_and_completes_the_value(self):
+        text = ('struct Point { x : int; }\n'
+                'opt<Point> find() { return null; }\n'
+                'int main() {\n'
+                '    let point : opt<Point> = find();\n'
+                '    if (point != null) { return point.x; }\n'
+                '    return 0;\n'
+                '}\n')
+        self.check_hover(text, "return poi|nt.x", "let point : Point")
+        uri = uri_of(self.root / "a.sqt")
+        self.assertEqual(self.hovered(uri, text, "if (poi|nt != null)"), "let point : opt<Point>")
+        column = text.split("\n")[4].index("point.x") + len("point.")
+        items = self.server.request("textDocument/completion", {
+            "textDocument": {"uri": uri}, "position": {"line": 4, "character": column}})["result"]
+        items = items["items"] if isinstance(items, dict) else items
+        self.assertIn("x", [item["label"] for item in items])
+
     def test_hover_lists_every_value_of_an_enum(self):
         text = ("// Commands.\nenum Command {\n    Run, // runs\n    Build = 0x10,\n    Test\n}\n"
                 "int main() { let c : Command = Command.Run; return 0; }\n")
