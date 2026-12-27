@@ -67,9 +67,27 @@ void FlowChecker::checkDeclaration(const SyntaxNode &node) {
         symbol.late = late;
         symbol.assigned = !late;
         std::string name(declarator->text);
-        if (check_.scopes.declare(*declarator, name, symbol) && late)
+        bool declaredNow = check_.scopes.declare(*declarator, name, symbol);
+        if (declaredNow && late)
             body_.lateLocals.push_back(&body_.scopes.back()[name]);
+        if (declaredNow && !late && !inferred.checked && declared.is(TyKind::Optional))
+            narrowDeclared(*declarator, body_.scopes.back()[name]);
     }
+}
+
+// `let x : opt<T> = value` where the value cannot be null: x is known to hold one from here.
+void FlowChecker::narrowDeclared(const SyntaxNode &declarator, Symbol &symbol) {
+    const SyntaxNode &value = *declarator.children[1];
+    if (!symbol.narrowable || !check_.expressions.cannotBeNull(value))
+        return;
+    symbol.narrowed = compilerMutation() != 1447; // mutation 1447: only a test narrows
+    if (symbol.reassigned || check_.expressions.isNarrowedName(value))
+        return;
+    symbol.neverNull = true;
+    check_.expressions.warnNullState(DiagnosticCode::NeverNullOptional, declarator,
+                                     "`" + std::string(declarator.text) +
+                                         "` can never be `null` here",
+                                     "declare it as `" + tyName(symbol.type.element()) + "`");
 }
 
 // The type of an assignment target: a local, an array element (`a[i]`), and later a field. A
@@ -148,6 +166,11 @@ void FlowChecker::checkAssignment(const SyntaxNode &node) {
                "`" + std::string(target.text) + "` is read before it is assigned on every path",
                "assign it with `=` first");
     Ty value = check_.expressions.checkValue(*node.children[1], targetType);
+    if (target.kind == NodeKind::Name && targetType.is(TyKind::Optional))
+        if (Symbol *symbol = check_.scopes.lookupLocal(std::string(target.text)))
+            symbol->narrowed = node.text == "=" && symbol->narrowable &&
+                               (check_.expressions.cannotBeNull(*node.children[1]) ||
+                                compilerMutation() == 1441); // mutation 1441: any value narrows
     if (late != nullptr) // assigning makes a late local readable (after its value is checked)
         late->assigned = true;
     if (target.kind == NodeKind::Member && target.children[0]->kind == NodeKind::This)
@@ -171,37 +194,64 @@ void FlowChecker::checkAssignment(const SyntaxNode &node) {
         report(DiagnosticCode::TypeMismatch, node, "invalid compound assignment");
 }
 
-// The state after an if: a late local is assigned when every branch that reaches the end assigned
-// it; a missing else is a path that assigns nothing.
+// The state after an if: a late local is assigned (an opt is non-null) when every branch that
+// reaches the end says so; a missing else is the path where the condition was false.
 bool FlowChecker::checkIf(const SyntaxNode &node) {
     if (node.children[0]->kind == NodeKind::Let || node.children[0]->kind == NodeKind::Const) {
         report(DiagnosticCode::NotSupportedYet, *node.children[0], "there is no `if let`");
         return false;
     }
     check_.expressions.checkCondition(*node.children[0]);
-    std::vector<bool> before = check_.scopes.assignmentState();
+    NullFacts facts = check_.scopes.factsOf(*node.children[0]);
+    FlowState before = check_.scopes.assignmentState();
+    check_.scopes.applyFacts(facts.whenTrue);
     bool thenTerminates = checkBlock(*node.children[1], true);
-    std::vector<bool> afterThen = check_.scopes.assignmentState();
+    FlowState afterThen = check_.scopes.assignmentState();
     check_.scopes.restoreAssignments(before);
+    check_.scopes.applyFacts(facts.whenFalse);
     bool elseTerminates = false;
     if (node.children.size() >= 3) {
         const SyntaxNode &otherwise = *node.children[2];
         elseTerminates =
             otherwise.kind == NodeKind::Block ? checkBlock(otherwise, true) : checkIf(otherwise);
     }
-    std::vector<bool> afterElse = check_.scopes.assignmentState();
+    FlowState afterElse = check_.scopes.assignmentState();
     check_.scopes.mergeAssignments(afterThen, !thenTerminates, afterElse, !elseTerminates);
     return thenTerminates && elseTerminates;
 }
 
-// A loop body may run zero times: what it assigns does not count after the loop.
-void FlowChecker::checkWhile(const SyntaxNode &node) {
-    check_.expressions.checkCondition(*node.children[0]);
-    std::vector<bool> before = check_.scopes.assignmentState();
+// The body of a loop, with the states of the `break`s that leave it.
+std::vector<FlowState> FlowChecker::checkLoopBody(const SyntaxNode &body) {
     ++body_.function.loopDepth;
-    checkBlock(*node.children[1], true);
+    body_.function.breaks.emplace_back();
+    checkBlock(body, true);
+    std::vector<FlowState> breaks = std::move(body_.function.breaks.back());
+    body_.function.breaks.pop_back();
     --body_.function.loopDepth;
+    return breaks;
+}
+
+// A loop left by its condition knows the condition is false; one left by `break` knows what every
+// `break` knew.
+void FlowChecker::leaveLoop(const std::vector<Symbol *> &whenFalse,
+                            const std::vector<FlowState> &breaks) {
+    check_.scopes.applyFacts(whenFalse);
+    if (compilerMutation() != 1444) // mutation 1444: a `break` is forgotten
+        for (const FlowState &state : breaks)
+            check_.scopes.meetFacts(state);
+}
+
+// A loop body may run zero times: what it assigns does not count after the loop. What it assigns
+// is also unknown when it starts again.
+void FlowChecker::checkWhile(const SyntaxNode &node) {
+    check_.scopes.forgetAssigned(node);
+    check_.expressions.checkCondition(*node.children[0]);
+    NullFacts facts = check_.scopes.factsOf(*node.children[0]);
+    FlowState before = check_.scopes.assignmentState();
+    check_.scopes.applyFacts(facts.whenTrue);
+    std::vector<FlowState> breaks = checkLoopBody(*node.children[1]);
     check_.scopes.restoreAssignments(before);
+    leaveLoop(facts.whenFalse, breaks);
 }
 
 // for (init; condition; step) { body }: the initializer's variable lives in a scope of its own.
@@ -211,16 +261,27 @@ void FlowChecker::checkFor(const SyntaxNode &node) {
     if (init.kind != NodeKind::Missing)
         checkStatement(init);
     const SyntaxNode &condition = *node.children[1];
-    if (condition.kind != NodeKind::Missing)
-        check_.expressions.checkCondition(condition);
-    std::vector<bool> before = check_.scopes.assignmentState();
     const SyntaxNode &step = *node.children[2];
-    if (step.kind != NodeKind::Missing)
+    const SyntaxNode &body = *node.children[3];
+    check_.scopes.forgetAssigned(condition);
+    check_.scopes.forgetAssigned(step);
+    check_.scopes.forgetAssigned(body);
+    NullFacts facts;
+    if (condition.kind != NodeKind::Missing) {
+        check_.expressions.checkCondition(condition);
+        facts = check_.scopes.factsOf(condition);
+    }
+    FlowState before = check_.scopes.assignmentState();
+    if (step.kind != NodeKind::Missing) {
+        check_.scopes.applyFacts(facts.whenTrue);
+        check_.scopes.forgetAssigned(body);
         checkStatement(step);
-    ++body_.function.loopDepth;
-    checkBlock(*node.children[3], true);
-    --body_.function.loopDepth;
+    }
+    check_.scopes.restoreFacts(before);
+    check_.scopes.applyFacts(facts.whenTrue);
+    std::vector<FlowState> breaks = checkLoopBody(body);
     check_.scopes.restoreAssignments(before);
+    leaveLoop(facts.whenFalse, breaks);
     check_.scopes.popScope();
 }
 
@@ -266,7 +327,8 @@ void FlowChecker::checkForEach(const SyntaxNode &node) {
     bool twoNames = node.children.size() > 3;
     if (const SyntaxNode *subject = bytesSubject(*node.children[1])) {
         // `s.bytes()` (DECISIONS.md K-76): the bytes of a string, the loop variable is a `byte`
-        Ty text = check_.expressions.checkValue(*subject, Ty::Error);
+        Ty text =
+            check_.expressions.demand(*subject, check_.expressions.checkValue(*subject, Ty::Error));
         if (twoNames)
             reportSecondName(node);
         if (text != Ty::Error && text != Ty::String)
@@ -281,7 +343,8 @@ void FlowChecker::checkForEach(const SyntaxNode &node) {
     }
     // an array literal takes its element type from the loop variable
     Ty sequenceHint = declared == Ty::Error ? Ty::Error : Ty::arrayOf(declared);
-    Ty sequence = check_.expressions.checkValue(*node.children[1], sequenceHint);
+    Ty sequence = check_.expressions.demand(
+        *node.children[1], check_.expressions.checkValue(*node.children[1], sequenceHint));
     bool walkedClass = sequence != Ty::Error && !isChannelTy(sequence) &&
                        sequence.structInfo() != nullptr &&
                        sequence.structInfo()->classInfo != nullptr;
@@ -343,13 +406,13 @@ void FlowChecker::checkForEachBody(const SyntaxNode &node, Ty declared, bool ove
         check_.scopes.declare(second, std::string(second.text),
                               {types_.resolveType(*second.children[0]), second.isConst, false});
     }
-    std::vector<bool> before = check_.scopes.assignmentState();
-    ++body_.function.loopDepth;
+    check_.scopes.forgetAssigned(*node.children[2]);
+    FlowState before = check_.scopes.assignmentState();
     body_.function.eachLoops.push_back(overArray);
-    checkBlock(*node.children[2], true);
+    std::vector<FlowState> breaks = checkLoopBody(*node.children[2]);
     body_.function.eachLoops.pop_back();
-    --body_.function.loopDepth;
     check_.scopes.restoreAssignments(before);
+    leaveLoop({}, breaks);
     check_.scopes.popScope();
 }
 
@@ -405,6 +468,8 @@ bool FlowChecker::checkStatement(const SyntaxNode &node) {
                        (body_.function.current != nullptr && body_.function.current->isDefer
                             ? "` cannot leave a `defer` block"
                             : "` is only allowed inside a loop"));
+        else if (node.kind == NodeKind::Break && !body_.function.breaks.empty())
+            body_.function.breaks.back().push_back(check_.scopes.assignmentState());
         return true;
     case NodeKind::EmptyStatement:
     case NodeKind::ErrorStatement:

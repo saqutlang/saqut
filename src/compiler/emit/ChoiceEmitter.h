@@ -32,6 +32,8 @@ class ChoiceEmitter {
           forEach_(forEach), locals_(locals), loops_(loops), optionals_(optionals), scopes_(scopes),
           statements_(statements), types_(types) {}
     Val emitNull(const frontend::SyntaxNode &node);
+    // A read the checker proved non-null (DECISIONS.md K-194): the value of the opt, no check.
+    Val unwrapNarrowed(Val optional, Ty optionalType);
     Val emitNullComparison(const frontend::SyntaxNode &node);
     Val emitOptionalChoice(const frontend::SyntaxNode &node, bool isElseBlock);
     Val emitIfExpression(const frontend::SyntaxNode &node);

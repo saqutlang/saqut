@@ -189,6 +189,11 @@ Ty ExpressionChecker::checkName(const SyntaxNode &node, bool functionAllowed) {
         // still refuses the program. mutation 1434: the type is lost
         return record(node, compilerMutation() == 1434 ? Ty(Ty::Error) : symbol->type);
     }
+    program_.narrowedReads.erase(&node);
+    if (symbol->narrowed && symbol->type.is(TyKind::Optional))
+        program_.narrowableReads.insert(&node);
+    else
+        program_.narrowableReads.erase(&node);
     return record(node, symbol->type);
 }
 
@@ -218,8 +223,52 @@ Ty ExpressionChecker::checkLambdaExpression(const SyntaxNode &node, bool functio
     return record(node, Ty::Error);
 }
 
-Ty ExpressionChecker::checkValue(const SyntaxNode &node, Ty hint) {
+const SyntaxNode &ExpressionChecker::withoutParentheses(const SyntaxNode &node) {
+    const SyntaxNode *inner = &node;
+    while (inner->kind == NodeKind::Paren)
+        inner = inner->children[0];
+    return *inner;
+}
+
+bool ExpressionChecker::isNarrowedName(const SyntaxNode &node) const {
+    return program_.narrowableReads.count(&withoutParentheses(node)) != 0;
+}
+
+bool ExpressionChecker::cannotBeNull(const SyntaxNode &node) const {
+    auto found = program_.types.find(&node);
+    if (found == program_.types.end() || found->second == Ty::Error)
+        return false;
+    return !found->second.is(TyKind::Optional) || isNarrowedName(node);
+}
+
+// Only the user's own files warn, like the dead code warnings (check/DeadCode.cpp).
+void ExpressionChecker::warnNullState(DiagnosticCode code, const SyntaxNode &node,
+                                      std::string message, std::string hint) {
+    if (!program_.wantsWarnings || module_->isStandard ||
+        (module_->index != 0 && !program_.wholeFileSet))
+        return;
+    program_.warnings.push_back(
+        {frontend::Severity::Warning, code, node.span, std::move(message), std::move(hint)});
+}
+
+Ty ExpressionChecker::demand(const SyntaxNode &node, Ty type) {
+    if (!type.is(TyKind::Optional) || !isNarrowedName(node))
+        return type;
+    Ty value = type.element();
+    for (const SyntaxNode *inner = &node;; inner = inner->children[0]) {
+        record(*inner, value);
+        if (inner->kind != NodeKind::Paren) {
+            program_.narrowedReads.insert(inner);
+            return value;
+        }
+    }
+}
+
+Ty ExpressionChecker::checkValue(const SyntaxNode &node, Ty hint, bool narrow) {
     Ty type = checkExpression(node, hint);
+    Ty wanted = hint.is(TyKind::Result) ? hint.element() : hint;
+    if (narrow && wanted != Ty::Error && wanted != Ty::Void && !wanted.is(TyKind::Optional))
+        type = demand(node, type);
     if (type == Ty::Void) {
         report(DiagnosticCode::VoidValueUsed, node, "a void call has no value to use");
         return record(node, Ty::Error);
@@ -337,7 +386,7 @@ Ty ExpressionChecker::checkUnary(const SyntaxNode &node, Ty hint) {
                    "operator `!` needs a bool operand, found " + std::string(tyName(type)));
         return type == Ty::Bool ? Ty::Bool : Ty::Error;
     }
-    Ty type = checkValue(operand, hint);
+    Ty type = demand(operand, checkValue(operand, hint));
     if (type == Ty::Error)
         return Ty::Error;
     if (node.text == "-" && !canNegate(type)) {
@@ -369,7 +418,22 @@ Ty ExpressionChecker::checkBinary(const SyntaxNode &node, Ty hint) {
         leftType = checkValue(left, rightType == Ty::Error ? operandHint : rightType);
     } else {
         leftType = checkValue(left, operandHint);
-        rightType = checkValue(right, leftType == Ty::Error ? operandHint : leftType);
+        if (logical) { // the right side runs only when the left one did not decide
+            NullFacts facts = check_.scopes.factsOf(left);
+            FlowState before = check_.scopes.assignmentState();
+            check_.scopes.applyFacts(op == "&&" ? facts.whenTrue : facts.whenFalse);
+            rightType = checkValue(right, operandHint);
+            check_.scopes.restoreFacts(before);
+            check_.scopes.forgetAssigned(right);
+        } else {
+            rightType = checkValue(right, leftType == Ty::Error ? operandHint : leftType);
+        }
+    }
+    // two opts of an equatable type compare as they are; any other operator needs the values
+    if (leftType != Ty::Error && rightType != Ty::Error &&
+        (leftType != rightType || binaryOperatorResult(op, leftType) == Ty::Error)) {
+        leftType = demand(left, leftType);
+        rightType = demand(right, rightType);
     }
     return binaryResult(node, op, leftType, rightType);
 }
@@ -414,6 +478,8 @@ Ty ExpressionChecker::checkCast(const SyntaxNode &node) {
     Ty target = types_.resolveType(*node.children[1]);
     if (source == Ty::Error || target == Ty::Error)
         return Ty::Error;
+    if (castRule(source, target, node.text).action == CastAction::Invalid)
+        source = demand(*node.children[0], source);
     CastRule rule = castRule(source, target, node.text);
     if (rule.action != CastAction::Invalid)
         return target;

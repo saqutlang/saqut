@@ -53,6 +53,9 @@ Ty CallChecker::checkLambda(const SyntaxNode &node) {
     FunctionFrame outer = std::exchange(body_.function, FunctionFrame{&info});
     body_.lambdas.push_back(
         {&info, body_.scopes.size(), &node == body_.callbackLambda, outer.current});
+    FlowState outerState = check_.scopes.assignmentState();
+    std::vector<Symbol *> blocked;
+    check_.scopes.enterDeferredBody(&node == body_.callbackLambda, blocked);
     check_.scopes.pushScope();
     const SyntaxNode &parameters = *node.children[1];
     for (size_t i = 0; i < parameters.children.size(); ++i) {
@@ -70,6 +73,8 @@ Ty CallChecker::checkLambda(const SyntaxNode &node) {
                    " on every path",
                "add a `return` at the end of the lambda");
     check_.scopes.popScope();
+    check_.scopes.leaveDeferredBody(blocked);
+    check_.scopes.restoreFacts(outerState);
     body_.lambdas.pop_back();
     body_.function = std::move(outer);
     if (broken)
@@ -100,7 +105,9 @@ void CallChecker::checkDefer(const SyntaxNode &node) {
 
     FunctionFrame outer = std::exchange(body_.function, FunctionFrame{&info});
     body_.lambdas.push_back({&info, body_.scopes.size(), false, outer.current});
-    std::vector<bool> before = check_.scopes.assignmentState();
+    FlowState before = check_.scopes.assignmentState();
+    std::vector<Symbol *> blocked;
+    check_.scopes.enterDeferredBody(false, blocked);
     check_.flow.checkBlock(*node.children[2], true);
     check_.scopes.restoreAssignments(before);
     body_.lambdas.pop_back();
