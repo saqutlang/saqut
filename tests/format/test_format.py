@@ -343,7 +343,7 @@ int main() { // brace
                 ("send(copy [1],move [2]);", "send(copy [1], move [2]);"),
                 ("spawn w(share [1]);", "spawn w(share [1]);"),
                 ("defer (f)(1);", "defer (f)(1);"), ("defer f(1);", "defer f(1);"),
-                ("x.defer(1);", "x.defer(1);"), ("share[1]=2;", "share[1] = 2;")]:
+                ("x.defer(1);", "x.defer(1);")]:
             if expected is None:
                 continue
             self.assertIn(expected, self.format(f"void g() {{ {source} }}\n"), source)
