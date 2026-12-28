@@ -165,6 +165,16 @@ class LspTest(unittest.TestCase):
         self.open("later.sqt", "export int one() { return 1; }\n")
         self.server.wait_for(main_uri, none)
 
+    def test_names_of_a_missing_import_are_not_reported_again(self):
+        uri = self.open("main.sqt",
+                        'import { one, two as other, Shape } from "gone.sqt";\n'
+                        "int main() {\n    let s : Shape = {side = one()};\n"
+                        "    return other() + unrelated;\n}\n")
+        messages = [d["message"] for d in self.server.wait_for(uri, some)]
+        self.assertEqual(len(messages), 2, messages)
+        self.assertIn("cannot read `gone.sqt`", messages[0])
+        self.assertIn("`unrelated`", messages[1])
+
     def test_close_clears(self):
         uri = self.open("a.sqt", BAD)
         self.server.wait_for(uri, some)

@@ -1,6 +1,7 @@
 // Which checker diagnostics follow from a syntax error. Name errors are dropped in the whole file
 // (a broken spot can swallow declarations) and in files that import it; any other error only in
-// the broken top-level declaration.
+// the broken top-level declaration. The names of an import that could not be loaded are not
+// reported again where they are used.
 #include "compiler/EditorDiagnostics.h"
 #include "support/CompilerMutation.h"
 
@@ -20,6 +21,34 @@ bool isNameError(DiagnosticCode code) {
     return code == DiagnosticCode::UndefinedName || code == DiagnosticCode::UndefinedFunction ||
            code == DiagnosticCode::UndefinedType || code == DiagnosticCode::InvalidImport ||
            code == DiagnosticCode::TopLevelCode;
+}
+
+// The names a file asks of an import that could not be loaded.
+std::vector<std::unordered_set<std::string>> unloadedNames(const SourceSet &sources) {
+    std::vector<std::unordered_set<std::string>> result(sources.modules.size());
+    for (size_t i = 0; i < sources.modules.size(); ++i) {
+        const auto &module = sources.modules[i];
+        for (const frontend::SyntaxNode *item : module.unit->children) {
+            if (item->kind != NodeKind::Import || module.imports.count(item) != 0)
+                continue;
+            for (const frontend::SyntaxNode *specifier : item->children) {
+                if (specifier->kind != NodeKind::ImportSpecifier)
+                    continue;
+                result[i].insert(std::string(specifier->children.empty()
+                                                 ? specifier->text
+                                                 : specifier->children.front()->text));
+            }
+        }
+    }
+    return result;
+}
+
+// An error about a name that only the missing module would have declared.
+bool namesAnyOf(const Diagnostic &diagnostic, const std::unordered_set<std::string> &names) {
+    size_t open = diagnostic.message.find('`');
+    size_t close = open == std::string::npos ? open : diagnostic.message.find('`', open + 1);
+    return close != std::string::npos &&
+           names.count(diagnostic.message.substr(open + 1, close - open - 1)) != 0;
 }
 
 // Files with a syntax error, and the files that import one of them.
@@ -72,12 +101,16 @@ frontend::DiagnosticSink withoutFollowUps(const SourceSet &sources,
         }
     }
     std::unordered_set<uint32_t> unreliable = unreliableFiles(sources, broken);
+    std::vector<std::unordered_set<std::string>> unloaded = unloadedNames(sources);
     frontend::DiagnosticSink result(all.limit());
     for (size_t i = 0; i < list.size(); ++i) {
         const Diagnostic &d = list[i];
         bool followUp = d.severity == Severity::Error && !fromLoading[i] && !errors.empty() &&
                         ((isNameError(d.code) && unreliable.count(d.span.file) != 0) ||
                          inBrokenItem(sources, d.span, errors));
+        followUp =
+            followUp || (d.severity == Severity::Error && !fromLoading[i] && isNameError(d.code) &&
+                         d.span.file < unloaded.size() && namesAnyOf(d, unloaded[d.span.file]));
         if (!followUp || compilerMutation() == 281) // mutation 281: follow-ups stay
             result.report(d);
     }
