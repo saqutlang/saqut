@@ -25,6 +25,9 @@ Ty ExpressionChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
     // a lambda or a function-typed name is a value only as a direct call argument (DECISIONS.md
     // L-5.3)
     bool functionAllowed = std::exchange(body_.functionValueAllowed, false);
+    if (node.kind == NodeKind::Name && context_.isProbe(node.text) &&
+        context_.program.record.probe.kind == Probe::Kind::None)
+        context_.program.record.probe.expected = outerHint;
     switch (node.kind) {
     case NodeKind::Integer:
         return record(node, checkIntegerLiteral(node, hint, false));
@@ -268,8 +271,8 @@ Ty ExpressionChecker::checkValue(const SyntaxNode &node, Ty hint, bool narrow) {
     Ty type = checkExpression(node, hint);
     Ty wanted = hint.is(TyKind::Result) ? hint.element() : hint;
     // a place for a value, or for the layer below an opt of an opt
-    bool oneLayer = wanted.is(TyKind::Optional) && type.is(TyKind::Optional) &&
-                    wanted == type.element();
+    bool oneLayer =
+        wanted.is(TyKind::Optional) && type.is(TyKind::Optional) && wanted == type.element();
     if (narrow && wanted != Ty::Error && wanted != Ty::Void &&
         (!wanted.is(TyKind::Optional) || oneLayer))
         type = demand(node, type);

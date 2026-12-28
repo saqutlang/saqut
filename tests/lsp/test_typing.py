@@ -103,6 +103,20 @@ class TypingTest(typing_case.TypingCase):
                 self.assertNotIn("print", names)
                 self.assertNotIn("while", names)
 
+    def test_an_enum_place_offers_the_values_first(self):
+        head = ("Color pick(c : Color) { return c; }\nstruct Dot { color : Color; }\n")
+        for statements in ("let c : Color = |", "let c : opt<Color> = |",
+                           "let c = Color.Red;\n    c = |", "let c = Color.Red;\n    if (c == |",
+                           "let c = Color.Red;\n    if (c != |", "pick(|",
+                           "let d : Dot = { color = |"):
+            with self.subTest(statements):
+                names = self.names(TYPES + head + "void main() {\n    " + statements + "\n}\n")
+                self.assertEqual(names[:2], ["Color.Red", "Color.Green"])
+                self.assertIn("Color", names[2:])
+        names = self.names(TYPES + "Color f() {\n    return |\n}\nvoid main() {}\n")
+        self.assertEqual(names[:2], ["Color.Red", "Color.Green"])
+        self.assertNotIn("Color.Red", self.body("let n : int = |"))
+
     def test_case_offers_the_values(self):
         names = self.body("let c : Color = Color.Red;\n    switch (c) { case |")
         self.assertEqual(names[:2], ["Color.Red", "Color.Green"])

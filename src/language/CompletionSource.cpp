@@ -116,7 +116,7 @@ std::vector<Completion> Analysis::completionsAt(const frontend::SourceFile &file
         if (!result.empty()) {
             if (here == CompletionSlot::Type)
                 addTypeParameters(result, *patched.sources().modules[file.id()].unit, offset);
-            addCaseValues(result, patched, file, offset);
+            addEnumValues(result, patched, file, offset);
             return result;
         }
     }
