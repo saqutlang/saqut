@@ -116,6 +116,8 @@ std::string installHint(const std::string &module) {
     if (module == "openssl")
         return "\n  install OpenSSL 3: the package `libssl3` (Debian, Ubuntu), `openssl-libs` "
                "(Fedora) or `openssl` (Arch)";
+    if (module == "http")
+        return installHint("openssl");
     if (module == "zlib")
         return "\n  install zlib: the package `zlib1g` (Debian, Ubuntu), `zlib` (Fedora, Arch)";
     return "";
@@ -189,6 +191,10 @@ void ModuleDeclarer::declareExternBlock(const SyntaxNode &block) {
     }
     library.location = module_->file->name() + ":" +
                        std::to_string(module_->file->lineColumn(block.span.begin).line);
+    library.standard = module_->isStandard;
+    // libssl brings its libcrypto, which no block names (std/http.sqt)
+    if (module_->isStandard && !block.text.empty() && block.text == "httpTlsLibrary")
+        library.note = ", with the libcrypto of the same OpenSSL (only for https:// addresses)";
     // A library that a std module needs is named at the user's `import`, with what to install.
     // Mutation 1126: at the line of std/*.sqt
     if (module_->isStandard && !module_->importedAt.empty() && compilerMutation() != 1126) {

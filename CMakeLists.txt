@@ -484,6 +484,9 @@ if(Python3_FOUND)
     # `http` against raw sockets: smuggling, times, limits, leaks, under run and ahead of time
     add_test(NAME http COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/http.py" $<TARGET_FILE:saqut>)
     set_tests_properties(http PROPERTIES TIMEOUT 600)
+    # HTTPS of the client against TLS servers on 127.0.0.1; 77 without libssl or the openssl command
+    add_test(NAME https COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/https.py" $<TARGET_FILE:saqut>)
+    set_tests_properties(https PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
     # raw mode and the terminal size over a pseudo-terminal, under run and ahead of time
     add_test(NAME terminal COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/terminal.py" $<TARGET_FILE:saqut>)
     set_tests_properties(terminal PROPERTIES TIMEOUT 600)

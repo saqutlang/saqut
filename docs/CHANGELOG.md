@@ -17,6 +17,7 @@
 | `check` ve `build`: kullanılmayan kod uyarıları (K-186) | okunmayan yerel, kullanılmayan `import`, erişilemeyen kod; editörde soluk | dalda, birleşmedi | cli (yazıldı) |
 | `check` LLVM iyileştirmesine kadar derler; döngü notu (K-186) | `note: \`totals.step\` is read from memory again on every turn of this loop` | dalda, birleşmedi | cli (yazıldı) |
 | `saqut lint` (K-186) | `saqut lint app.sqt`, `saqut lint klasör` | dalda, birleşmedi | cli (yazıldı) |
+| HTTPS istemcisi (K-188) | `httpGet("https://…")`, `HttpFetch.certificates`; sertifika hep denetlenir; paket `libssl.so.3` de taşır | dalda, birleşmedi | http, openssl (bu depoda yazıldı; site deposuna işlenecek) |
 | Editör `opt<T>` ve `Result<T>` değerinde `T`'nin üyelerini de önerir; `check`'in hatası ipucu verir | `e.` yazınca `HttpExchange` üyeleri; değer önce `const value : T = e else { … };` ile alınır | dalda, birleşmedi | anlatılmadı |
 | `saqut <dosya>`, `run` ve `exec` uyarı basmaz (K-195) | ekranda yalnız program çıktısı, panic ve hata; `check` ve `build` uyarır | dalda, birleşmedi | cli, errors (depodaki sayfalar yazıldı; site deposuna işlenecek) |
 | Dil sunucusu çökünce nedenini yazar; yarım `export` bildirimi artık çökertmez (eklenti 0.2.6) | Output penceresinde sürüm, sinyal, işlenen istek, belge, imleç ve yığın izi; yalnız duran `true` satırı yok | dalda, birleşmedi | editor-setup: anlatılmadı |

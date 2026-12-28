@@ -14,6 +14,12 @@ Install
 
       ln -s "$PWD/saqut-@VERSION@-linux-x86_64/bin/saqut" ~/.local/bin/saqut
 
+HTTPS, SQLite, OpenSSL digests
+  `run` uses the system's libsqlite3.so.0, libssl.so.3 and libcrypto.so.3 and, where there are
+  none, the copies in lib/saqut/ffi. A program made with `saqut build` does not look there: put
+  the libraries it names (for https:// both libssl.so.3 and libcrypto.so.3) beside it when the
+  computer may not have them. The certificates trusted are the computer's own.
+
 Programs built with `saqut build` run on every x86-64 processor. `--cpu` (see
   `saqut help`) builds for newer ones only; `run` uses this computer's processor.
 

@@ -211,12 +211,11 @@ def basic(run, check):
             check("refused header %r %r" % (name, value), True, out.startswith("error: "))
         for method in ("GE T", "CONNECT", "GET\r\n"):
             check("refused method %r" % method, True, run(method, url).startswith("error: "))
-        for bad in ("https://127.0.0.1/", "ftp://127.0.0.1/", "http://u@127.0.0.1/", "nothing",
+        for bad in ("ftp://127.0.0.1/", "http://u@127.0.0.1/", "nothing",
                     "http://127.0.0.1:0/", "http://127.0.0.1/a b", "http://127.0.0.1/a\r\nX: 1",
                     "http://a%20b/"):
             check("refused address %r" % bad, True, run("GET", bad).startswith("error: "))
         check("nothing of them was sent", count, len(peer.requests))
-        check("https says so", True, "https is not supported" in run("GET", "https://x/"))
 
 
 BROKEN = [
@@ -279,7 +278,7 @@ def redirects(run, check):
             if path == b"/loop":
                 return answer(b"", b"302 X", b"Location: loop\r\n")
             if path == b"/https":
-                return answer(b"", b"302 X", b"Location: https://127.0.0.1/\r\n")
+                return answer(b"", b"302 X", b"Location: https://127.0.0.1:1/\r\n")
             if path == b"/nowhere":
                 return answer(b"stays", b"302 X")
             return answer(method + b" " + path + b" " + body)
@@ -307,7 +306,9 @@ def redirects(run, check):
                   "more than 1 redirects" in run("GET", url + "/loop", "@redirects", 1))
             check("not followed", "302  0\n\n", run("GET", url + "/loop", "@redirects", 0))
             check("no Location", "302  5\nstays\n", run("GET", url + "/nowhere"))
-            check("to https", True, "https is not supported" in run("GET", url + "/https"))
+            # followed: nothing listens there (without libssl the load fails instead)
+            out = run("GET", url + "/https")
+            check("to https", True, "Connection refused" in out or "cannot load" in out)
 
 
 def connections(run, check):

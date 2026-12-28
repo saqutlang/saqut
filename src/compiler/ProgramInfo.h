@@ -334,6 +334,11 @@ struct TypedProgram {
         std::string location;           // "file:line" of the block
         std::vector<FunctionInfo *> functions;
         bool optional = false; // loaded by `load()`, not before `main`
+        bool standard = false; // written in std/*.sqt
+        // false: an `optional` block of std/*.sqt that no checked code reaches; nothing of it is
+        // built into the program (CheckStandard.cpp)
+        bool used = true;
+        std::string note; // said after the names in the list of `saqut build`
     };
     std::vector<ExternLibrary> externLibraries;
     std::vector<StructInfo *> externHandles;

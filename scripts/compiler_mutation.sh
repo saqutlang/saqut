@@ -600,6 +600,7 @@ MUTATIONS+=" $(seq 1261 1269) 1271 1273 1274 1276 1277 1279 $(seq 1281 1289) $(s
 MUTATIONS+=" $(seq 1331 1334) $(seq 1336 1343)"
 MUTATIONS+=" 1431 1432 1433 1434 1435 1436 1437 1438 1439"
 MUTATIONS+=" $(seq 1440 1451)"
+MUTATIONS+=" $(seq 1376 1381)"
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 [ -z "${ONLY:-}" ] || MUTATIONS=$ONLY # ONLY="0 2": just these

@@ -31,6 +31,7 @@ struct Incoming {
     int timeout = 0;
     bool boundWhole = false;
     bool leftover = false; // bytes after the response: the connection is of no further use
+    bool fed = false;      // the caller reads the connection (HTTPS); it is never kept
     bool busy = false;     // a thread is reading it
 };
 
@@ -98,7 +99,8 @@ bool pull(Incoming &incoming, bool &silent, std::string &why) {
 
 void releaseWhenComplete(Incoming &incoming) {
     if (incoming.parser.complete())
-        release(incoming, incoming.parser.response().keepAlive && !incoming.leftover);
+        release(incoming,
+                !incoming.fed && incoming.parser.response().keepAlive && !incoming.leftover);
 }
 
 // Sends the request over `connection` and reads up to the end of the header section.
@@ -119,6 +121,25 @@ std::shared_ptr<Incoming> find(int64_t id) {
     std::lock_guard<std::mutex> lock(table().lock);
     auto found = table().responses.find(id);
     return found == table().responses.end() ? nullptr : found->second;
+}
+
+int64_t enlist(const std::shared_ptr<Incoming> &incoming) {
+    std::lock_guard<std::mutex> lock(table().lock);
+    int64_t id = ++table().last;
+    table().responses[id] = incoming;
+    resourceOpened(httpClientClose, id); // a leaf lock
+    return id;
+}
+
+HttpFed fedState(const Incoming &incoming) {
+    if (incoming.parser.complete())
+        return HttpFed::Complete;
+    return incoming.parser.headComplete() ? HttpFed::HeadRead : HttpFed::NeedHead;
+}
+
+HttpFed gone(std::string &why) {
+    why = failedBecause(kErrorClosed, "the response is closed");
+    return HttpFed::Failed;
 }
 
 } // namespace
@@ -158,11 +179,7 @@ int64_t httpClientSend(const HttpClientRequest &request, std::string &why) {
             incoming->deadline = 0;
         }
         releaseWhenComplete(*incoming);
-        std::lock_guard<std::mutex> lock(table().lock);
-        int64_t id = ++table().last;
-        table().responses[id] = incoming;
-        resourceOpened(httpClientClose, id); // a leaf lock
-        return id;
+        return enlist(incoming);
     }
 }
 
@@ -221,14 +238,16 @@ bool httpClientRead(int64_t id, int64_t max, std::string &into, std::string &why
     return fine;
 }
 
-void httpClientClose(int64_t id) {
+void httpClientClose(int64_t id) { httpClientEnd(id); }
+
+bool httpClientEnd(int64_t id) {
     std::shared_ptr<Incoming> incoming;
     bool busy;
     {
         std::lock_guard<std::mutex> lock(table().lock);
         auto found = table().responses.find(id);
         if (found == table().responses.end())
-            return;
+            return false;
         incoming = found->second;
         busy = incoming->busy;
         table().responses.erase(found);
@@ -241,6 +260,111 @@ void httpClientClose(int64_t id) {
     } else {
         release(*incoming, false);
     }
+    return !busy;
+}
+
+int64_t httpClientBegin(int64_t connection, bool head, int timeout, bool boundWhole) {
+    auto incoming = std::make_shared<Incoming>(head);
+    incoming->fed = true;
+    incoming->connection = connection;
+    incoming->timeout = timeout;
+    incoming->deadline = nowNanos() + timeout * 1000000ll;
+    incoming->boundWhole = boundWhole;
+    // mutation 1379: an HTTPS request has no time limit
+    if (compilerMutation() != 1379)
+        arm(*incoming);
+    return enlist(incoming);
+}
+
+HttpFed httpClientFeed(int64_t id, const std::string &data, bool ended, int64_t limit,
+                       std::string &why) {
+    auto incoming = find(id);
+    if (!incoming)
+        return gone(why);
+    bool headKnown = incoming->parser.headComplete();
+    if (ended)
+        incoming->parser.finish();
+    else
+        incoming->parser.feed(data.data(), data.size());
+    if (incoming->parser.failed()) {
+        why = failedBecause(kErrorData, incoming->parser.failure());
+        return HttpFed::Failed;
+    }
+    // mutation 1380: the limit of the body is not kept over HTTPS
+    if (limit >= 0 && incoming->parser.body().size() > static_cast<size_t>(limit) &&
+        compilerMutation() != 1380) {
+        why = failedBecause(kErrorTooLarge,
+                            "the body is larger than " + std::to_string(limit) + " bytes");
+        return HttpFed::Failed;
+    }
+    if (!headKnown && incoming->parser.headComplete() && !incoming->boundWhole) {
+        disarm(*incoming);
+        incoming->deadline = 0;
+    }
+    releaseWhenComplete(*incoming);
+    return fedState(*incoming);
+}
+
+HttpFed httpClientTake(int64_t id, int64_t max, std::string &into, std::string &why) {
+    auto incoming = find(id);
+    if (!incoming)
+        return gone(why);
+    std::string &body = incoming->parser.body();
+    size_t size = std::min(body.size(), static_cast<size_t>(std::max<int64_t>(max, 0)));
+    into.assign(body, 0, size);
+    body.erase(0, size);
+    return fedState(*incoming);
+}
+
+bool httpClientEnter(int64_t id, std::string &why) {
+    std::lock_guard<std::mutex> lock(table().lock);
+    auto found = table().responses.find(id);
+    if (found == table().responses.end()) {
+        gone(why);
+        return false;
+    }
+    Incoming &incoming = *found->second;
+    // mutation 1381: two threads are let into one TLS session
+    if (incoming.busy && compilerMutation() != 1381) {
+        why = "another thread is reading the response";
+        return false;
+    }
+    incoming.busy = true;
+    if (!incoming.boundWhole && incoming.connection) {
+        incoming.deadline = nowNanos() + incoming.timeout * 1000000ll;
+        arm(incoming);
+    }
+    return true;
+}
+
+bool httpClientLeave(int64_t id) {
+    std::lock_guard<std::mutex> lock(table().lock);
+    auto found = table().responses.find(id);
+    if (found == table().responses.end())
+        return false;
+    Incoming &incoming = *found->second;
+    if (!incoming.boundWhole) {
+        disarm(incoming);
+        incoming.deadline = 0;
+    }
+    incoming.busy = false;
+    return true;
+}
+
+bool httpClientExpired(int64_t id) {
+    auto incoming = find(id);
+    return incoming && incoming->deadline && nowNanos() >= incoming->deadline;
+}
+
+int64_t httpClientConnection(int64_t id) {
+    auto incoming = find(id);
+    return incoming ? incoming->connection.load() : 0;
+}
+
+void httpClientAbandon(int64_t id) {
+    auto incoming = find(id);
+    if (incoming)
+        release(*incoming, false);
 }
 
 void httpClientDropIdle() { httpPoolClear(); }

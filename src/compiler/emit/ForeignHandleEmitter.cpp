@@ -12,7 +12,11 @@ namespace saqut::compiler::emit {
 
 void ForeignEmitter::emitHandleHelpers() {
     for (const StructInfo *handle : program_.externHandles) {
-        if (handle->closer != nullptr)
+        // Of std/*.sqt only the reachable functions are compiled; a closer that is not among them
+        // belongs to a handle that this program cannot come to have.
+        bool built = handle->closer != nullptr &&
+                     (!handle->module->isStandard || functions_.isDeclared(handle->closer));
+        if (built)
             emitCloserThunk(*handle);
         else
             closers_.push_back(nullptr);
