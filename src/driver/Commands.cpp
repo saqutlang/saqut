@@ -297,6 +297,11 @@ int runCommand(const CommandLine &line) {
         return experiment::fastAllocatorSelfTest() ? 1 : 0;
 #endif
     if (request.command.empty()) {
+        if (line.flag) {
+            std::fprintf(stderr, "saqut: %s needs a file: saqut run <file.sqt> %s\n", line.flag,
+                         line.flag);
+            return 2;
+        }
         printUsage();
         return 2;
     }

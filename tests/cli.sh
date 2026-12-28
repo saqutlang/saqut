@@ -89,6 +89,18 @@ for program in bad uses_broken; do
   run check "$program.sqt"
   [ "$code" = 1 ] && [ -z "$out" ] && [ -n "$err" ] && [ "$err" = "$wanted" ]; check "check $program: the text of run" $? "$code [$err] run: [$wanted]"
 done
+# a flag may stand before the command or the file; what follows `--` is still the program's
+for flags in "-O0" "--debug" "--time"; do
+  run $flags app.sqt; [ "$code" = 3 ] && [ "$out" = hello ]; check "$flags before the file" $? "$code $out $err"
+  run $flags run app.sqt; [ "$code" = 3 ] && [ "$out" = hello ]; check "$flags before run" $? "$code $out $err"
+  run $flags; expect "$flags alone" 2 "saqut: $flags needs a file: saqut run <file.sqt> $flags"
+done
+run -O0 check app.sqt; [ "$code" = 0 ] && [ -z "$out$err" ]; check "-O0 before check" $? "$code $err"
+run -O0 exec '1 + 1'; [ "$code" = 0 ] && [ "$out" = 2 ]; check "-O0 before exec" $? "$code $out $err"
+run -O0 build app.sqt -o early.elf; [ "$code" = 0 ] && [ -x early.elf ]; check "-O0 before build" $? "$code $err"
+run -O0 args.sqt -- -O3 run; [ "$code" = 0 ] && [ "$out" = $'<-O3>\n<run>' ]; check "a flag first, then \`--\`" $? "$code $out $err"
+run -O0 app.sqt extra; expect "a flag first, then an extra argument" 2 "extra argument 'extra'"
+
 # `--debug` adds checks, not output: the compiler's own counts stay with its tests
 printf 'class P { public x : int; P() { this.x = 1; } }\nint main() { let p : P = new P(); print("hi"); return p.x - 1; }\n' > debug.sqt
 for command in "run debug.sqt" "debug.sqt"; do
