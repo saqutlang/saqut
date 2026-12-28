@@ -145,6 +145,7 @@ function intervals(samples) {
       if (waited > 0) waits[name] = waited / length;
     }
     result.push({ from: before.ms, to: now.ms, resident: now.resident, bytes: now.bytes,
+      workers: now.workers,
       running, idleReady, idle: 1 - running - idleReady, waits });
   }
   return result;

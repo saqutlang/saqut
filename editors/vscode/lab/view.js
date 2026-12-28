@@ -229,13 +229,145 @@
         make('p', { class: 'note' }, 'Only the 200 entries with the most time are shown.'));
   }
 
+  // ---- time axis -----------------------------------------------------------------------------
+
+  const SVG = 'http://www.w3.org/2000/svg';
+  const SPAN = 1000;
+  const HIGH = 56;
+  // kinds of waiting, bottom of the stack first
+  const WAITS = [['channel.receive', 'receive', 'Channel receive'],
+    ['channel.send', 'send', 'Channel send'], ['mutex.lock', 'lock', 'Mutex lock'],
+    ['sleep', 'sleeping', 'Sleep'], ['wait for threads', 'join', 'Wait for threads']];
+  let cursor = null;
+
+  function shape(tag, attributes) {
+    const element = document.createElementNS(SVG, tag);
+    for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+    return element;
+  }
+
+  // one chart: for each interval, stacked bars [class, value] from the bottom
+  function track(title, top, legend, list, end, bars) {
+    const svg = shape('svg', { viewBox: `0 0 ${SPAN} ${HIGH}`, preserveAspectRatio: 'none',
+      'aria-hidden': 'true' });
+    for (const part of list) {
+      const x = (part.from / end) * SPAN;
+      const wide = ((part.to - part.from) / end) * SPAN;
+      let base = HIGH;
+      for (const [kind, value] of bars(part)) {
+        const tall = Math.min(base, (value / top.value) * HIGH);
+        if (!(tall > 0)) continue;
+        base -= tall;
+        svg.append(shape('rect', { class: `bar ${kind}`, x, y: base, width: wide + 0.3,
+          height: tall }));
+      }
+    }
+    return make('div', { class: 'track' },
+      make('div', { class: 'track-head' }, make('strong', {}, title),
+        make('span', { class: 'legend' }, ...legend.map(([kind, label]) => make('span', {},
+          make('i', { class: `swatch ${kind}` }), label))),
+        make('span', { class: 'top' }, top.label)),
+      svg);
+  }
+
+  function timeline() {
+    const list = state.model.timeline;
+    if (!list.length) return null;
+    const end = list[list.length - 1].to;
+    const most = (of) => list.reduce((top, part) => Math.max(top, of(part)), 0);
+    const waitOf = (part) => Object.values(part.waits).reduce((a, b) => a + b, 0);
+    const known = WAITS.map(([name]) => name);
+    const others = (part) => Object.entries(part.waits)
+      .reduce((total, [name, value]) => (known.includes(name) ? total : total + value), 0);
+    const memory = most((p) => p.resident) || 1;
+    const waiting = Math.max(1, Math.ceil(most(waitOf)));
+    const seen = WAITS.filter(([name]) => list.some((part) => part.waits[name]));
+    const otherSeen = list.some((part) => others(part) > 0);
+    const workers = list[list.length - 1].workers;
+
+    const tracks = [
+      track('Memory', { value: memory, label: `top ${bytes(memory)}` }, [], list, end,
+        (part) => [['mem', part.resident]]),
+      track(`Workers (${workers})`, { value: 1, label: 'top 100%' },
+        [['busy', 'Running'], ['starved', 'Idle while a thread was ready'], ['idle', 'Idle']],
+        list, end, (part) => [['busy', part.running], ['starved', part.idleReady],
+          ['idle', part.idle]]),
+      track('Threads waiting', { value: waiting, label: `top ${waiting}` },
+        [...seen.map(([, kind, label]) => [kind, label]),
+          ...(otherSeen ? [['other', 'Other']] : [])],
+        list, end, (part) => [...WAITS.map(([name, kind]) => [kind, part.waits[name] || 0]),
+          ['other', others(part)]]),
+    ];
+    const line = make('div', { class: 'cursor', hidden: true });
+    const plot = make('div', { class: 'chart', tabindex: '0', 'data-focus': 'timeline',
+      role: 'group', 'aria-label': 'Time line. Left and right arrows read the values.' },
+    ...tracks, line);
+
+    const describe = () => {
+      const index = Math.max(0, list.findIndex((part) => cursor <= part.to));
+      const part = list[index];
+      line.hidden = false;
+      line.style.left = `${(((part.from + part.to) / 2) / end) * 100}%`;
+      const percent = (value) => `${Math.round(value * 100)}%`;
+      return [`${ms(part.from)} – ${ms(part.to)}`, [
+        ['Memory', bytes(part.resident)],
+        ['Allocated so far', bytes(part.bytes)],
+        ['Running', percent(part.running)],
+        ['Idle while ready', percent(part.idleReady)],
+        ['Idle', percent(part.idle)],
+        ...Object.entries(part.waits).sort((a, b) => b[1] - a[1])
+          .map(([name, value]) => [`Waiting: ${name}`, value.toFixed(2)]),
+      ]];
+    };
+    const at = (event) => {
+      const box = plot.getBoundingClientRect();
+      cursor = Math.max(0, Math.min(1, (event.clientX - box.left) / box.width)) * end;
+    };
+    plot.addEventListener('mousemove', (event) => {
+      at(event);
+      showTip(...describe(), event.clientX, event.clientY);
+    });
+    plot.addEventListener('mouseleave', () => { hideTip(); line.hidden = true; });
+    plot.addEventListener('blur', () => { hideTip(); line.hidden = true; });
+    const read = () => {
+      const [title, rows] = describe();
+      const box = plot.getBoundingClientRect();
+      showTip(title, rows, box.left + (cursor / end) * box.width, box.top);
+      plot.setAttribute('aria-label',
+        `${title}: ${rows.map((row) => row.join(' ')).join(', ')}`);
+    };
+    plot.addEventListener('focus', () => {
+      if (cursor === null) cursor = list[0].to;
+      read();
+    });
+    plot.addEventListener('keydown', (event) => {
+      let index = Math.max(0, list.findIndex((part) => cursor <= part.to));
+      if (event.key === 'ArrowLeft') index -= 1;
+      else if (event.key === 'ArrowRight') index += 1;
+      else if (event.key === 'Home') index = 0;
+      else if (event.key === 'End') index = list.length - 1;
+      else return;
+      event.preventDefault();
+      cursor = list[Math.max(0, Math.min(list.length - 1, index))].to;
+      read();
+    });
+
+    return make('section', {},
+      make('h2', {}, 'Over time'),
+      list.length < 3 && make('p', { class: 'hint' }, 'A picture is taken four times a second: ' +
+        'a run this short shows little more than its average.'),
+      plot,
+      make('div', { class: 'axis' }, make('span', {}, '0 ms'), make('span', {}, ms(end / 2)),
+        make('span', {}, ms(end))));
+  }
+
   // ---- everything ----------------------------------------------------------------------------
 
   function render() {
     if (!state) return;
     const focus = document.activeElement && document.activeElement.getAttribute('data-focus');
     const parts = [header()];
-    if (state.model) parts.push(summary(), flame());
+    if (state.model) parts.push(summary(), timeline(), flame());
     else parts.push(make('p', { class: 'empty' }, state.running
       ? 'The numbers appear when the program starts. Its output and input are in the terminal.'
       : 'There is nothing to show: the program did not run.'));
