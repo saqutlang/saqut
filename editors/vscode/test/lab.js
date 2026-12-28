@@ -78,6 +78,12 @@ assert.strictEqual(history.samples[0].ms, 0);
 assert.strictEqual(history.samples[history.samples.length - 1].ms, 10000);
 assert.strictEqual(history.peakResident, 100000);
 
+// only the last picture was seen: the whole run is one interval
+const late = new data.History();
+late.add(snapshot(2, 40, 40, 20));
+assert.deepStrictEqual(data.viewModel(late).timeline.map((p) => [p.from, p.to, p.running]),
+  [[0, 40, 0.5]]);
+
 assert.strictEqual(data.formatMs(0), '0 ms');
 assert.strictEqual(data.formatMs(0.3544), '0.354 ms');
 assert.strictEqual(data.formatMs(35.62), '35.6 ms');
