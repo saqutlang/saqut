@@ -21,9 +21,9 @@ namespace saqut::debugger {
 struct LaunchOptions {
     std::string program; // the .sqt entry file
     std::vector<std::string> arguments;
-    std::string workingDirectory; // empty: the adapter's own
+    std::string workingDirectory;         // empty: the adapter's own
     std::vector<std::string> environment; // additional `NAME=value`
-    bool stopOnEntry = false; // stop at the first line of main
+    bool stopOnEntry = false;             // stop at the first line of main
 };
 
 enum class StopReason { Entry, Breakpoint, Step, Pause, Panic };
@@ -43,7 +43,7 @@ struct Breakpoint {
 };
 
 struct Thread {
-    uint64_t id = 0; // 1 is main
+    uint64_t id = 0;   // 1 is main
     std::string name;  // the spawned function
     std::string state; // "running", "waiting: receive", "waiting: mutex", "waiting: join", ...
 };
@@ -59,10 +59,12 @@ struct Frame {
 
 struct Variable {
     std::string name;
-    std::string type;  // saQut type text
-    std::string value; // one line: `42`, `"text"`, `Point {x = 1, y = 2}`, `int[3]`, `null`
-    uint64_t children = 0;      // for children(); 0: none
-    uint64_t indexedCount = 0;  // an array's length: the editor asks for ranges
+    std::string type;          // saQut type text
+    std::string value;         // one line: `42`, `"text"`, `Point {x = 1, y = 2}`, `int[3]`, `null`
+    uint64_t children = 0;     // for children(); 0: none
+    uint64_t indexedCount = 0; // an array's length: the editor asks for ranges
+    uint64_t object = 0;       // of an array or a string: what `.length` is read from
+    bool isString = false;
 };
 
 struct MemoryUse {
@@ -83,8 +85,8 @@ class Debugger {
   public:
     virtual ~Debugger() = default; // kills a running program
 
-    // Compiles the program and loads it, stopped before its first instruction, so breakpoints can be
-    // set. False with compile errors or the reason in `error`.
+    // Compiles the program and loads it, stopped before its first instruction, so breakpoints can
+    // be set. False with compile errors or the reason in `error`.
     virtual bool launch(const LaunchOptions &options, std::string &error) = 0;
     // Replaces every breakpoint of the file. Allowed while the program runs.
     virtual std::vector<Breakpoint> setBreakpoints(const std::string &path,
@@ -98,7 +100,7 @@ class Debugger {
 
     // While stopped:
     virtual std::vector<Thread> threads() = 0;
-    virtual std::vector<Frame> stack(uint64_t thread) = 0; // innermost first
+    virtual std::vector<Frame> stack(uint64_t thread) = 0;    // innermost first
     virtual std::vector<Variable> locals(uint64_t frame) = 0; // parameters first
     virtual std::vector<Variable> children(uint64_t reference, uint64_t first, uint64_t count) = 0;
     // A variable, field or element path (`a.items[3].name`); no calls and no operators.

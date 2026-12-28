@@ -78,7 +78,30 @@ Values::Text Values::renderString(uint64_t object, size_t limit) {
     std::string text = validUtf8(escaped(bytes));
     if (length > bytes.size())
         text += "… (" + std::to_string(length) + " bytes)";
-    return {text};
+    return {text, 0, 0, object, true};
+}
+
+std::optional<Variable> Values::length(const Variable &of) const {
+    uint64_t header[3] = {}; // rc, desc, len
+    if (of.object == 0 || !process_.read(of.object, header) || header[2] > (uint64_t(1) << 28))
+        return std::nullopt;
+    uint64_t count = header[2];
+    if (of.isString) { // code points: every byte that is no continuation byte (runtime/letters.h)
+        std::string bytes(1 << 16, '\0');
+        count = 0;
+        for (uint64_t at = 0; at < header[2]; at += bytes.size()) {
+            size_t part = std::min<uint64_t>(bytes.size(), header[2] - at);
+            if (!process_.read(of.object + 32 + at, bytes.data(), part))
+                return std::nullopt;
+            count += std::count_if(bytes.begin(), bytes.begin() + part,
+                                   [](char byte) { return (byte & 0xC0) != 0x80; });
+        }
+    }
+    Variable variable;
+    variable.name = "length";
+    variable.type = "int";
+    variable.value = std::to_string(count);
+    return variable;
 }
 
 Values::Text Values::renderArray(uint64_t object, const DebugType &type,
@@ -98,7 +121,7 @@ Values::Text Values::renderArray(uint64_t object, const DebugType &type,
                             ? 0
                             : reference(Kind::Elements, object, element,
                                         written.empty() ? writtenTypeName(type.name) : written);
-    return {name, children, length};
+    return {name, children, length, object};
 }
 
 // The list is newest first; the text starts at the place that built the Error

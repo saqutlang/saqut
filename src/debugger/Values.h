@@ -9,6 +9,7 @@
 #include "debugger/Symbols.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -31,6 +32,8 @@ class Values {
     // A value stored at `source.address`.
     Variable describe(const std::string &name, const ValueSource &source);
     std::vector<Variable> children(uint64_t reference, uint64_t first, uint64_t count);
+    // `.length` of the array or string `of`, as the language counts it; nothing: unreadable.
+    std::optional<Variable> length(const Variable &of) const;
     // True when the pointer stored there is null (a moved or not yet assigned reference).
     bool isNullPointer(const ValueSource &source) const;
     void clear() { references_.clear(); }
@@ -46,6 +49,8 @@ class Values {
     struct Text {
         std::string value;
         uint64_t children = 0, indexed = 0;
+        uint64_t object = 0; // of an array or a string
+        bool isString = false;
     };
 
     Text render(const ValueSource &source, int depth);

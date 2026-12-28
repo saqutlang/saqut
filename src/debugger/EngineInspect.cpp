@@ -164,6 +164,7 @@ void Engine::addLocal(std::vector<Variable> &result, const RawFrame &frame,
     if (replacement != nullptr) {
         variable.value = replacement;
         variable.children = variable.indexedCount = 0;
+        variable.object = 0;
     }
     auto same = std::find_if(result.begin(), result.end(),
                              [&](const Variable &old) { return old.name == variable.name; });
@@ -239,6 +240,12 @@ std::optional<Variable> Engine::evaluateNow(uint64_t frame, const std::string &p
                 return fail("index " + part + " is out of range");
             scope = session_->values->children(current.children, index, 1);
             part = "[" + part + "]";
+        } else if (separator == '.' && part == "length" && current.object != 0) {
+            auto length = session_->values->length(current);
+            if (!length)
+                return fail("cannot read the length of " + current.name);
+            current = *length;
+            continue;
         } else if (separator == '.' && !part.empty()) {
             scope = current.indexedCount != 0 || current.children == 0
                         ? std::vector<Variable>()
