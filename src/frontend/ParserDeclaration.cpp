@@ -95,6 +95,9 @@ bool Parser::looksLikeFunction() const {
     size_t index = 0;
     if (!skipTypeTokens(index))
         return false;
+    if (lookahead(index).kind == TokenKind::Copy) // `copy(self : T, ...)`, a std member (K-198)
+        return lookahead(index + 1).kind == TokenKind::LeftParen &&
+               lookahead(index + 2).text == "self";
     return lookahead(index).kind == TokenKind::Identifier &&
            lookahead(index + 1).kind == TokenKind::LeftParen;
 }
@@ -327,9 +330,9 @@ SyntaxNode *Parser::parseStruct() {
             size_t mark = progressMark();
             size_t memberBegin = current().span.begin;
             if (at(TokenKind::Static)) {
-                node->children.push_back(parseUnsupported(
-                    "`static` in a struct is",
-                    "a struct has no `static` members: write it in a class"));
+                node->children.push_back(
+                    parseUnsupported("`static` in a struct is",
+                                     "a struct has no `static` members: write it in a class"));
             } else if (isReservedKeyword(current().kind)) {
                 node->children.push_back(
                     parseUnsupported("`" + std::string(current().text) + "` is reserved and"));
@@ -502,7 +505,8 @@ SyntaxNode *Parser::parseStaticMember(size_t begin, std::string_view access) {
         constant->span.begin = begin;
         return constant;
     }
-    if (at(TokenKind::Let) || (at(TokenKind::Identifier) && lookahead(1).kind == TokenKind::Colon)) {
+    if (at(TokenKind::Let) ||
+        (at(TokenKind::Identifier) && lookahead(1).kind == TokenKind::Colon)) {
         error(DiagnosticCode::UnsupportedSyntax, keyword.span,
               "a class has no `static` variables, only `static const` and `static` functions",
               "write `static const`, or for a value that changes a file-level `let`");

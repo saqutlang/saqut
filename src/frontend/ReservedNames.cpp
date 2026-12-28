@@ -142,6 +142,11 @@ bool isKeywordName(const std::vector<Token> &tokens, size_t index, Scope scope, 
     default:
         break;
     }
+    // `void copy(self : T, ...)` at file level: a member of `buffer` (K-198). Only std may write a
+    // `self` parameter, so no user program gets a function of this name.
+    if (kind == TokenKind::Copy && topLevel && next == TokenKind::LeftParen &&
+        tokens[index + 2].text == "self")
+        return false;
     bool literal = kind == TokenKind::True || kind == TokenKind::False || kind == TokenKind::Null;
     bool listed = previous == TokenKind::LeftParen || previous == TokenKind::Comma ||
                   previous == TokenKind::Ellipsis; // `case false, true:` lists values
