@@ -25,7 +25,7 @@ saqut run hello.sqt
 ## The parts
 
 - `int main()` is where the program starts. Every program needs a `main`; code cannot stand outside a function.
-- `print` writes one line. It accepts a `string` or an `int`.
+- `print` writes one line. It accepts texts, numbers, `bool`, enum values and arrays of these.
 - `return 0;` ends the program with exit code 0. `void main()` is also allowed, without a `return` value.
 - Statements end with `;`, and blocks are written in `{ }`.
 
@@ -51,16 +51,17 @@ int main() {
 
 ## Printing other types
 
-`print` takes a `string` or an `int`. For other values, call `toString()`:
+`print` also takes decimal numbers, `bool` and arrays. To join a value to a text, call `toString()`:
 
 ```saqut title="values.sqt"
 void main() {
     let ratio = 0.5;
     let ready = true;
     let numbers : int[] = [1, 2, 3];
-    print(ratio.toString());
-    print(ready.toString());
-    print(numbers.toString());
+    print(ratio);
+    print(ready);
+    print(numbers);
+    print("ratio=" + ratio.toString());
 }
 ```
 
@@ -68,6 +69,7 @@ void main() {
 0.5
 true
 [1, 2, 3]
+ratio=0.5
 ```
 
 ## When the compiler rejects a program
@@ -83,7 +85,7 @@ int main() {
 
 ```text error
 wrong.sqt:2:23: error: cannot initialize int variable `count` with string [TypeMismatch]
-hint: convert explicitly with `as`
+  hint: convert explicitly with `as`
 ```
 
 Nothing runs. The message gives the file, line and column, and often a hint.

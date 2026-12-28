@@ -327,7 +327,7 @@ This value as a `bool`.
 Result<int> asInt()
 ```
 
-This value as a `int`.
+This value as an `int`.
 
 **Errors**: The value is of another kind.
 

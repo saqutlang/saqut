@@ -7,6 +7,88 @@ tableOfContents:
 
 **TCP** is the way two programs send a stream of bytes to each other over a network. One side **listens** on a numbered **port**; the other **connects** to it. After that both can write and read. The `net` module does this. For web pages use [`http`](/http/), which is built for that protocol.
 
+## Quick answers
+
+| I want to… | Use |
+|---|---|
+| wait for connections | [`tcpListen`](/net/#tcplisten), [`Listener.accept`](/net/#listeneraccept) |
+| connect to a server | [`tcpConnect`](/net/#tcpconnect) |
+| send and receive bytes | [`Connection.write`](/net/#connectionwrite), [`Connection.read`](/net/#connectionread) |
+| not wait forever | [`Connection.setTimeout`](/net/#connectionsettimeout) |
+| find the address of a name | [`lookup`](/net/#lookup) |
+
+## First example
+
+This program is a server that sends back what it receives (an *echo* server), and a client, in one file:
+
+```saqut title="echo.sqt"
+import { tcpListen, tcpConnect, Listener, Connection } from "net";
+
+void talk(connection : Connection) {
+    while (true) {
+        let data : byte[] = connection.read(1024) catch e {
+            print(e.message);
+            break;
+        };
+        if (data.isEmpty()) {
+            break;
+        }
+        connection.write(data) catch e {
+            print(e.message);
+            break;
+        };
+    }
+    connection.close();
+}
+
+void serve(server : Listener) {
+    while (true) {
+        let connection : Connection = server.accept() catch e {
+            print(e.message);
+            return;
+        } else {
+            break;
+        };
+        spawn talk(connection);
+    }
+}
+
+Result<void> run() {
+    let server : Listener = tcpListen("127.0.0.1", 0)?;
+    spawn serve(copy server);
+
+    let client : Connection = tcpConnect("127.0.0.1", server.port, 5000)?;
+    client.write("hello" as byte[])?;
+    let answer : byte[] = client.read(1024)?;
+    print(answer as string);
+    client.close();
+    server.close();
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}
+```
+
+```text output
+hello
+```
+
+## Line by line
+
+- `tcpListen("127.0.0.1", 0)` listens on this computer only. Port `0` lets the system pick a free port, and `server.port` says which.
+- `server.accept()` waits for a client. It gives `null` once the listener is closed, which ends the loop.
+- `spawn talk(connection)` handles each client in its own [thread](/threads/), so one slow client does not hold up the others.
+- `tcpConnect(host, port, timeout)` connects. The timeout is in milliseconds.
+- `read(max)` waits for at least one byte and gives at most `max`. An empty array means the other side has finished.
+- `write(data)` writes all of the data.
+- `close()` closes the connection. Whoever opens it closes it. If a thread dies of a panic, the connections and listeners it owns are closed for you; a thread that ends normally closes nothing. [`defer connection.close();`](/errors/#cleaning-up-defer) closes it however the block ends (new in 2.0.1). See [what stops when](/what-stops-when/).
+
 ## Reference
 
 Every name the `net` module exports. Methods need no import.
@@ -210,78 +292,6 @@ Finds the numeric addresses of a host name. It waits at most 30 seconds.
 **Errors**: The name is not valid or has no address, or the time is over.
 
 **Error type**: `NotFound` for a name with no address, `TimedOut` when the time is over; otherwise the system's reason.
-
-## First example
-
-This program is a server that sends back what it receives (an *echo* server), and a client, in one file:
-
-```saqut title="echo.sqt"
-import { tcpListen, tcpConnect, Listener, Connection } from "net";
-
-void talk(connection : Connection) {
-    while (true) {
-        let data : byte[] = connection.read(1024) catch e {
-            print(e.message);
-            break;
-        };
-        if (data.isEmpty()) {
-            break;
-        }
-        connection.write(data) catch e {
-            print(e.message);
-            break;
-        };
-    }
-    connection.close();
-}
-
-void serve(server : Listener) {
-    while (true) {
-        let connection : Connection = server.accept() catch e {
-            print(e.message);
-            return;
-        } else {
-            break;
-        };
-        spawn talk(connection);
-    }
-}
-
-Result<void> run() {
-    let server : Listener = tcpListen("127.0.0.1", 0)?;
-    spawn serve(copy server);
-
-    let client : Connection = tcpConnect("127.0.0.1", server.port, 5000)?;
-    client.write("hello" as byte[])?;
-    let answer : byte[] = client.read(1024)?;
-    print(answer as string);
-    client.close();
-    server.close();
-    return;
-}
-
-int main() {
-    run() catch e {
-        print(e.message);
-        return 1;
-    };
-    return 0;
-}
-```
-
-```text output
-hello
-```
-
-## Line by line
-
-- `tcpListen("127.0.0.1", 0)` listens on this computer only. Port `0` lets the system pick a free port, and `server.port` says which.
-- `server.accept()` waits for a client. It gives `null` once the listener is closed, which ends the loop.
-- `spawn talk(connection)` handles each client in its own [thread](/threads/), so one slow client does not hold up the others.
-- `tcpConnect(host, port, timeout)` connects. The timeout is in milliseconds.
-- `read(max)` waits for at least one byte and gives at most `max`. An empty array means the other side has finished.
-- `write(data)` writes all of the data.
-- `close()` closes the connection. Whoever opens it closes it. If a thread dies of a panic, the connections and listeners it owns are closed for you; a thread that ends normally closes nothing. See [what stops when](/what-stops-when/).
 
 ## Members
 

@@ -7,6 +7,64 @@ tableOfContents:
 
 A **process** is a running program. The `process` module works with your own and starts others.
 
+## Quick answers
+
+| I want to… | Use |
+|---|---|
+| run another program and get its output | [`exec`](/process/#exec) |
+| read its output while it runs | [`startProcess`](/process/#startprocess) |
+| end my program with an exit code | [`exit`](/process/#exit) |
+| react to Ctrl+C | [`signals`](/process/#signals) |
+| stop another process | [`sendSignal`](/process/#sendsignal) |
+
+## Running another program
+
+In the reference: [`exec`](/process/#exec), [`ExecResult`](/process/#execresult).
+
+`exec` looks the program up in `PATH` and waits until it ends.
+
+- It does **not** start a shell. Each argument arrives exactly as written, so a space, `*` or `;` cannot turn into a command.
+- An exit code other than 0 is **not** an error; read it from `code`. When a signal ended the program, `code` is 128 plus the signal number.
+- The result is an error only when the program cannot be run.
+- Without `input`, the other program reads `/dev/null`: it finds the input already at its end.
+
+```saqut title="exec.sqt"
+import { exec, ExecResult } from "process";
+import { encode } from "utf8";
+
+Result<void> work() {
+    let hello : ExecResult = exec("echo", ["a b", "; ls", "*"])?;
+    print((hello.output as string).trim());
+
+    let failed : ExecResult = exec("sh", ["-c", "echo problem >&2; exit 3"])?;
+    print(failed.code);
+    print((failed.errorOutput as string).trim());
+
+    let none : string[] = [];
+    let sorted : ExecResult = exec("sort", none, encode("pear\napple\n"))?;
+    print((sorted.output as string).trim());
+
+    exec("no-such-program", none)?;
+    return;
+}
+
+int main() {
+    work() catch e {
+        print(e.message);
+    };
+    return 0;
+}
+```
+
+```text output
+a b ; ls *
+3
+problem
+apple
+pear
+exec "no-such-program": No such file or directory
+```
+
 ## Reference
 
 Every name the `process` module exports. Methods need no import.
@@ -450,6 +508,8 @@ The size of the terminal changed.
 
 ## Your own program
 
+The command line arguments and the environment variables of your program are in the [`sys`](/sys/) module: `args()` and `env(name)`.
+
 In the reference: [`exit`](/process/#exit), [`pid`](/process/#pid), [`cwd`](/process/#cwd), [`chdir`](/process/#chdir).
 
 `cwd` and `chdir` fail when the directory cannot be read or entered.
@@ -497,65 +557,13 @@ int main() {
 before
 ```
 
-## Running another program
-
-In the reference: [`exec`](/process/#exec), [`ExecResult`](/process/#execresult).
-
-`exec` looks the program up in `PATH` and waits until it ends.
-
-- It does **not** start a shell. Each argument arrives exactly as written, so a space, `*` or `;` cannot turn into a command.
-- An exit code other than 0 is **not** an error; read it from `code`. When a signal ended the program, `code` is 128 plus the signal number.
-- The result is an error only when the program cannot be run.
-- Without `input`, the other program reads `/dev/null`: it finds the input already at its end.
-
-```saqut title="exec.sqt"
-import { exec, ExecResult } from "process";
-import { encode } from "utf8";
-
-Result<void> work() {
-    let hello : ExecResult = exec("echo", ["a b", "; ls", "*"])?;
-    print((hello.output as string).trim());
-
-    let failed : ExecResult = exec("sh", ["-c", "echo problem >&2; exit 3"])?;
-    print(failed.code);
-    print((failed.errorOutput as string).trim());
-
-    let none : string[] = [];
-    let sorted : ExecResult = exec("sort", none, encode("pear\napple\n"))?;
-    print((sorted.output as string).trim());
-
-    exec("no-such-program", none)?;
-    return;
-}
-
-int main() {
-    work() catch e {
-        print(e.message);
-    };
-    return 0;
-}
-```
-
-```text output
-a b ; ls *
-3
-problem
-apple
-pear
-exec "no-such-program": No such file or directory
-```
-
 ## Reading output while it runs
 
 In the reference: [`startProcess`](/process/#startprocess).
 
-It returns while the other program is still running. A `Process` has:
+It returns while the other program is still running. A `Process` has: [`Process`](/process/#process), [`ProcessInput.write`](/process/#processinputwrite), [`ProcessInput.close`](/process/#processinputclose), [`Process.wait`](/process/#processwait), [`Process.kill`](/process/#processkill).
 
-In the reference: [`Process`](/process/#process), [`ProcessInput.write`](/process/#processinputwrite), [`ProcessInput.close`](/process/#processinputclose), [`Process.wait`](/process/#processwait), [`Process.kill`](/process/#processkill).
-
-The input is a `ProcessInput`, the type to write when you pass it to a function:
-
-In the reference: [`ProcessInput`](/process/#processinput).
+The input is a `ProcessInput`, the type to write when you pass it to a function: [`ProcessInput`](/process/#processinput).
 
 What to know:
 
@@ -696,13 +704,9 @@ exec "sleep": timed out after 100 ms
 
 ## Looking after a started program
 
-Members of `Process` besides those above:
+Members of `Process` besides those above: [`Process.pid`](/process/#processpid), [`Process.isRunning`](/process/#processisrunning), [`Process.signal`](/process/#processsignal).
 
-In the reference: [`Process.pid`](/process/#processpid), [`Process.isRunning`](/process/#processisrunning), [`Process.signal`](/process/#processsignal).
-
-Other functions:
-
-In the reference: [`sendSignal`](/process/#sendsignal), [`parentPid`](/process/#parentpid), [`findProgram`](/process/#findprogram).
+Other functions: [`sendSignal`](/process/#sendsignal), [`parentPid`](/process/#parentpid), [`findProgram`](/process/#findprogram).
 
 Signal numbers have names you can import: `SIGHUP`, `SIGINT`, `SIGQUIT`, `SIGKILL`, `SIGUSR1`, `SIGUSR2`, `SIGPIPE`, `SIGTERM`, `SIGCHLD`, `SIGCONT`, `SIGSTOP`, `SIGWINCH`.
 

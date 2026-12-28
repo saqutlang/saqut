@@ -7,6 +7,18 @@ tableOfContents:
 
 Functions that control [threads](/threads/).
 
+## Quick answers
+
+| I want to… | Use |
+|---|---|
+| wait for a while | [`sleep`](/thread-module/#sleep) |
+| know how many green threads there are (new in 2.0.1) | [`threadCount`](/thread-module/#threadcount) |
+| let other threads run | [`yieldNow`](/thread-module/#yieldnow) |
+| know the number of processor cores | [`cpuCount`](/thread-module/#cpucount) |
+| limit how many run at once | [`setMaxRunning`](/thread-module/#setmaxrunning) |
+
+## First example
+
 ```saqut title="first.sqt"
 import { sleep, yieldNow, cpuCount, setMaxRunning, maxRunning, setPreemption } from "thread";
 
@@ -41,6 +53,8 @@ None of them returns an error.
 These functions need an import from `"thread"`.
 
 ### threadCount
+
+*New in 2.0.1.*
 
 ```saqut signature
 int threadCount()
@@ -86,7 +100,7 @@ int main() {
 void sleep(milliseconds : int)
 ```
 
-Makes the calling thread wait at least this long; other threads run meanwhile.
+Makes the calling thread wait at least this long; other threads run meanwhile. In 2.0.0 it may never wake up while [computing threads keep every worker busy](/threads/); fixed in 2.0.1.
 
 **Parameters**
 

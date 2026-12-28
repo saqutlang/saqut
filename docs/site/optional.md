@@ -67,6 +67,8 @@ no half
 
 ## After a test, the value is there
 
+*New in 2.0.1.*
+
 Once a local variable has been compared with `null`, it can be used as a `T` wherever it cannot be `null` any more:
 
 ```saqut title="narrow.sqt"

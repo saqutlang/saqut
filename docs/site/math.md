@@ -89,6 +89,8 @@ double pow(base : double, exponent : double)
 long floor(n : double)
 ```
 
+*In 2.0.0 it returns `double`; from 2.0.1 it returns `long`.*
+
 The next whole number down.
 
 **Parameters**
@@ -103,6 +105,8 @@ The next whole number down.
 long ceil(n : double)
 ```
 
+*In 2.0.0 it returns `double`; from 2.0.1 it returns `long`.*
+
 The next whole number up.
 
 **Parameters**
@@ -116,6 +120,8 @@ The next whole number up.
 ```saqut signature
 long round(n : double)
 ```
+
+*In 2.0.0 it returns `double`; from 2.0.1 it returns `long`.*
 
 The nearest whole number; halves go away from zero.
 
@@ -754,6 +760,8 @@ int main() {
 ```
 
 ## Powers, rounding and constants
+
+*In 2.0.0 these three return `double`; from 2.0.1 they return `long`.*
 
 `floor`, `ceil` and `round` give a `long`; write `floor(x) as int` for an `int`. `trunc` cuts the fraction and stays a `double`; `x as long` cuts too and gives a `long`.
 

@@ -119,7 +119,7 @@ An `Error` carries more than its text. The extra fields help your program decide
 | `cause` | `opt<Error>` | the error that was wrapped, if any |
 | `stack` | `string` | the path of the error: where it was made, then every `?` it passed |
 
-`ErrorType` is an [enum](/enums/) with the values `Other`, `NotFound`, `AlreadyExists`, `PermissionDenied`, `TimedOut`, `Closed`, `ConnectionFailed`, `InvalidData`, `InvalidArgument`, `Unsupported` and `LimitReached`. The errors of the standard library fill in the type, so you can choose by kind instead of reading the message:
+`ErrorType` is an [enum](/enums/) with the values `Other`, `NotFound`, `AlreadyExists`, `PermissionDenied`, `TimedOut`, `Closed`, `ConnectionFailed`, `InvalidData`, `InvalidArgument`, `Unsupported` and `LimitReached`. The errors of the standard library fill in the type, so you can choose by kind instead of reading the message.
 
 The standard library chooses the kind by one rule:
 
@@ -241,7 +241,7 @@ int main() {
 done
 ```
 
-`saqut check`, `saqut build` and the editor warn about it. `saqut run` does not: it shows only what the program prints, its panics and errors. This is what `check` says:
+`saqut check`, `saqut build` and the editor warn about it. From 2.0.1, `saqut run` does not: it shows only what the program prints, its panics and errors. In 2.0.0 `run` printed the warning too. This is what `check` says:
 
 ```text
 warn.sqt:9:5: warning: the `Result<void>` of this call is ignored: a failure would go unnoticed [IgnoredResult]
@@ -276,6 +276,8 @@ go on
 `else` is only for optional values; for a `Result` use `catch`.
 
 ## Cleaning up: defer
+
+*New in 2.0.1.*
 
 Some things must happen when you are done, however you get there: close a connection, remove a temporary file, write one last line. With `?` and `return` a function has many ways out, and it is easy to forget one. `defer` writes the cleanup once, right where the thing starts.
 
@@ -410,7 +412,7 @@ int main() {
 
 ```text error
 ignore.sqt:6:19: error: cannot initialize int variable `n` with Result<int> [TypeMismatch]
-hint: convert explicitly with `as`
+  hint: convert explicitly with `as`
 ```
 
 Using `?` in a function that cannot return an error, such as `main`:
@@ -425,7 +427,29 @@ int main() {
 
 ```text error
 question.sqt:2:19: error: `?` passes the failure up, so `main` must return a Result [ReturnTypeMismatch]
-hint: handle it here with `catch e { ... }` or `??`
+  hint: handle it here with `catch e { ... }` or `??`
+```
+
+The usual shape of a program that needs `?`: put the work in a function that returns a `Result`, and let `main` call it once with `catch`.
+
+```saqut title="shape.sqt"
+Result<void> run() {
+    let n : int = int.parse("5")?;
+    print(n);
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}
+```
+
+```text output
+5
 ```
 
 ## Exercise

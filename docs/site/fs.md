@@ -7,6 +7,142 @@ tableOfContents:
 
 The `fs` module works with files and directories. What can fail returns a [`Result`](/errors/).
 
+## Quick answers
+
+| I want to… | Use |
+|---|---|
+| read / write a whole file | [`readFile`](/fs/#readfile), [`writeFile`](/fs/#writefile) |
+| add to the end | [`appendFile`](/fs/#appendfile), [`openAppend`](/fs/#openappend) |
+| read line by line | [`openRead`](/fs/#openread), [`File.readLine`](/fs/#filereadline) |
+| go to a place in an open file | [`File.seek`](/fs/#fileseek) |
+| see whether a file exists | [`existsFile`](/fs/#existsfile) |
+| list a directory | [`list`](/fs/#list), [`walk`](/fs/#walk) |
+| remove / rename | [`removeFile`](/fs/#removefile), [`renameFile`](/fs/#renamefile) |
+
+### Read or write a whole file
+
+A file holds **bytes** (`byte[]`). `text as byte[]` turns text into bytes; `bytes as string` turns bytes into text.
+
+```saqut title="whole.sqt"
+import { writeFile, readFile } from "fs";
+
+Result<void> work() {
+    writeFile("note.txt", "hello\n" as byte[])?;
+    let bytes : byte[] = readFile("note.txt")?;
+    print((bytes as string).trim());
+    return;
+}
+
+int main() {
+    work() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}
+```
+
+```text output
+hello
+```
+
+### Keep a file open
+
+`openAppend` adds to the end, piece by piece. `readLine` gives one line at a time, and `null` at the end. `defer` closes the file however the block ends (new in 2.0.1).
+
+```saqut title="open.sqt"
+import { openAppend, openRead, File } from "fs";
+
+Result<void> add() {
+    let out : File = openAppend("log.txt")?;
+    defer out.close();
+    out.write("first\n" as byte[])?;
+    out.write("second\n" as byte[])?;
+    return;
+}
+
+Result<void> show() {
+    let input : File = openRead("log.txt")?;
+    defer input.close();
+    while (true) {
+        let next : opt<string> = input.readLine()?;
+        let line : string = next else {
+            break;
+        };
+        print(line);
+    }
+    return;
+}
+
+int main() {
+    add() catch e {
+        print(e.message);
+        return 1;
+    };
+    show() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}
+```
+
+```text output
+first
+second
+```
+
+### Read the same file again
+
+Linux keeps facts about a running program in files under `/proc`. This program opens its own status file once and goes back to the start with `seek(0)` each time, to watch `VmRSS`, the memory it holds.
+
+```saqut fragment title="watch.sqt"
+import { openRead, File } from "fs";
+import { sleep } from "thread";
+
+Result<string> memory(status : File) {
+    status.seek(0)?;
+    while (true) {
+        let next : opt<string> = status.readLine()?;
+        let line : string = next else {
+            break;
+        };
+        if (line.startsWith("VmRSS:")) {
+            return line;
+        }
+    }
+    return Error("no VmRSS line");
+}
+
+Result<void> watch() {
+    let status : File = openRead("/proc/self/status")?;
+    defer status.close();
+    for (let i : int = 0; i < 3; i += 1) {
+        print(memory(status)?);
+        sleep(200);
+    }
+    return;
+}
+
+int main() {
+    watch() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}
+```
+
+One run printed (your numbers will differ):
+
+```text
+VmRSS:	   79456 kB
+VmRSS:	   79476 kB
+VmRSS:	   79476 kB
+```
+
+For another program, open `/proc/<pid>/status` with its process number. This works for programs of the same user.
+
 ## Reference
 
 Every name the `fs` module exports. Methods need no import. Where an entry lists **Errors** as "the system refuses", the cause is in the message, for example a missing file or a missing permission.
@@ -1145,11 +1281,9 @@ Sometimes you do not want the whole file at once. A `File` is an open file that 
 
 In the reference: [`File`](/fs/#file), [`openRead`](/fs/#openread), [`openWrite`](/fs/#openwrite), [`openAppend`](/fs/#openappend), [`openUpdate`](/fs/#openupdate).
 
-Members of `File`:
+Members of `File`: [`File.read`](/fs/#fileread), [`File.readLine`](/fs/#filereadline), [`File.write`](/fs/#filewrite), [`File.seek`](/fs/#fileseek), [`File.position`](/fs/#fileposition), [`File.truncate`](/fs/#filetruncate), [`File.sync`](/fs/#filesync), [`File.close`](/fs/#fileclose).
 
-In the reference: [`File.read`](/fs/#fileread), [`File.readLine`](/fs/#filereadline), [`File.write`](/fs/#filewrite), [`File.seek`](/fs/#fileseek), [`File.position`](/fs/#fileposition), [`File.truncate`](/fs/#filetruncate), [`File.sync`](/fs/#filesync), [`File.close`](/fs/#fileclose).
-
-Close what you open: a thread that ends normally leaves its files open. If a thread dies of a panic, the files it owns are closed ([what stops when](/what-stops-when/)).
+Close what you open: a thread that ends normally leaves its files open. Write [`defer file.close();`](/errors/#cleaning-up-defer) right after opening, and the file is closed however the block ends (new in 2.0.1). If a thread dies of a panic, the files it owns are closed ([what stops when](/what-stops-when/)).
 
 ```saqut title="handle.sqt"
 import { openWrite, openRead, openAppend, openUpdate, File } from "fs";

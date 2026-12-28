@@ -448,6 +448,8 @@ A statement without `?` marks still takes the list: write an empty one, `db.exec
 
 **Never build SQL text from data.** Write `?` where a value goes and give the value in the list. Otherwise a name such as `O'Brien` breaks the statement, and a malicious text can change what it does.
 
+Write [`defer db.close();`](/errors/#cleaning-up-defer) right after opening, and the database is closed however the block ends (new in 2.0.1).
+
 ## All or nothing
 
 When several changes belong together, run them in a `transaction`. Here the second insert fails, so the first one is undone too.

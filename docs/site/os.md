@@ -7,7 +7,7 @@ tableOfContents:
 
 The `os` module tells you about the machine the program runs on.
 
-None of them returns a `Result`; `osUser` is `null` when there is no name.
+`osUser` is `null` when there is no name.
 
 ## Reference
 

@@ -9,6 +9,98 @@ tableOfContents:
 
 **HTTPS** is HTTP over an encrypted connection. The client fetches `https://` addresses, and the server speaks HTTPS when you give it a certificate and its key. See [HTTPS](#https).
 
+*New in 2.0.1.* Version 2.0.0 has no HTTPS: it refuses `https://` addresses.
+
+## Quick answers
+
+| I want to… | Use |
+|---|---|
+| write a web server | [`httpListen`](/http/#httplisten), [`HttpServer.accept`](/http/#httpserveraccept) |
+| answer a request | [`HttpExchange.reply`](/http/#httpexchangereply), [`textResponse`](/http/#textresponse) |
+| fetch a web address | [`httpGet`](/http/#httpget) |
+| send any request | [`httpFetch`](/http/#httpfetch) |
+| serve files from a folder | [`fileResponse`](/http/#fileresponse) |
+| download something large in pieces | [`httpOpen`](/http/#httpopen) |
+
+## The smallest server
+
+This program answers every request with `hello`. It runs until you stop it with Ctrl+C.
+
+```saqut fragment title="first.sqt"
+import { httpListen, textResponse, HttpServer, HttpExchange } from "http";
+
+int main() {
+    let server : HttpServer = httpListen("127.0.0.1", 8080) catch e {
+        print(e.message);
+        return 1;
+    };
+    print("open http://127.0.0.1:8080/");
+    while (true) {
+        let exchange : HttpExchange = server.accept() catch e {
+            print(e.message);
+            return 1;
+        } else {
+            break;
+        };
+        exchange.reply(textResponse(200, "hello\n")) catch e {
+            print(e.message);
+        };
+    }
+    return 0;
+}
+```
+
+Start it with `saqut run first.sqt`, then open `http://127.0.0.1:8080/` in a browser.
+
+- `httpListen(address, port)` opens the server ([reference](/http/#httplisten)).
+- `server.accept()` waits for the next request. When it gives `null`, the loop ends ([reference](/http/#httpserveraccept)).
+- `exchange.request` is what was asked; `exchange.reply(...)` answers it ([reference](/http/#httpexchange)).
+
+The other examples on this page send requests to their own server, so that you can run them and see the result. `spawn serve(copy server)` runs the server in another [thread](/threads/) while `main` acts as the client.
+
+```saqut title="once.sqt"
+import { httpListen, httpGet, textResponse, HttpServer, HttpExchange, HttpResponse } from "http";
+
+void serve(server : HttpServer) {
+    while (true) {
+        let exchange : HttpExchange = server.accept() catch e {
+            print(e.message);
+            return;
+        } else {
+            break;
+        };
+        print("request: " + exchange.request.method + " " + exchange.request.path);
+        exchange.reply(textResponse(200, "hello")) catch e {
+            print(e.message);
+        };
+    }
+}
+
+Result<void> run() {
+    let server : HttpServer = httpListen("127.0.0.1", 0)?;
+    spawn serve(copy server);
+
+    let address : string = "http://127.0.0.1:" + server.port.toString();
+    let response : HttpResponse = httpGet(address + "/")?;
+    print("answer: " + response.status.toString() + " " + (response.body as string));
+    server.close();
+    return;
+}
+
+int main() {
+    run() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
+}
+```
+
+```text output
+request: GET /
+answer: 200 hello
+```
+
 ## Reference
 
 Every name the `http` module exports. A name is imported like this:
@@ -76,8 +168,8 @@ server itself and never reaches your program.
 - **idleTimeout** (`opt<int>`, default 60000, at least 1): milliseconds a connection may stay quiet after a response before it is closed.
 - **maxConnections** (`opt<int>`, default 1024, at least 1): connections open at once. More clients wait.
 - **streamBodies** (`opt<bool>`, default `false`): `true` makes `accept` return before the body has arrived; read it with [`read`](/http/#httpexchangeread).
-- **certificate** (`opt<byte[]>`, default none): the server's certificate in PEM form, the content of the file, not its path. Certificates that lie between it and the one your visitors trust follow it in the same text.
-- **key** (`opt<byte[]>`, default none): the private key of that certificate in PEM form, without a password.
+- **certificate** (`opt<byte[]>`, default none): the server's certificate in PEM form, the content of the file, not its path. New in 2.0.1. Certificates that lie between it and the one your visitors trust follow it in the same text.
+- **key** (`opt<byte[]>`, default none): the private key of that certificate in PEM form, without a password. New in 2.0.1.
 
 With `certificate` and `key` the server speaks HTTPS only; with neither, plain HTTP. See [A server over HTTPS](#a-server-over-https).
 
@@ -133,6 +225,8 @@ Result<void> setCertificate(
     key : byte[]
 )
 ```
+
+*New in 2.0.1.*
 
 Gives a running HTTPS server another certificate and key. See [A new certificate](#a-new-certificate).
 
@@ -657,7 +751,7 @@ What the client should ask for. Only `url` is needed.
 - **timeout** (`opt<int>`, default 30000): milliseconds, more than 0.
 - **maxRedirects** (`opt<int>`, default 5): how many redirects are followed, 0 or more. With `0` the redirect itself is returned.
 - **maxBody** (`opt<int>`, default 16 MiB, 0 or more): the largest body that `httpFetch` collects. `httpOpen` does not use it.
-- **certificates** (`opt<byte[]>`, default none): further certificates to trust for an `https://` address, in PEM form (the content of the file, not its path), for a server with a certificate of its own. See [HTTPS](#https).
+- **certificates** (`opt<byte[]>`, default none): further certificates to trust for an `https://` address, in PEM form (the content of the file, not its path), for a server with a certificate of its own. New in 2.0.1. See [HTTPS](#https).
 
 ### httpGet
 
@@ -731,7 +825,7 @@ A response whose body you have not read yet, made by [`httpOpen`](/http/#httpope
 - **status** (`int`): the status number.
 - **headers** (`HttpHeader[]`): the headers; their names are in lower case.
 - **url** (`string`): the address after the redirects.
-- **session** (`opt<HttpSsl>`): used by the library for an `https://` response. Do not change it.
+- **session** (`opt<HttpSsl>`): used by the library for an `https://` response. Do not change it. New in 2.0.1.
 
 #### HttpIncoming.read
 
@@ -782,85 +876,6 @@ and then every `read` separately. Close what you open.
 **Returns**: an [`HttpIncoming`](/http/#httpincoming).
 
 **Errors**: those of [`httpFetch`](/http/#httpfetch), except the one about a body larger than `maxBody`.
-
-## The smallest server
-
-This program answers every request with `hello`. It runs until you stop it with Ctrl+C.
-
-```saqut fragment title="first.sqt"
-import { httpListen, textResponse, HttpServer, HttpExchange } from "http";
-
-int main() {
-    let server : HttpServer = httpListen("127.0.0.1", 8080) catch e {
-        print(e.message);
-        return 1;
-    };
-    print("open http://127.0.0.1:8080/");
-    while (true) {
-        let exchange : HttpExchange = server.accept() catch e {
-            print(e.message);
-            return 1;
-        } else {
-            break;
-        };
-        exchange.reply(textResponse(200, "hello\n")) catch e {
-            print(e.message);
-        };
-    }
-    return 0;
-}
-```
-
-Start it with `saqut run first.sqt`, then open `http://127.0.0.1:8080/` in a browser.
-
-- `httpListen(address, port)` opens the server ([reference](/http/#httplisten)).
-- `server.accept()` waits for the next request. When it gives `null`, the loop ends ([reference](/http/#httpserveraccept)).
-- `exchange.request` is what was asked; `exchange.reply(...)` answers it ([reference](/http/#httpexchange)).
-
-The other examples on this page send requests to their own server, so that you can run them and see the result. `spawn serve(copy server)` runs the server in another [thread](/threads/) while `main` acts as the client.
-
-```saqut title="once.sqt"
-import { httpListen, httpGet, textResponse, HttpServer, HttpExchange, HttpResponse } from "http";
-
-void serve(server : HttpServer) {
-    while (true) {
-        let exchange : HttpExchange = server.accept() catch e {
-            print(e.message);
-            return;
-        } else {
-            break;
-        };
-        print("request: " + exchange.request.method + " " + exchange.request.path);
-        exchange.reply(textResponse(200, "hello")) catch e {
-            print(e.message);
-        };
-    }
-}
-
-Result<void> run() {
-    let server : HttpServer = httpListen("127.0.0.1", 0)?;
-    spawn serve(copy server);
-
-    let address : string = "http://127.0.0.1:" + server.port.toString();
-    let response : HttpResponse = httpGet(address + "/")?;
-    print("answer: " + response.status.toString() + " " + (response.body as string));
-    server.close();
-    return;
-}
-
-int main() {
-    run() catch e {
-        print(e.message);
-        return 1;
-    };
-    return 0;
-}
-```
-
-```text output
-request: GET /
-answer: 200 hello
-```
 
 ## Routing
 
@@ -1616,6 +1631,8 @@ The server functions return errors in the same way: `httpListen` when the port i
 
 ## HTTPS
 
+*New in 2.0.1.*
+
 With plain `http://`, everyone between your program and the server can read and change what is sent. With `https://` the connection is encrypted with **TLS**, and the server proves who it is with a **certificate**: a file signed by an organisation that your computer already trusts.
 
 You need to change nothing but the address:
@@ -1661,6 +1678,8 @@ The list of trusted organisations is the one of your computer. You can replace i
 - A connection that is cut in the middle is an error, so you never get half a file as if it were the whole one.
 
 ### A server over HTTPS
+
+*New in 2.0.1.*
 
 A server needs a **certificate** and the **private key** that belongs to it. For a site on the internet you get them from a certificate authority such as Let's Encrypt. For trying things on your own computer, make a test certificate with the `openssl` command:
 
@@ -1712,6 +1731,8 @@ Things to know about an HTTPS server:
 - A certificate runs out. Give the running server the new one with [`setCertificate`](#a-new-certificate).
 
 #### A new certificate
+
+*New in 2.0.1.*
 
 Gives a running HTTPS server another certificate and key, in the same PEM form as in the options. Connections made from now on get the new one. Connections that are already open go on with the one they began with.
 

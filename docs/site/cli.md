@@ -24,13 +24,13 @@ The command comes first, then the file, then the flags. A flag is a word that st
 | Command | What it does |
 |---|---|
 | `saqut run app.sqt` | compiles and runs the program |
-| `saqut check app.sqt` | shows the errors and warnings of the file and of the files it imports, and the loops that could be faster; runs nothing; the file needs no `main` |
-| `saqut lint app.sqt` | says where the code is hard to read; `saqut lint folder` does every `.sqt` file in it |
-| `saqut fmt app.sqt` | tidies the layout of the file; `saqut fmt folder` does every `.sqt` file in it |
+| `saqut check app.sqt` | shows the errors and warnings of the file and of the files it imports, and (new in 2.0.1) the loops that could be faster; runs nothing; the file needs no `main` |
+| `saqut lint app.sqt` | says where the code is hard to read; `saqut lint folder` does every `.sqt` file in it (new in 2.0.1) |
+| `saqut fmt app.sqt` | tidies the layout of the file; `saqut fmt folder` does every `.sqt` file in it (new in 2.0.1) |
 | `saqut build app.sqt -o app` | makes an executable file |
 | `saqut bench app.sqt` | runs the program several times and shows how long it takes |
 | `saqut ir app.sqt` | shows the code the compiler produced |
-| `saqut lab app.sqt` | runs the program once, measured, and reports where time and memory went (slower than `run`); see [The Laboratory](/lab/) |
+| `saqut lab app.sqt` | runs the program once, measured, and reports where time and memory went (slower than `run`); see [The Laboratory](/lab/) (new in 2.0.1) |
 | `saqut exec "3 + 4 * 2"` | runs code written on the command line |
 | `saqut docs` | shows this documentation in the terminal |
 | `saqut lsp`, `saqut dap` | used by [editors](/editor-setup/), not by you |
@@ -58,6 +58,8 @@ int main() {
 
 ## Tidy code with fmt
 
+*New in 2.0.1.*
+
 Programs are easier to read when they are all laid out the same way. `saqut fmt` does that for you:
 
 ```sh
@@ -83,14 +85,17 @@ int main() {
 ```
 
 ```text error
-broken.sqt:2:21: error: cannot initialize int variable `age` with string
+broken.sqt:2:21: error: cannot initialize int variable `age` with string [TypeMismatch]
+  hint: convert explicitly with `as`
 ```
 
 The numbers are the line and the column: line 2, column 21. The file does not need a `main` function.
 
-A **warning** points at something that is probably a mistake but does not stop the program, such as an [ignored `Result`](/errors/#ignoring-a-result). `check`, `build` and the editor show warnings. `run` shows none: you see only what the program prints, its panics, and the errors that stop it from starting.
+A **warning** points at something that is probably a mistake but does not stop the program, such as an [ignored `Result`](/errors/#ignoring-a-result). `check`, `build` and the editor show warnings. `run` shows none: you see only what the program prints, its panics, and the errors that stop it from starting. This is so from 2.0.1; in 2.0.0 `run` printed warnings too.
 
 ### Code that does nothing
+
+*New in 2.0.1.*
 
 You get a warning for a local variable or constant that is never read (also when it is only written), for an imported name that is never used, and for code that can never run, such as a line after `return`.
 
@@ -110,6 +115,8 @@ unused.sqt:2:9: warning: `total` is never read [UnusedVariable]
 A name that starts with `_` is never reported. Neither are parameters, loop variables and the `e` of `catch e`, or a variable that holds an object of a class, a handle or a channel: such a value may do something when it goes away.
 
 ### Loops that could be faster
+
+*New in 2.0.1.*
 
 `check` also builds the program with all optimizations, without running it. Where a loop has to read the same field or global variable from memory again on every turn, it adds a **note**:
 
@@ -158,6 +165,8 @@ void add(totals : Totals, values : int[]) {
 A note is not a mistake: the program is correct and the exit code does not change. Only `check` shows notes; `run`, `build` and the editor do not.
 
 ## Look over the style with lint
+
+*New in 2.0.1.*
 
 `check` finds what is wrong. `saqut lint` looks at how the code reads:
 
@@ -299,7 +308,7 @@ Here most of the time goes to making and freeing strings, so making fewer string
 
 The percentages are **processor time**. Time spent waiting, in `sleep`, on a channel or on a lock, does not use the processor and is **not shown**.
 
-`saqut bench` runs your program ten times. With `--profile` it then runs it up to ten times more, with the measuring turned on. Whatever the program does (writing a file, using the network) happens every time, so you can say how many times it may run:
+From 2.0.1, `saqut bench` can be told how often to run your program. `saqut bench` runs your program ten times. With `--profile` it then runs it up to ten times more, with the measuring turned on. Whatever the program does (writing a file, using the network) happens every time, so you can say how many times it may run:
 
 ```sh
 saqut bench app.sqt --runs 1
@@ -517,7 +526,9 @@ The times differ from run to run and from computer to computer. `--trace` belong
 | `--fn <name>` | only this function (`ir`) |
 | `--asm` | processor instructions (`ir`) |
 | `--profile` | where the time goes (`bench`) |
-| `--runs <n>` | how many times the program runs, 1 to 100000 (`bench`) |
+| `--runs <n>` | how many times the program runs, 1 to 100000 (`bench`, new in 2.0.1) |
+| `--check` | only list the files that are not tidy (`fmt`, new in 2.0.1) |
+| `--live <path>` | keep a JSON file up to date while the program runs (`lab`, new in 2.0.1); see [Watch it while it runs](/lab/#watch-it-while-it-runs) |
 | `--why` | what was optimized and what was not (`ir`) |
 | `--perf` | function names for Linux `perf` (`run`) |
 | `--trace` | where the compile time went (`build`) |

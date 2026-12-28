@@ -328,6 +328,8 @@ iteronevar.sqt:39:5: error: `Team` gives a key and a value in each round [TypeMi
 
 ## static: members of the class itself
 
+*New in 2.0.1.*
+
 So far every field and method belonged to an object: you made one with `new` and then asked it. A member marked `static` belongs to the class itself. You need no object, and you reach it with the name of the class: `Temperature.freezing`, `Temperature.describe(5)`.
 
 There are two kinds: a `static` method (a function that lives in a class) and a `static const` (a value that never changes).

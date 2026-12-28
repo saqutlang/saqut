@@ -139,7 +139,7 @@ int main() {
 
 ```text error
 ret.sqt:6:5: error: `spawn` needs a `void` function, `square` returns `int` [SpawnNotVoid]
-hint: results come back through a channel
+  hint: results come back through a channel
 ```
 
 ## Exercise

@@ -5,6 +5,8 @@ description: "What replaces try/catch, async/await, thread pools, shared lists a
 
 Variables, `if`, loops, functions and classes work much as you know them from Java, C#, JavaScript or Go. Four things are different. This page shows each one next to code you know.
 
+One more difference shows up in the first minute: the type may be left out only when the value is a literal such as `0`, `"a"` or `true`, or `new T(...)`. Everywhere else you write it: `let half : int = 7 / 2;`, `let out : channel<string> = channel<string>(4);`.
+
 | You write | In saQut |
 |---|---|
 | `try` / `catch` / `throw` | [`Result<T>`](/errors/), `?` and `catch` |
@@ -12,7 +14,8 @@ Variables, `if`, loops, functions and classes work much as you know them from Ja
 | a shared list and a lock | [a channel](/channels/) |
 | `a ? b : c` | an [`if` that gives a value](/yield/) |
 | `null` in any variable | only in [`opt<T>`](/optional/) |
-| `static` methods and `static final` | `static` methods and `static const` |
+| `try` / `finally` | [`defer`](/errors/#cleaning-up-defer) (new in 2.0.1) |
+| `static` methods and `static final` | `static` methods and `static const` (new in 2.0.1) |
 
 ## try/catch becomes Result
 
@@ -146,7 +149,7 @@ int main() {
 3
 ```
 
-If you know Go: this is the channel you know. Two things differ. A sent value moves to the receiver and the sender can no longer use it, unless you write [`copy`](/sending-values/). And `receive()` gives an `opt`, which is empty once the channel is closed. When threads really must change one value, there are [locks](/locks/).
+If you know Go: this is the channel you know. Two things differ. A sent value moves to the receiver and the sender can no longer use it, unless you write [`copy`](/sending-values/). And `receive()` gives an `opt`, which is empty once the channel is closed. When threads really must change one value, there are [locks](/locks/). What `runtime.NumGoroutine()` tells you in Go, [`threadCount()`](/thread-module/#threadcount) tells you here (new in 2.0.1).
 
 ## a ? b : c becomes if
 

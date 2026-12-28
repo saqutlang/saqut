@@ -38,7 +38,7 @@ Every variable also has a **type**, the kind of value it holds. `10` is a whole 
 
 A name is made of the English letters `a` to `z` and `A` to `Z`, digits and `_`. It cannot start with a digit. Upper and lower case are different: `score` and `Score` are two names.
 
-Some words belong to the language and cannot be names. Besides words you write in programs, such as `int`, `if` or `return` (and [`static`](/classes/#static-members-of-the-class-itself) and [`defer`](/errors/#cleaning-up-defer)), these are also reserved: `interface`, `virtual`, `override`, `extends`, `implements`, `protected`, `super`, `weak`, `in`, `unsafe`, `is`, `match`, `union`, `abstract`, `constructor`, `async`, `await`, `try`, `throw`, `finally`, `operator`, `typeof`, `instanceof`, `macro`.
+Some words belong to the language and cannot be names. Besides words you write in programs, such as `int`, `if` or `return` (and, from 2.0.1, [`static`](/classes/#static-members-of-the-class-itself) and [`defer`](/errors/#cleaning-up-defer)), these are also reserved: `interface`, `virtual`, `override`, `extends`, `implements`, `protected`, `super`, `weak`, `in`, `unsafe`, `is`, `match`, `union`, `abstract`, `constructor`, `async`, `await`, `try`, `throw`, `finally`, `operator`, `typeof`, `instanceof`, `macro`.
 
 ```saqut title="reserved.sqt"
 int main() {

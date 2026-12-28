@@ -51,7 +51,7 @@ int main() {
 
 ```text error
 semi.sqt:2:26: error: `;` expected (end of statement), found: `return` [ExpectedSemicolon]
-hint: add `;` at the end of the statement
+  hint: add `;` at the end of the statement
 ```
 
 `semi.sqt:2:26` means line 2, column 26 of the file `semi.sqt`.
@@ -64,7 +64,7 @@ print("Good morning");
 
 ```text error
 loose.sqt:1:1: error: top-level code is not allowed: put the code in main [TopLevelCode]
-hint: only declarations (function, struct, class, enum, let, const, import) can be written at the top of a file
+  hint: only declarations (function, struct, class, enum, let, const, import) can be written at the top of a file
 loose.sqt:1:1: error: no main function: define `int main() { ... }` [MissingMain]
 ```
 

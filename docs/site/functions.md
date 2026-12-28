@@ -176,7 +176,7 @@ int main() {
 
 ```text error
 noreturn.sqt:1:1: error: function `sign` must return a value of type int on every path [MissingReturn]
-hint: add a `return` at the end of the function
+  hint: add a `return` at the end of the function
 ```
 
 ## Exercise

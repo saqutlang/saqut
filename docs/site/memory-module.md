@@ -89,5 +89,3 @@ int main() {
 1
 1
 ```
-
-None of them returns an error.
