@@ -1,67 +1,86 @@
-// Reading past the end, lengths that cannot be and bytes that are not text: an Error that names
-// the place, and the position stays where it was.
-// OUTPUT: readByte: 1 bytes wanted at byte 0, 0 left
-// OUTPUT: readShort: 2 bytes wanted at byte 0, 1 left
-// OUTPUT: readInt: 4 bytes wanted at byte 0, 3 left
-// OUTPUT: readLong: 8 bytes wanted at byte 0, 7 left
-// OUTPUT: readDouble: 8 bytes wanted at byte 0, 7 left
-// OUTPUT: readBytes: 4 bytes wanted at byte 0, 3 left
-// OUTPUT: readBytes: 2147483647 bytes wanted at byte 0, 3 left
-// OUTPUT: readBytes: a negative count (-1) at byte 0
-// OUTPUT: readString: 4 bytes wanted at byte 0, 3 left
-// OUTPUT: readString: the length 2147483647 at byte 0 does not fit, 1 bytes follow it
-// OUTPUT: readString: the length -1 at byte 0 does not fit, 0 bytes follow it
-// OUTPUT: readString: the length 3 at byte 0 does not fit, 2 bytes follow it
-// OUTPUT: readString: the string at byte 0 is not text: invalid UTF-8 at byte 0
-// OUTPUT: after 0 255
-// OUTPUT: readInt: 4 bytes wanted at byte 2, 1 left
-// OUTPUT: then 3 left 0
-// NO_LEAK
-import { newBufferReader, BufferReader } from "buffer";
+// An operation that does not fit panics at the caller's line before it writes a byte. Each one
+// runs in its own thread, which the panic ends; its `defer` shows the bytes. Text that is not
+// UTF-8 is an Error.
+// OUTPUT: case 0 [1, 2, 3, 4, 5]
+// OUTPUT: case 1 [1, 2, 3, 4, 5]
+// OUTPUT: case 2 [1, 2, 3, 4, 5]
+// OUTPUT: case 3 [1, 2, 3, 4, 5]
+// OUTPUT: case 4 [1, 2, 3, 4, 5]
+// OUTPUT: case 5 [1, 2, 3, 4, 5]
+// OUTPUT: case 6 [1, 2, 3, 4, 5]
+// OUTPUT: case 7 [1, 2, 3, 4, 5]
+// OUTPUT: case 8 [1, 2, 3, 4, 5]
+// OUTPUT: case 9 [1, 2, 3, 4, 5]
+// OUTPUT: case 10 [1, 2, 3, 4, 5]
+// OUTPUT: case 11 [1, 2, 3, 4, 5]
+// OUTPUT: case 12 []
+// OUTPUT: empty [] [] ""
+// OUTPUT: readString: the bytes at 1 are not text: invalid UTF-8 at byte 0
+// PANIC_LINE: panic: array index out of bounds at buffer_errors.sqt:43:17 (thread spawned at buffer_errors.sqt:76:9)
+// PANIC_LINE: panic: array index out of bounds at buffer_errors.sqt:44:17 (thread spawned at buffer_errors.sqt:76:9)
+// PANIC_LINE: panic: array index out of bounds at buffer_errors.sqt:45:17 (thread spawned at buffer_errors.sqt:76:9)
+// PANIC_LINE: panic: array index out of bounds at buffer_errors.sqt:46:17 (thread spawned at buffer_errors.sqt:76:9)
+// PANIC_LINE: panic: array index out of bounds at buffer_errors.sqt:47:17 (thread spawned at buffer_errors.sqt:76:9)
+// PANIC_LINE: panic: array index out of bounds at buffer_errors.sqt:48:17 (thread spawned at buffer_errors.sqt:76:9)
+// PANIC_LINE: panic: array index out of bounds at buffer_errors.sqt:49:17 (thread spawned at buffer_errors.sqt:76:9)
+// PANIC_LINE: panic: array index out of bounds at buffer_errors.sqt:50:17 (thread spawned at buffer_errors.sqt:76:9)
+// PANIC_LINE: panic: array index out of bounds at buffer_errors.sqt:51:17 (thread spawned at buffer_errors.sqt:76:9)
+// PANIC_LINE: panic: array index out of bounds at buffer_errors.sqt:52:23 (thread spawned at buffer_errors.sqt:76:9)
+// PANIC_LINE: panic: array index out of bounds at buffer_errors.sqt:53:24 (thread spawned at buffer_errors.sqt:76:9)
+// PANIC_LINE: panic: array index out of bounds at buffer_errors.sqt:54:24 (thread spawned at buffer_errors.sqt:76:9)
+// PANIC_LINE: panic: array index out of bounds at buffer_errors.sqt:55:18 (thread spawned at buffer_errors.sqt:76:9)
+import { createBuffer, concat, Buffer } from "buffer";
 
-BufferReader of(data : byte[]) {
-    return newBufferReader(data);
+void attempt(number : int, done : channel<int>) {
+    let data : byte[] = [1, 2, 3, 4, 5];
+    if (number == 12) {
+        data = [];
+    }
+    let b : Buffer = createBuffer(data);
+    defer done.send(number);
+    defer print("case " + number.toString() + " " + data.toString());
+    switch (number) {
+        case 0: b.writeInt(2, 7, true);
+        case 1: b.writeInt(-1, 7, true);
+        case 2: b.writeInt(2147483647, 7, false);
+        case 3: b.writeLong(0, 7, true);
+        case 4: b.writeShort(4, 7, false);
+        case 5: b.writeString(3, "abc");
+        case 6: b.set(1, [9, 9, 9, 9, 9]);
+        case 7: createBuffer([9, 9, 9]).copy(b, 3);
+        case 8: b.writeByte(5, 9);
+        case 9: print(b.readInt(2147483646, true).toString());
+        case 10: print(b.readString(0, -1) catch e { yield "error"; });
+        case 11: print(b.readString(4, 2147483647) catch e { yield "error"; });
+        case 12: b.writeByte(0, 9);
+        default: print("no such case");
+    }
+    print("case " + number.toString() + " did not panic");
 }
 
-void show<T>(result : Result<T>) {
-    result catch e {
-        print(e.message);
-        return;
-    };
-    print("no error");
-}
-
-Result<void> run() {
+void empty() {
     let none : byte[] = [];
-    show(of(none).readByte());
-    show(of([1]).readShort());
-    show(of([1, 2, 3]).readInt());
-    show(of([1, 2, 3, 4, 5, 6, 7]).readLong());
-    show(of([1, 2, 3, 4, 5, 6, 7]).readDouble());
-    show(of([1, 2, 3]).readBytes(4));
-    show(of([1, 2, 3]).readBytes(2147483647));
-    show(of([1, 2, 3]).readBytes(-1));
-    show(of([1, 2, 3]).readString());
-    show(of([255, 255, 255, 127, 65]).readString());
-    show(of([255, 255, 255, 255]).readString());
-    show(of([3, 0, 0, 0, 65, 66]).readString());
-    let bad : BufferReader = of([1, 0, 0, 0, 255]);
-    show(bad.readString());
-    let at : int = bad.at;
-    bad.at = 4;
-    let last : byte = bad.readByte()?;
-    print("after " + at.toString() + " " + last.toString());
-    let short : BufferReader = of([1, 2, 3]);
-    let first : int = short.readShort()?;
-    show(short.readInt());
-    let third : byte = short.readByte()?;
-    print("then " + third.toString() + " left " + short.remaining().toString());
-    return;
+    let b : Buffer = createBuffer(none);
+    b.set(0, []);
+    b.writeString(0, "");
+    createBuffer([]).copy(b, 0);
+    let text : string = b.readString(0, 0) catch e { yield "error"; };
+    let parts : Buffer[] = [];
+    print("empty " + b.clone().bytes.toString() + " " + concat(parts).bytes.toString() + " \"" +
+          text + "\"");
 }
 
 int main() {
-    run() catch e {
+    let done : channel<int> = channel<int>(1);
+    for (let i : int = 0; i < 13; i += 1) {
+        spawn attempt(i, done);
+        done.receive();
+    }
+    empty();
+    createBuffer([0, 255, 254]).readString(1, 2) catch e {
         print(e.message);
+        return 0;
     };
+    print("no error");
     return 0;
 }
