@@ -16,6 +16,7 @@ struct ExecuteOptions {
     bool timing = false;
     unsigned stackKB = 0;           // 0: the runtime's default stack of @main
     bool runtimeChecks = false;     // every heap object's desc is validated at birth and death
+    bool reportDescriptors = false; // the test runner asks for the counts of every run
     void (*beforeMain)() = nullptr; // called on the program's first thread before `main`
 };
 
@@ -41,7 +42,7 @@ bool compileForRun(const hir::Module &module, const backend::JitOptions &options
 RunOutcome runCompiled(const CompiledProgram &program, const ExecuteOptions &execute);
 
 // The exit code of a finished run: 3 for a leak, 4 for unvalidated objects, else what @main gave.
-int checkOutcome(const RunOutcome &outcome, bool runtimeChecks);
+int checkOutcome(const RunOutcome &outcome, bool runtimeChecks, bool reportDescriptors = false);
 
 // The three stages in a row.
 int executeModule(const hir::Module &module, const backend::JitOptions &options,

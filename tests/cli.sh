@@ -89,6 +89,13 @@ for program in bad uses_broken; do
   run check "$program.sqt"
   [ "$code" = 1 ] && [ -z "$out" ] && [ -n "$err" ] && [ "$err" = "$wanted" ]; check "check $program: the text of run" $? "$code [$err] run: [$wanted]"
 done
+# `--debug` adds checks, not output: the compiler's own counts stay with its tests
+printf 'class P { public x : int; P() { this.x = 1; } }\nint main() { let p : P = new P(); print("hi"); return p.x - 1; }\n' > debug.sqt
+for command in "run debug.sqt" "debug.sqt"; do
+  # shellcheck disable=SC2086
+  run $command --debug; [ "$code" = 0 ] && [ "$out" = hi ] && [ -z "$err" ]; check "$command --debug prints only the program's output" $? "$code $out $err"
+done
+run exec 'print("hi");' --debug; [ "$code" = 0 ] && [ "$out" = hi ] && [ -z "$err" ]; check "exec --debug prints only the program's output" $? "$code $out $err"
 run check uses_broken.sqt; expect "an error in an imported file names it" 1 "broken_lib.sqt:1:"
 # `check` needs no `main`; `run`, `build`, `ir` and `exec` still do
 for program in nomain empty; do

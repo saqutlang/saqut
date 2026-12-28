@@ -77,6 +77,7 @@ ProcessResult runProgram(const hir::Module &module, const Program &program) {
         ExecuteOptions execute;
         execute.stackKB = program.directives.stackKB;
         execute.runtimeChecks = true; // desc checking is always on in tests
+        execute.reportDescriptors = true;
         return executeModule(module, program.runOptions, execute);
     });
 }
