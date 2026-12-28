@@ -37,13 +37,29 @@
     },
     "commands": [
       { "command": "saqut.runFile", "title": "Run File", "category": "saQut", "icon": "$(play)" },
+      { "command": "saqut.measure", "title": "Measure in Laboratory", "category": "saQut", "icon": "$(beaker)" },
+      { "command": "saqut.clearMeasurement", "title": "Clear Measurement Labels", "category": "saQut" },
       { "command": "saqut.restartServer", "title": "Restart Language Server", "category": "saQut" }
     ],
     "menus": {
+      "editor/title": [
+        { "command": "saqut.measure", "when": "resourceLangId == saqut && resourceScheme == file", "group": "navigation@1" }
+      ],
       "editor/title/run": [
         { "command": "saqut.runFile", "when": "resourceLangId == saqut && resourceScheme == file", "group": "navigation" }
       ]
     },
+    "taskDefinitions": [
+      {
+        "type": "saqutLab",
+        "required": ["session"],
+        "properties": {
+          "file": { "type": "string" },
+          "session": { "type": "string" }
+        },
+        "when": "false"
+      }
+    ],
     "breakpoints": [{ "language": "saqut" }],
     "debuggers": [{
       "type": "saqut",

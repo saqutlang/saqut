@@ -1,10 +1,11 @@
-// The saQut extension: starts `saqut lsp`, serves the embedded standard sources, runs files and
+// The saQut extension: starts `saqut lsp`, serves the embedded standard sources, runs and measures files and
 // hands debugging to `saqut dap`.
 'use strict';
 const path = require('path');
 const vscode = require('vscode');
 const { CloseAction, LanguageClient } = require('vscode-languageclient/node');
 const { findExecutable } = require('./executable');
+const lab = require('./lab/panel');
 
 let client = null;
 let output = null;
@@ -160,6 +161,7 @@ function activate(context) {
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration('saqut.path')) restart();
     }));
+  lab.register(context, executableOrExplain);
   return restart();
 }
 

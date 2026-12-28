@@ -23,7 +23,8 @@ assert.strictEqual(findExecutable('../saqut', '', [path.join(directory, 'inner')
 fs.rmSync(directory, { recursive: true });
 
 const commands = manifest.contributes.commands.map((c) => c.command);
-assert.deepStrictEqual(commands, ['saqut.runFile', 'saqut.restartServer']);
+assert.deepStrictEqual(commands, ['saqut.runFile', 'saqut.measure', 'saqut.clearMeasurement',
+  'saqut.restartServer']);
 assert.strictEqual(manifest.contributes.debuggers[0].type, 'saqut');
 assert.strictEqual(manifest.dependencies['vscode-languageclient'], '9.0.1');
 
