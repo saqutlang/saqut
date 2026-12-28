@@ -2,6 +2,7 @@
 #include "runner/TestRunner.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <sstream>
@@ -76,6 +77,58 @@ bool takeDirective(const std::string &line, const char *tag, std::string &value)
         return false;
     value = line.substr(length);
     return true;
+}
+
+namespace {
+
+// upper case without `_`, `-` and spaces
+std::string plainName(const std::string &name) {
+    std::string plain;
+    for (char c : name)
+        if (c != '_' && c != '-' && c != ' ')
+            plain += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return plain;
+}
+
+// at most one character added, removed or changed
+bool almostSame(const std::string &a, const std::string &b) {
+    if (a.size() > b.size())
+        return almostSame(b, a);
+    if (b.size() - a.size() > 1)
+        return false;
+    size_t i = 0;
+    while (i < a.size() && a[i] == b[i])
+        ++i;
+    return a.substr(i + (a.size() == b.size() && i < a.size())) == b.substr(std::min(i + 1, b.size()));
+}
+
+} // namespace
+
+bool looksLikeDirective(const std::string &line, const char *marker,
+                        const std::vector<std::string> &names) {
+    size_t at = line.find_first_not_of(" \t");
+    if (at == std::string::npos || line.compare(at, std::strlen(marker), marker) != 0)
+        return false;
+    at = line.find_first_not_of(std::string(" \t") + marker, at);
+    if (at == std::string::npos)
+        return false;
+    // `name:` in any case, or a run of capitals
+    size_t end = at;
+    while (end < line.size() && (std::isalpha(static_cast<unsigned char>(line[end])) ||
+                                 line[end] == '_' || line[end] == '-'))
+        ++end;
+    bool colon = end > at && end < line.size() && line[end] == ':';
+    if (!colon) {
+        end = at;
+        while (end < line.size() && (std::isupper(static_cast<unsigned char>(line[end])) ||
+                                     line[end] == '_' || line[end] == '-' || line[end] == ' '))
+            ++end;
+    }
+    std::string word = line.substr(at, end - at), plain = plainName(word);
+    for (const std::string &name : names)
+        if (almostSame(plain, plainName(name)) || (colon && word.rfind(name + "_", 0) == 0))
+            return true;
+    return false;
 }
 
 void TestReport::check(bool ok, const std::string &what, const std::string &detail) {

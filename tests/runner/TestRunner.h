@@ -28,6 +28,12 @@ std::vector<std::filesystem::path> listFiles(const std::filesystem::path &direct
 // When `line` starts with `tag`: the rest of the line in `value`.
 bool takeDirective(const std::string &line, const char *tag, std::string &value);
 
+// Whether a line that no directive rule took was probably meant as one: a comment (`marker`) that
+// starts with a name of `names` written a little differently (`NOLEAK`, `OUTPUT 1`, `output:`,
+// `STDERR_HAS:`).
+bool looksLikeDirective(const std::string &line, const char *marker,
+                        const std::vector<std::string> &names);
+
 struct TestReport {
     const char *prefix = ""; // in front of the name of a failed check
     int checks = 0, failures = 0;

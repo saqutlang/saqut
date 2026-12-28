@@ -41,8 +41,8 @@ bool readListed(const std::string &line, SqtExpectations &expected) {
     return false;
 }
 
-// Directives that hold one value.
-void readSingle(const std::string &line, SqtExpectations &expected) {
+// Directives that hold one value; false when the line is none.
+bool readSingle(const std::string &line, SqtExpectations &expected) {
     std::string value;
     if (line == "// OUTPUT:")
         expected.output.push_back("");
@@ -77,16 +77,34 @@ void readSingle(const std::string &line, SqtExpectations &expected) {
     else if (takeDirective(line, "// EXIT: ", value)) {
         expected.exitCode = std::stoi(value);
         expected.exitGiven = true;
-    }
+    } else
+        return false;
+    return true;
+}
+
+// Every name above, and `LEAK_EXPECTED`, which tests/aot_compare.py and tests/net.py read.
+const std::vector<std::string> kNames = {
+    "OUTPUT",       "ERROR",           "NO_CALLS",     "NO_FUNCTION", "NO_LOOP_LOADS",
+    "UNCHECKED_LOOP", "NO_RUNTIME_CALL", "RUNTIME_CALL", "MAY_CYCLE",   "STDERR",
+    "PANIC_LINE",   "PANIC",           "PANIC_AT",     "TEMP_DIR",    "STDOUT",
+    "CYCLES",       "POLLS",           "MAX_IR_LINES", "MAX_RSS_MB",  "PREEMPT",
+    "PARALLEL",     "NO_LEAK",         "ANY_ORDER",    "KERNEL_ORDER", "DEBUG",
+    "EXIT",         "LEAK_EXPECTED"};
+
+bool isUnknown(const std::string &line) {
+    return line.rfind("// LEAK_EXPECTED", 0) != 0 && looksLikeDirective(line, "//", kNames);
 }
 
 } // namespace
 
 SqtExpectations readSqtExpectations(const std::string &text) {
     SqtExpectations expected;
-    for (const std::string &line : splitLines(text))
-        if (!readListed(line, expected))
-            readSingle(line, expected);
+    int number = 0;
+    for (const std::string &line : splitLines(text)) {
+        ++number;
+        if (!readListed(line, expected) && !readSingle(line, expected) && isUnknown(line))
+            expected.unknown.push_back("line " + std::to_string(number) + ": " + line);
+    }
     return expected;
 }
 

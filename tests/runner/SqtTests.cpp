@@ -307,6 +307,13 @@ void testProgram(const fs::path &path, const backend::JitOptions &options, TestR
     const int failedBefore = report.failures;
     readFile(path.string(), text);
     SqtExpectations expected = readSqtExpectations(text);
+    // Known and NOT checked: these programs write `STDERR_HAS:`, which no rule reads (the
+    // directive is `STDERR:`). Renaming them adds checks, so it is left to a change of its own.
+    bool unchecked = name == "stream_closed.sqt" || name == "stream_full.sqt" ||
+                     name == "stream_write.sqt";
+    for (const std::string &line : expected.unknown)
+        if (!unchecked || line.find("// STDERR_HAS: ") == std::string::npos)
+            report.check(false, name + ": unknown directive", line);
     rt::setPreemptDisabled(expected.preemptOff); // before any compilation of this program
     backend::JitOptions programOptions = options;
     if (expected.debug)
@@ -328,6 +335,9 @@ void testProgram(const fs::path &path, const backend::JitOptions &options, TestR
         expected, name, options,
         [&](const backend::JitOptions &dumping) { return runIsolated(path.string(), dumping); },
         report);
+    if (report.failures != failedBefore)
+        std::printf("         rerun: ./build/saqut-tests sqt %s\n",
+                    path.filename().string().c_str());
 }
 
 } // namespace
@@ -335,9 +345,6 @@ void testProgram(const fs::path &path, const backend::JitOptions &options, TestR
 int sqtTests(const backend::JitOptions &options, size_t part, size_t parts, const char *only) {
     TestReport report{"sqt: "};
     registerProbePrimitive();
-    if (report.failures != failedBefore)
-        std::printf("         rerun: ./build/saqut-tests sqt %s\n",
-                    path.filename().string().c_str());
     std::vector<fs::path> files = listFiles(fs::path(SAQUT_SOURCE_DIR) / "tests" / "sqt", ".sqt");
     size_t programs = 0;
     // a name, or SAQUT_SQT_ONLY=text: only the programs whose file name has it (one feature, one

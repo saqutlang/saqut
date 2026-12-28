@@ -28,6 +28,7 @@ struct Directives {
     bool leakExpected = false;       // ; LEAK_EXPECTED (the detector's own test: exit 3)
     unsigned stackKB = 0;            // ; STACK_KB: N  (@main runs on a thread with an N KB stack)
     bool debug = false;              // ; DEBUG: on  (run as with --debug: overflow checks, K-80)
+    std::vector<std::string> unknown; // comment lines that look like a directive but are none
 };
 
 Directives readDirectives(const std::string &text) {
@@ -50,8 +51,17 @@ Directives readDirectives(const std::string &text) {
             directives.stackKB = static_cast<unsigned>(std::stoul(value));
         else if (line == "; DEBUG: on")
             directives.debug = true;
+        else if (looksLikeDirective(line, ";",
+                                    {"OUTPUT", "PANIC", "NO_CALLS", "ERROR", "LEAK_EXPECTED",
+                                     "STACK_KB", "DEBUG"}))
+            directives.unknown.push_back(line);
     }
     return directives;
+}
+
+void checkUnknown(const std::string &name, const Directives &directives, TestReport &report) {
+    for (const std::string &line : directives.unknown)
+        report.check(false, name + ": unknown directive", line);
 }
 
 struct Totals {
@@ -239,6 +249,7 @@ void testProgram(const fs::path &path, const backend::JitOptions &options, TestR
     std::string text, error;
     readFile(path.string(), text);
     program.directives = readDirectives(text);
+    checkUnknown(program.name, program.directives, report);
     program.module = loadHir(path.string(), error);
     if (!program.module) {
         report.check(false, program.name, error);
@@ -271,12 +282,24 @@ void testNegative(const fs::path &path, TestReport &report) {
     std::string name = path.filename().string(), text, error;
     readFile(path.string(), text);
     Directives directives = readDirectives(text);
+    checkUnknown(name, directives, report);
     auto module = loadHir(path.string(), error);
     report.check(!module && !directives.error.empty() &&
                      error.find(directives.error) != std::string::npos,
                  "negative: " + name,
                  "expected: '" + directives.error + "'  got: '" +
                      (module ? std::string("(no error)") : error) + "'");
+}
+
+// The .hir files of tests/<name> that are asked for.
+std::vector<fs::path> chosenFiles(const char *name, const char *only, const char *directory) {
+    std::vector<fs::path> files;
+    if (directory != nullptr && std::string(directory) != name)
+        return files;
+    for (auto &path : listFiles(fs::path(SAQUT_SOURCE_DIR) / "tests" / name, ".hir"))
+        if (only == nullptr || path.filename().string().find(only) != std::string::npos)
+            files.push_back(path);
+    return files;
 }
 
 } // namespace
@@ -300,17 +323,6 @@ int hirTests(const backend::JitOptions &options, const char *only, const char *d
     runRcOptTests(options, rcOpts, report);
     for (auto &path : negatives) {
         ++totals.negatives;
-// The .hir files of tests/<name> that are asked for.
-std::vector<fs::path> chosenFiles(const char *name, const char *only, const char *directory) {
-    std::vector<fs::path> files;
-    if (directory != nullptr && std::string(directory) != name)
-        return files;
-    for (auto &path : listFiles(fs::path(SAQUT_SOURCE_DIR) / "tests" / name, ".hir"))
-        if (only == nullptr || path.filename().string().find(only) != std::string::npos)
-            files.push_back(path);
-    return files;
-}
-
         testNegative(path, report);
     }
     std::printf("%s tests: %d/%d passed (%d programs run, %d negative; %lld heap objects had "

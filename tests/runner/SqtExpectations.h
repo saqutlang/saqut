@@ -64,6 +64,8 @@ struct SqtExpectations {
     bool noLeak = false;
     // `// PARALLEL`: the program can only finish with several workers, so it runs with 4 only.
     bool parallel = false;
+    // Comment lines that look like a directive but are none, `line N: text`: the test fails.
+    std::vector<std::string> unknown;
 };
 
 SqtExpectations readSqtExpectations(const std::string &text);
