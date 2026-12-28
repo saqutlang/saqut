@@ -11,6 +11,7 @@
 
 namespace saqut::language {
 
+using compiler::Ty;
 using compiler::TyKind;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
@@ -220,23 +221,32 @@ std::optional<std::vector<Completion>> contextCompletions(const compiler::Checke
     return result;
 }
 
-void addCaseValues(std::vector<Completion> &result, const compiler::CheckedProgram &patched,
+void addEnumValues(std::vector<Completion> &result, const compiler::CheckedProgram &patched,
                    const frontend::SourceFile &file, size_t offset) {
     size_t begin = wordBegin(file.text(), offset);
     std::vector<Token> tokens = tokensBefore(file, begin);
-    if (tokens.empty() || tokens.back().text != "case" ||
-        file.id() >= patched.sources().modules.size())
+    if (tokens.empty() || file.id() >= patched.sources().modules.size())
         return;
-    const SyntaxNode *found = switchAround(*patched.sources().modules[file.id()].unit, begin);
-    if (found == nullptr || found->children.empty())
+    Ty wanted = patched.program().record.probe.expected;
+    if (tokens.back().text == "case") {
+        const SyntaxNode *found = switchAround(*patched.sources().modules[file.id()].unit, begin);
+        if (found == nullptr || found->children.empty())
+            return;
+        auto type = patched.program().types.find(found->children[0]);
+        wanted = type == patched.program().types.end() ? Ty::Error : type->second;
+    }
+    while (wanted.is(TyKind::Optional) || wanted.is(TyKind::Result))
+        wanted = wanted.element();
+    if (!wanted.is(TyKind::Enum))
         return;
-    auto type = patched.program().types.find(found->children[0]);
-    if (type == patched.program().types.end() || !type->second.is(TyKind::Enum))
-        return;
-    const compiler::EnumInfo &info = *type->second.enumInfo();
+    const compiler::EnumInfo &info = *wanted.enumInfo();
     std::vector<Completion> values;
-    for (const compiler::EnumMember &member : info.members)
-        values.push_back({info.name + "." + member.name, info.name, {}, SymbolKind::EnumMember});
+    for (const compiler::EnumMember &member : info.members) {
+        Completion value{info.name + "." + member.name, info.name, {}, SymbolKind::EnumMember};
+        std::string place = std::to_string(values.size());
+        value.sortText = "!" + std::string(5 - std::min<size_t>(place.size(), 5), '0') + place;
+        values.push_back(std::move(value));
+    }
     result.insert(result.begin(), values.begin(), values.end());
 }
 

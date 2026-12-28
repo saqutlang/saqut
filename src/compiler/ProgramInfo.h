@@ -268,7 +268,8 @@ struct Probe {
         ExternBlock
     };
     Kind kind = Kind::None;
-    Ty subject = Ty::Error; // Member: the object's type; TypeMember: the type; Field: the struct
+    Ty expected = Ty::Error; // Name: what the place takes, when it says
+    Ty subject = Ty::Error;  // Member: the object's type; TypeMember: the type; Field: the struct
     // Name: the variables in scope (inner declarations hide outer ones)
     std::unordered_map<std::string, const frontend::SyntaxNode *> locals;
     const ModuleScope *module = nullptr;

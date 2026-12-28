@@ -19,9 +19,9 @@ std::optional<std::vector<Completion>> contextCompletions(const compiler::Checke
 // The types a file can name, for the places where only a type stands.
 std::vector<Completion> typeCompletions(const compiler::CheckedProgram &checked, size_t module);
 
-// `case |` in a switch over an enum: `Color.Red` and the rest, put in front of the names.
-// `patched` is the check that reached the placeholder.
-void addCaseValues(std::vector<Completion> &result, const compiler::CheckedProgram &patched,
+// Where an enum is wanted (`case |`, `= |`, `== |`, an argument, `return |`): `Color.Red` and the
+// rest, sorted in front of the names. `patched` is the check that reached the placeholder.
+void addEnumValues(std::vector<Completion> &result, const compiler::CheckedProgram &patched,
                    const frontend::SourceFile &file, size_t offset);
 
 } // namespace saqut::language

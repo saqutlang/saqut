@@ -7,6 +7,7 @@
 #include "language/HoverText.h"
 #include "language/Index.h"
 #include "language/Signature.h"
+#include "language/WordHover.h"
 #include "support/CompilerMutation.h"
 
 #include <algorithm>
@@ -118,8 +119,11 @@ std::optional<Hover> Analysis::hoverAt(const frontend::SourceFile &file, size_t 
     std::vector<Occurrence> index = buildIndex(checked_);
     const Occurrence *found = occurrenceAt(index, file.id(), offset);
     SignatureWriter writer(checked_);
-    if (found == nullptr)
+    if (found == nullptr) {
+        if (auto word = wordHover(file, offset))
+            return word;
         return externBlockHover(checked_, writer, file, offset);
+    }
     std::string summary; // of a built-in member, which has no comment to read
     std::string signature = hoverSignature(checked_, writer, *found, summary);
     Hover hover{found->name, std::move(signature), std::move(summary)};
