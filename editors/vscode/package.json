@@ -22,6 +22,16 @@
           "default": "saqut",
           "scope": "machine-overridable",
           "description": "The saqut executable: an absolute path, a path relative to the opened folder (./build/saqut), or a name looked up in PATH."
+        },
+        "saqut.inlayHints.parameterNames": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show parameter names before the arguments of a call."
+        },
+        "saqut.inlayHints.types": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the types that are not written (let x = 1, catch e)."
         }
       }
     },
@@ -71,6 +81,23 @@
       "language": "saqut",
       "scopeName": "source.saqut",
       "path": "./syntaxes/saqut.tmLanguage.json"
+    }],
+    "semanticTokenScopes": [{
+      "language": "saqut",
+      "scopes": {
+        "class": ["entity.name.type.saqut"],
+        "interface": ["entity.name.type.saqut"],
+        "struct": ["entity.name.type.saqut"],
+        "enum": ["entity.name.type.saqut"],
+        "typeParameter": ["entity.name.type.saqut"],
+        "function": ["entity.name.function.saqut"],
+        "method": ["entity.name.function.saqut"],
+        "enumMember": ["variable.other.enummember.saqut"],
+        "parameter": ["variable.parameter.saqut"],
+        "variable": ["variable.other.saqut"],
+        "variable.readonly": ["variable.other.constant.saqut"],
+        "property": ["variable.other.property.saqut"]
+      }
     }],
     "configurationDefaults": {
       "editor.tokenColorCustomizations": {

@@ -3,6 +3,7 @@
 
 #include "driver/StandardLibrary.h"
 #include "language/AutoImport.h"
+#include "language/HintActions.h"
 #include "language/ImportActions.h"
 #include "language/ProjectReferences.h"
 #include "language/ProtocolConversion.h"
@@ -166,7 +167,9 @@ llvm::json::Value LanguageServer::codeActions(const llvm::json::Object &params,
     std::optional<size_t> begin = offsetOf("start"), end = offsetOf("end");
     if (!begin || !end)
         return llvm::json::Array();
-    return importActionsJson(analysis, file, *begin, *end, uri, project_, documents_);
+    llvm::json::Value actions =
+        importActionsJson(analysis, file, *begin, *end, uri, project_, documents_);
+    return withHintActions(std::move(actions), analysis, file, *begin, *end, uri);
 }
 
 } // namespace saqut::language

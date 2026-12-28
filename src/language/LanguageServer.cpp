@@ -2,6 +2,7 @@
 #include "language/LanguageServer.h"
 
 #include "language/CrashReport.h"
+#include "language/EditorFeatures.h"
 #include "language/Uri.h"
 #include "support/CompilerMutation.h"
 
@@ -138,6 +139,11 @@ void LanguageServer::handleRequest(const json::Value &id, llvm::StringRef method
     }
     if (method == "textDocument/formatting")
         return reply(id, formatting(params));
+    if (FeatureHandler feature = findFeature(method)) {
+        flush();
+        FeatureContext context{documents_, project_, publisher_};
+        return reply(id, feature(context, params));
+    }
     if (method == "saqut/standardSource" || isQuery(method)) {
         if (isQuery(method))
             flush();
@@ -178,6 +184,7 @@ json::Value LanguageServer::initialize(const json::Object &params) {
                                                {"retriggerCharacters", json::Array{")"}}}},
         {"codeActionProvider", json::Object{{"codeActionKinds", json::Array{"quickfix"}}}},
         {"completionProvider", json::Object{{"triggerCharacters", json::Array{".", "\"", "/"}}}}};
+    addFeatureCapabilities(capabilities);
     return json::Object{
         {"capabilities", std::move(capabilities)},
         {"serverInfo", json::Object{{"name", "saqut"}, {"version", SAQUT_VERSION}}}};

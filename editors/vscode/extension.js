@@ -35,6 +35,14 @@ function explainClosed(result) {
   };
 }
 
+// The `saqut.inlayHints.*` settings; kind 1 is a type, 2 a parameter name.
+async function filteredInlayHints(document, range, token, next) {
+  const settings = vscode.workspace.getConfiguration('saqut.inlayHints', document.uri);
+  const hints = await next(document, range, token);
+  return hints && hints.filter((hint) => settings.get(
+    hint.kind === vscode.InlayHintKind.Type ? 'types' : 'parameterNames', true));
+}
+
 async function startClient() {
   const command = executableOrExplain();
   if (!command) return;
@@ -49,6 +57,7 @@ async function startClient() {
       ],
       synchronize: { fileEvents: watcher },
       outputChannel: output,
+      middleware: { provideInlayHints: filteredInlayHints },
       errorHandler: {
         error: (...failure) => standardHandling.error(...failure),
         closed: async () => explainClosed(await standardHandling.closed()),
