@@ -15,4 +15,7 @@ llvm::json::Value implementations(FeatureContext &context, const llvm::json::Obj
 // WorkspaceSymbols.cpp
 llvm::json::Value workspaceSymbols(FeatureContext &context, const llvm::json::Object &params);
 
+// FoldingRanges.cpp
+llvm::json::Value foldingRanges(FeatureContext &context, const llvm::json::Object &params);
+
 } // namespace saqut::language
