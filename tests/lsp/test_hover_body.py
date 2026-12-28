@@ -80,6 +80,15 @@ class HoverBodyTest(typing_case.TypingCase):
     def test_the_declaration_of_a_function_shows_what_it_returns(self):
         self.check(TYPES + "Color ma|ke2() { return Color.Red; }\nvoid main() {}\n", COLOR)
 
+    def test_words_without_a_declaration(self):
+        source = "void f(c : chan|nel<int>) {}\nvoid main() {}\n"
+        self.assertIn("opt<T> receive();", self.blocks(source)[0])
+        self.assertIn("lock (", self.blocks("void f(m : mut|ex<int>) {}\nvoid main() {}\n")[0])
+        source = "void main() { let a = ato|mic<int>(0); }\n"
+        self.assertIn("compareExchange", self.blocks(source)[0])
+        source = "T f<T : Compa|rable>(a : T) { return a; }\nvoid main() {}\n"
+        self.assertEqual(self.blocks(source), ["constraint Comparable"])
+
     def test_private_members_only_inside_the_class(self):
         source = ("class C { public a : int; b : int; public C() { this.a = 1; this.b = 2; }\n"
                   "    public int sum(other| : C) { return other.a; } }\nvoid main() {}\n")
