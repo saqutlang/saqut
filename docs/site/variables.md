@@ -38,7 +38,7 @@ Every variable also has a **type**, the kind of value it holds. `10` is a whole 
 
 A name is made of the English letters `a` to `z` and `A` to `Z`, digits and `_`. It cannot start with a digit. Upper and lower case are different: `score` and `Score` are two names.
 
-Some words belong to the language and cannot be names. Besides words you write in programs, such as `int`, `if` or `return`, these are also reserved: `interface`, `virtual`, `override`, `extends`, `implements`, `protected`, `super`, `weak`, `static`, `in`, `unsafe`, `is`, `match`, `union`, `abstract`, `constructor`, `async`, `await`, `try`, `throw`, `finally`, `operator`, `typeof`, `instanceof`, `macro`, `defer`.
+Some words belong to the language and cannot be names. Besides words you write in programs, such as `int`, `if` or `return` (and [`static`](/classes/#static-members-of-the-class-itself) and [`defer`](/errors/#cleaning-up-defer)), these are also reserved: `interface`, `virtual`, `override`, `extends`, `implements`, `protected`, `super`, `weak`, `in`, `unsafe`, `is`, `match`, `union`, `abstract`, `constructor`, `async`, `await`, `try`, `throw`, `finally`, `operator`, `typeof`, `instanceof`, `macro`.
 
 ```saqut title="reserved.sqt"
 int main() {
@@ -52,7 +52,7 @@ reserved.sqt:2:9: error: `match` is a reserved word and cannot be a name [Unsupp
 hint: the word is reserved: choose another name
 ```
 
-The words from `is` to `defer` in that list are still allowed as the name of a struct or class field, a method or an enum value.
+The words from `is` to `macro` in that list, and `defer`, are still allowed as the name of a struct or class field, a method or an enum value.
 
 ## Constants
 

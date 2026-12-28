@@ -125,6 +125,24 @@ void close()
 Stops the server. A waiting `accept` returns `null`. Requests that you have already accepted can
 still be answered.
 
+#### HttpServer.setCertificate
+
+```saqut signature
+Result<void> setCertificate(
+    certificate : byte[],
+    key : byte[]
+)
+```
+
+Gives a running HTTPS server another certificate and key. See [A new certificate](#a-new-certificate).
+
+**Parameters**
+
+- **certificate** (`byte[]`): the certificate in PEM form, the content of the file
+- **key** (`byte[]`): the private key of that certificate in PEM form
+
+**Errors**: The texts cannot be used, the key does not fit, the server is a plain HTTP server, or it is closed. The server keeps the certificate it had.
+
 ### HttpExchange
 
 ```saqut signature
@@ -691,7 +709,7 @@ is not followed: it is an error.
 - There are more redirects than `maxRedirects`.
 - The body is larger than `maxBody`.
 
-**Error type**: `InvalidArgument` for a bad method or option, such as a negative `maxBody`, `Unsupported` for other schemes and for a redirect from `https://` to `http://`, `ConnectionFailed` for a certificate or a TLS failure, `NotFound` also when OpenSSL is missing, `InvalidData` for an address that cannot be read, `NotFound` for an unknown host, `TimedOut` when the time is over, `LimitReached` for too many redirects or too large a body; otherwise the system's reason.
+**Error type**: `InvalidArgument` for a bad method or option, such as a negative `maxBody`, `Unsupported` for other schemes and for a redirect from `https://` to `http://`, `ConnectionFailed` for a certificate or a TLS failure, `InvalidData` for an address that cannot be read, `NotFound` for an unknown host or when OpenSSL is missing, `TimedOut` when the time is over, `LimitReached` for too many redirects or too large a body; otherwise the system's reason.
 
 ### HttpIncoming
 
@@ -713,6 +731,7 @@ A response whose body you have not read yet, made by [`httpOpen`](/http/#httpope
 - **status** (`int`): the status number.
 - **headers** (`HttpHeader[]`): the headers; their names are in lower case.
 - **url** (`string`): the address after the redirects.
+- **session** (`opt<HttpSsl>`): used by the library for an `https://` response. Do not change it.
 
 #### HttpIncoming.read
 
@@ -1580,7 +1599,7 @@ void attempt(url : string) {
 }
 
 int main() {
-    attempt("https://example.com/");
+    attempt("ftp://example.com/");
     attempt("127.0.0.1:8080");
     attempt("http://127.0.0.1:1/");
     return 0;
@@ -1588,7 +1607,7 @@ int main() {
 ```
 
 ```text output
-httpFetch "https://example.com/": https is not supported; put a proxy that speaks TLS (such as nginx) between this program and the server and use http://
+httpFetch "ftp://example.com/": only http:// and https:// addresses can be fetched, not ftp://
 httpFetch "127.0.0.1:8080": parseUrl: expected `scheme://` at the start of "127.0.0.1:8080"
 httpFetch "http://127.0.0.1:1/": Connection refused
 ```
@@ -1601,7 +1620,7 @@ With plain `http://`, everyone between your program and the server can read and 
 
 You need to change nothing but the address:
 
-```saqut nocheck
+```saqut fragment
 import { httpGet, HttpResponse } from "http";
 
 int main() {
@@ -1620,7 +1639,7 @@ saQut **always** checks the certificate: that it is signed by someone you trust,
 
 A test server in your company may have a certificate that no one else trusts. Do not look for a way to skip the check: give the certificate (or the one that signed it) in PEM form, the text form that starts with `-----BEGIN CERTIFICATE-----`. You read the file yourself.
 
-```saqut nocheck
+```saqut fragment
 let company : byte[] = readFile("company.pem")?;
 let fetch : HttpFetch = {url = "https://build.local/", certificates = company};
 let response : HttpResponse = httpFetch(fetch)?;
@@ -1653,7 +1672,7 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
 
 The program reads the two files and gives their **content** to `httpListen`. Everything after that is the same as with plain HTTP:
 
-```saqut nocheck
+```saqut fragment
 import { httpListen, textResponse, HttpServer, HttpServerOptions, HttpExchange } from "http";
 import { readFile } from "fs";
 
@@ -1694,13 +1713,9 @@ Things to know about an HTTPS server:
 
 #### A new certificate
 
-```saqut signature
-Result<void> setCertificate(self : HttpServer, certificate : byte[], key : byte[])
-```
-
 Gives a running HTTPS server another certificate and key, in the same PEM form as in the options. Connections made from now on get the new one. Connections that are already open go on with the one they began with.
 
-```saqut nocheck
+```saqut fragment
 let certificate : byte[] = readFile("cert.pem")?;
 let key : byte[] = readFile("key.pem")?;
 server.setCertificate(certificate, key)?;

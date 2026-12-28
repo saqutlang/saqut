@@ -104,6 +104,11 @@ void writeByte(offset : int, value : byte)
 
 Writes one byte.
 
+**Parameters**
+
+- **offset** (`int`): the place, counted from 0
+- **value** (`byte`): the number to write
+
 #### Buffer.writeShort
 
 ```saqut signature
@@ -115,6 +120,12 @@ void writeShort(
 ```
 
 Writes two bytes: the low 16 bits of the value. `-1` and `65535` write the same bytes.
+
+**Parameters**
+
+- **offset** (`int`): the place, counted from 0
+- **value** (`int`): the number to write
+- **littleEndian** (`bool`): `true` for little endian, `false` for big endian
 
 #### Buffer.writeInt
 
@@ -128,6 +139,12 @@ void writeInt(
 
 Writes four bytes.
 
+**Parameters**
+
+- **offset** (`int`): the place, counted from 0
+- **value** (`int`): the number to write
+- **littleEndian** (`bool`): `true` for little endian, `false` for big endian
+
 #### Buffer.writeUint
 
 ```saqut signature
@@ -139,6 +156,12 @@ void writeUint(
 ```
 
 Writes four bytes.
+
+**Parameters**
+
+- **offset** (`int`): the place, counted from 0
+- **value** (`uint`): the number to write
+- **littleEndian** (`bool`): `true` for little endian, `false` for big endian
 
 #### Buffer.writeLong
 
@@ -152,6 +175,12 @@ void writeLong(
 
 Writes eight bytes.
 
+**Parameters**
+
+- **offset** (`int`): the place, counted from 0
+- **value** (`long`): the number to write
+- **littleEndian** (`bool`): `true` for little endian, `false` for big endian
+
 #### Buffer.writeUlong
 
 ```saqut signature
@@ -163,6 +192,12 @@ void writeUlong(
 ```
 
 Writes eight bytes.
+
+**Parameters**
+
+- **offset** (`int`): the place, counted from 0
+- **value** (`ulong`): the number to write
+- **littleEndian** (`bool`): `true` for little endian, `false` for big endian
 
 #### Buffer.writeFloat
 
@@ -176,6 +211,12 @@ void writeFloat(
 
 Writes the value as a four byte IEEE 754 number. Digits that do not fit are lost; a value too large becomes infinity.
 
+**Parameters**
+
+- **offset** (`int`): the place, counted from 0
+- **value** (`double`): the number to write
+- **littleEndian** (`bool`): `true` for little endian, `false` for big endian
+
 #### Buffer.writeDouble
 
 ```saqut signature
@@ -188,6 +229,12 @@ void writeDouble(
 
 Writes a `double` as eight bytes.
 
+**Parameters**
+
+- **offset** (`int`): the place, counted from 0
+- **value** (`double`): the number to write
+- **littleEndian** (`bool`): `true` for little endian, `false` for big endian
+
 #### Buffer.writeString
 
 ```saqut signature
@@ -195,6 +242,11 @@ int writeString(offset : int, text : string)
 ```
 
 Writes the UTF-8 bytes of the text and gives their number. The length is not written; write it yourself if the reader needs it.
+
+**Parameters**
+
+- **offset** (`int`): the place, counted from 0
+- **text** (`string`): the text
 
 #### Buffer.set
 
@@ -204,6 +256,11 @@ void set(offset : int, data : byte[])
 
 Writes all of `data` at `offset`. `data` may be the buffer's own array.
 
+**Parameters**
+
+- **offset** (`int`): the place, counted from 0
+- **data** (`byte[]`): the bytes to write
+
 #### Buffer.copy
 
 ```saqut signature
@@ -211,6 +268,11 @@ void copy(target : Buffer, offset : int)
 ```
 
 Writes all of this buffer into `target` at `offset`. The two may share their bytes.
+
+**Parameters**
+
+- **target** (`Buffer`): the buffer to write into
+- **offset** (`int`): the place, counted from 0
 
 #### Buffer.clone
 
@@ -228,77 +290,153 @@ byte readByte(offset : int)
 
 Reads one byte.
 
+**Parameters**
+
+- **offset** (`int`): the place, counted from 0
+
 #### Buffer.readShort
 
 ```saqut signature
-int readShort(offset : int, littleEndian : bool)
+int readShort(
+    offset : int,
+    littleEndian : bool
+)
 ```
 
 Reads two bytes as a number from -32768 to 32767.
 
+**Parameters**
+
+- **offset** (`int`): the place, counted from 0
+- **littleEndian** (`bool`): `true` for little endian, `false` for big endian
+
 #### Buffer.readUshort
 
 ```saqut signature
-int readUshort(offset : int, littleEndian : bool)
+int readUshort(
+    offset : int,
+    littleEndian : bool
+)
 ```
 
 Reads two bytes as a number from 0 to 65535.
 
+**Parameters**
+
+- **offset** (`int`): the place, counted from 0
+- **littleEndian** (`bool`): `true` for little endian, `false` for big endian
+
 #### Buffer.readInt
 
 ```saqut signature
-int readInt(offset : int, littleEndian : bool)
+int readInt(
+    offset : int,
+    littleEndian : bool
+)
 ```
 
 Reads four bytes.
 
+**Parameters**
+
+- **offset** (`int`): the place, counted from 0
+- **littleEndian** (`bool`): `true` for little endian, `false` for big endian
+
 #### Buffer.readUint
 
 ```saqut signature
-uint readUint(offset : int, littleEndian : bool)
+uint readUint(
+    offset : int,
+    littleEndian : bool
+)
 ```
 
 Reads four bytes as a number without a sign.
 
+**Parameters**
+
+- **offset** (`int`): the place, counted from 0
+- **littleEndian** (`bool`): `true` for little endian, `false` for big endian
+
 #### Buffer.readLong
 
 ```saqut signature
-long readLong(offset : int, littleEndian : bool)
+long readLong(
+    offset : int,
+    littleEndian : bool
+)
 ```
 
 Reads eight bytes.
 
+**Parameters**
+
+- **offset** (`int`): the place, counted from 0
+- **littleEndian** (`bool`): `true` for little endian, `false` for big endian
+
 #### Buffer.readUlong
 
 ```saqut signature
-ulong readUlong(offset : int, littleEndian : bool)
+ulong readUlong(
+    offset : int,
+    littleEndian : bool
+)
 ```
 
 Reads eight bytes as a number without a sign.
 
+**Parameters**
+
+- **offset** (`int`): the place, counted from 0
+- **littleEndian** (`bool`): `true` for little endian, `false` for big endian
+
 #### Buffer.readFloat
 
 ```saqut signature
-double readFloat(offset : int, littleEndian : bool)
+double readFloat(
+    offset : int,
+    littleEndian : bool
+)
 ```
 
 Reads a four byte IEEE 754 number.
 
+**Parameters**
+
+- **offset** (`int`): the place, counted from 0
+- **littleEndian** (`bool`): `true` for little endian, `false` for big endian
+
 #### Buffer.readDouble
 
 ```saqut signature
-double readDouble(offset : int, littleEndian : bool)
+double readDouble(
+    offset : int,
+    littleEndian : bool
+)
 ```
 
 Reads a `double` from eight bytes.
 
+**Parameters**
+
+- **offset** (`int`): the place, counted from 0
+- **littleEndian** (`bool`): `true` for little endian, `false` for big endian
+
 #### Buffer.readString
 
 ```saqut signature
-Result<string> readString(offset : int, length : int)
+Result<string> readString(
+    offset : int,
+    length : int
+)
 ```
 
 Reads `length` bytes as text.
+
+**Parameters**
+
+- **offset** (`int`): the place, counted from 0
+- **length** (`int`): how many bytes to read
 
 **Errors**: The bytes are not UTF-8 text. A range outside the buffer is a panic, not an error.
 

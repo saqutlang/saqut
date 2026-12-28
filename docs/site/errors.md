@@ -358,13 +358,15 @@ int main() {
 }
 ```
 
-```text output
-read is over
-main is over
-```
-
 ```text panic
 panic: array index out of bounds at deferpanic.sqt:3:11
+```
+
+After the message, the two `defer` lines are printed:
+
+```text
+read is over
+main is over
 ```
 
 What `defer` does **not** promise:

@@ -48,7 +48,7 @@ int threadCount()
 
 Gives the number of green threads that live now. `main` is one of them, and so are the threads that the standard library started for you (a server, for example, has some of its own). A thread that has just sent its last value may still be counted for a moment.
 
-To count only **your** threads, keep a counter of your own in an [`atomic`](/threads/):
+To count only **your** threads, keep a counter of your own in an [`atomic`](/locks/):
 
 ```saqut title="counting.sqt"
 import { sleep } from "thread";

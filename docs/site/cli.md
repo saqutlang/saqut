@@ -30,7 +30,7 @@ The command comes first, then the file, then the flags. A flag is a word that st
 | `saqut build app.sqt -o app` | makes an executable file |
 | `saqut bench app.sqt` | runs the program several times and shows how long it takes |
 | `saqut ir app.sqt` | shows the code the compiler produced |
-| `saqut lab app.sqt` | runs the program once, measured, and reports where time and memory went (slower than `run`); see `saqut docs lab` |
+| `saqut lab app.sqt` | runs the program once, measured, and reports where time and memory went (slower than `run`); see [The Laboratory](/lab/) |
 | `saqut exec "3 + 4 * 2"` | runs code written on the command line |
 | `saqut docs` | shows this documentation in the terminal |
 | `saqut lsp`, `saqut dap` | used by [editors](/editor-setup/), not by you |
@@ -94,7 +94,7 @@ A **warning** points at something that is probably a mistake but does not stop t
 
 You get a warning for a local variable or constant that is never read (also when it is only written), for an imported name that is never used, and for code that can never run, such as a line after `return`.
 
-```saqut title="unused.sqt"
+```saqut title="unused.sqt" silent
 int main() {
     let total = 0;
     total += 1;
@@ -144,7 +144,7 @@ slow.sqt:8:9: note: `totals.sum` is read from memory again on every turn of this
 
 Do what the hint says and the note goes away:
 
-```saqut
+```saqut fragment
 void add(totals : Totals, values : int[]) {
     let sum = totals.sum;
     const step = totals.step;
