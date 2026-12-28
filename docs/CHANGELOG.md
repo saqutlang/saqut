@@ -8,6 +8,9 @@
 
 | Özellik | Örnek | Durum | Site: güncellenecek yer |
 |---|---|---|---|
+| Editör: hover tipin içini gösterir | değişken, alan, değer üstünde struct, class, interface, enum gövdesi; `channel`, `mutex`, `atomic`, kısıt adları | birleşti (yerel) | editor |
+| Editör: yazarken tamamlama ve imza yardımı | eksik argüman, `Map<`, sınıf gövdesi, `extends`, `extern`; enum beklenen yerde `Color.Red`; imzada gerçek tipler | birleşti (yerel) | editor |
+| Debugger: `lock (m as v)` içinde enum adıyla görünür | eskiden `22`, artık `Color.Green` | birleşti (yerel) | anlatılmaz |
 | VS Code eklentisi: `/* */` yorumları yorum renginde | çok satırlı yorumun içi kod gibi renkleniyordu | birleşti (yerel) | anlatılmaz |
 | `opt<T>` yereli `null` denetiminden ya da dolu atamadan sonra `T` sayılır (K-194); iki yeni uyarı | `if (e != null) { e.reply(h); }` | birleşti (yerel) | optional (yayında) |
 | `defer` (K-192) | `defer db.close();`, `defer { … }`: blok nasıl bitirilirse bitsin, panic'te de çalışır | birleşti (yerel) | errors (yayında) |
