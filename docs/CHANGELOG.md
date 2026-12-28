@@ -8,6 +8,11 @@
 
 | Özellik | Örnek | Durum | Site: güncellenecek yer |
 |---|---|---|---|
+| Editör: imleçteki adın kullanımları boyanır; tipe git, gerçekleyen sınıflara git | `interface` adında "Go to Implementations" | birleşmedi (lsp-ozellik dalı) | editor-setup: bekliyor |
+| Editör: projede sembol arama, katlama, seçimi büyütme, `import` yolu bağlantısı, çağrı hiyerarşisi | Ctrl+T, Shift+Alt+H | birleşmedi (lsp-ozellik dalı) | editor-setup: bekliyor |
+| Editör: satır içi parametre adı ve yazılmayan tip ipuçları; anlamsal renk | `area(width: 3)`, `let n: int`; `saqut.inlayHints.*` ayarları | birleşmedi (lsp-ozellik dalı) | editor-setup: bekliyor |
+| Editör: seçili satırları biçimleme | Format Selection | birleşmedi (lsp-ozellik dalı) | editor-setup: bekliyor |
+| Editör: hızlı düzeltmeler: `;` ekle, kullanılmayan `import`u sil, yok sayılan `Result`ı `catch` ya da `?` ile ele al | ampul (Ctrl+.) | birleşmedi (lsp-ozellik dalı) | editor-setup: bekliyor |
 | VS Code eklentisi: `/* */` yorumları yorum renginde | çok satırlı yorumun içi kod gibi renkleniyordu | birleşti (yerel) | anlatılmaz |
 | `opt<T>` yereli `null` denetiminden ya da dolu atamadan sonra `T` sayılır (K-194); iki yeni uyarı | `if (e != null) { e.reply(h); }` | birleşti (yerel) | optional (yayında) |
 | `defer` (K-192) | `defer db.close();`, `defer { … }`: blok nasıl bitirilirse bitsin, panic'te de çalışır | birleşti (yerel) | errors (yayında) |
