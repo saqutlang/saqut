@@ -1,6 +1,9 @@
 // Collecting declarations from the syntax trees (SourceIndex.h).
 #include "debugger/SourceIndex.h"
 
+#include "compiler/Compiler.h"
+#include "compiler/ProgramInfo.h"
+#include "driver/ModuleLoader.h"
 #include "frontend/Diagnostic.h"
 #include "frontend/Parser.h"
 #include "runtime/error_kinds.h"
@@ -19,8 +22,10 @@ using frontend::SyntaxNode;
 // One walk over one file, with an explicit stack (trees can be deep).
 class SourceWalker {
   public:
-    SourceWalker(SourceIndex &index, const std::string &key, const frontend::SourceFile &file)
-        : index_(index), key_(key), file_(file) {}
+    // `checked`: says the types that no declaration writes; may be null.
+    SourceWalker(SourceIndex &index, const std::string &key, const frontend::SourceFile &file,
+                 const compiler::CheckedProgram *checked)
+        : index_(index), key_(key), file_(file), checked_(checked) {}
 
     void walk(const SyntaxNode &root) {
         std::vector<Step> pending{{&root, static_cast<unsigned>(file_.lineCount()), 0}};
@@ -72,9 +77,25 @@ class SourceWalker {
         (void)step;
     }
 
+    // The name of the enum behind a name no declaration types (`lock (m as v)`); an enum is an
+    // int at run time.
+    std::string enumOf(const SyntaxNode &node) const {
+        const auto &types = checked_->program().record.declaredTypes;
+        auto found = types.find(&node);
+        if (found == types.end() || !found->second.is(compiler::TyKind::Enum))
+            return {};
+        return found->second.enumInfo()->name;
+    }
+
     void visit(const Step &step) {
         const SyntaxNode &node = *step.node;
         switch (node.kind) {
+        case NodeKind::LockStatement:
+            if (checked_ != nullptr)
+                if (std::string type = enumOf(node); !type.empty())
+                    index_.variables_[{key_, startLine(node), std::string(node.text)}] = {
+                        type, endLine(node), false, true};
+            break;
         case NodeKind::Declarator:
             declare(node, startLine(node), step,
                     {"", step.scopeEnd, false, node.children.size() > 1});
@@ -152,7 +173,43 @@ class SourceWalker {
     SourceIndex &index_;
     const std::string &key_;
     const frontend::SourceFile &file_;
+    const compiler::CheckedProgram *checked_;
 };
+
+namespace {
+
+// `lock (m as v)` somewhere below `node`: the only local whose type is not written.
+bool hasLockName(const SyntaxNode &node) {
+    std::vector<const SyntaxNode *> pending{&node};
+    while (!pending.empty()) {
+        const SyntaxNode &current = *pending.back();
+        pending.pop_back();
+        if (current.kind == NodeKind::LockStatement && !current.text.empty())
+            return true;
+        pending.insert(pending.end(), current.children.begin(), current.children.end());
+    }
+    return false;
+}
+
+// The program that starts at `path`, checked: it knows the types that are not written.
+compiler::CheckedProgram checkedProgramOf(const std::string &path) {
+    frontend::DiagnosticSink sink;
+    driver::ModuleLoader loader(
+        sink, [](const std::string &asked, std::string &error) -> std::optional<std::string> {
+            std::ifstream stream(asked, std::ios::binary);
+            std::stringstream text;
+            if (stream && text << stream.rdbuf())
+                return text.str();
+            error = "cannot be read";
+            return std::nullopt;
+        });
+    loader.load(path, true);
+    compiler::CheckOptions options;
+    options.editor = true;
+    return compiler::checkProgram(loader.takeSources(), std::move(sink), options);
+}
+
+} // namespace
 
 SourceIndex::SourceIndex() {
     // mutation 1173: the `type` of an Error shows as a number
@@ -174,8 +231,17 @@ void SourceIndex::load(const std::string &key, const std::string &path) {
     frontend::DiagnosticSink sink;
     frontend::SourceFile file = frontend::SourceFile::load(path, text.str(), sink);
     frontend::SyntaxTree tree = frontend::parseSourceUnit(file, sink);
-    if (tree.root != nullptr)
-        SourceWalker(*this, key, file).walk(*tree.root);
+    if (tree.root == nullptr)
+        return;
+    if (hasLockName(*tree.root)) {
+        compiler::CheckedProgram checked = checkedProgramOf(path);
+        if (!checked.sources().modules.empty()) {
+            const auto &entry = checked.sources().modules.front();
+            SourceWalker(*this, key, *entry.file, &checked).walk(*entry.unit);
+            return;
+        }
+    }
+    SourceWalker(*this, key, file, nullptr).walk(*tree.root);
 }
 
 const Declaration *SourceIndex::variable(const std::string &key, unsigned line,

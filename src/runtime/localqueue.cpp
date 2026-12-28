@@ -63,8 +63,7 @@ GreenThread *takeOwn(Scheduler &scheduler, Worker &worker) {
     if (compilerMutation() != 743) {
         if (++worker.picks % kPicksBetweenLooks == 0)
             return nullptr;
-        int64_t due = scheduler.earliestWake.load(std::memory_order_relaxed);
-        if (due != INT64_MAX && due <= nowNanos())
+        if (sleeperDue(scheduler))
             return nullptr;
     }
     std::lock_guard<std::mutex> lock(worker.queueLock);

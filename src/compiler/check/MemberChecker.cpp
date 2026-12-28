@@ -2,6 +2,7 @@
 #include "compiler/BuiltinMembers.h"
 #include "compiler/check/BodyChecker.h"
 #include "compiler/check/InferredType.h"
+#include "frontend/ForeignWordHints.h"
 #include "support/CompilerMutation.h"
 #include "support/EditDistance.h"
 #include <utility>
@@ -248,6 +249,10 @@ std::optional<MemberSignature> MemberChecker::acceptMember(const SyntaxNode &nod
                    "`null` first";
         else if (!lookup.takeOut.empty())
             hint = lookup.takeOut;
+        else if (std::string other = frontend::foreignMemberHint(
+                     std::string_view(lookup.owner).substr(1, lookup.owner.size() - 2), name);
+                 !other.empty())
+            hint = other; // `owner` is the type between backticks
         report(DiagnosticCode::UndefinedName, node, lookup.owner + " has no member `" + name + "`",
                hint);
         return std::nullopt;
@@ -400,7 +405,8 @@ bool MemberChecker::checkMemberArguments(const SyntaxNode &node, const MemberSig
         } else if (!types_.accepts(expected, actual)) {
             report(DiagnosticCode::TypeMismatch, *node.children[i + 1],
                    "argument " + std::to_string(i + 1) + " of `" + std::string(callee.text) +
-                       "`: expected " + tyName(expected) + ", found " + tyName(actual));
+                       "`: expected " + tyName(expected) + ", found " + tyName(actual),
+                   TypeResolver::resultHint(expected, actual, check_.canPropagate()));
             ok = false;
         }
     }

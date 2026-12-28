@@ -17,7 +17,7 @@ saqut run app.sqt
 saqut [command] [file] [flags]
 ```
 
-The command comes first, then the file, then the flags. A flag is a word that starts with `-` and changes how the command works. `saqut help` lists all of this in the terminal.
+The command comes first, then the file, then the flags. A flag is a word that starts with `-` and changes how the command works. A flag may also stand before the command or the file: `saqut --debug app.sqt`. `saqut help` lists all of this in the terminal.
 
 ## Commands
 

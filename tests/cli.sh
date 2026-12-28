@@ -44,7 +44,7 @@ run --help; expect "--help" 0 ""; help_text=$out
 for command in run build check ir bench fmt exec docs lsp dap help; do
   [[ "$help_text" == *$'\n  '"$command "* ]]; check "help lists the command $command" $? "$help_text"
 done
-for word in -o --fn --asm -O0 --debug --version ' -- '; do
+for word in -o --live --fn --asm -O0 --debug --version ' -- '; do
   [[ "$help_text" == *"$word"* ]]; check "help names $word" $? "$help_text"
 done
 for word in .hir .lir lower --dump --cycles --no-rc-opt --time --preempt DECISIONS; do
@@ -80,6 +80,38 @@ mkdir dir.sqt plain
 run run dir.sqt; expect "run a directory.sqt" 2 "it is a directory"
 run run plain; expect "run a directory" 2 "it is a directory"
 run run empty.sqt; expect "run an empty file" 1 "no main function"
+# a mistake says what was probably meant
+run biuld; expect "a typed command" 2 "saqut: unknown command 'biuld'. Did you mean \`build\`? (saqut help lists the commands)"
+run chek app.sqt; expect "a typed command with a file" 2 "Did you mean \`check\`?"
+run version; expect "version" 2 "Did you mean \`saqut --version\`?"
+run app; expect "a file named without .sqt" 2 "saqut: unknown command 'app'. To run the file: saqut app.sqt"
+for command in run build check fmt lab; do
+  run help $command; expect "help $command" 2 "saqut: there is no help page for '$command'; see \`saqut docs cli\`"
+done
+mkdir project; cp app.sqt project/main.sqt
+run check project; expect "check a folder with a main.sqt" 2 "check needs a file: saqut check project/main.sqt"
+run check project/; expect "check a folder with a slash" 2 "saqut check project/main.sqt"
+for command in fmt lint; do
+  run $command; expect "$command without a file" 2 "saqut: $command needs a file or a folder: saqut $command <file.sqt|folder>"
+done
+cp app.sqt keep.sqt
+for command in build lab; do
+  run $command app.sqt -o keep.sqt; expect "$command -o a source file" 2 "keep.sqt': it looks like a source file"
+done
+cmp -s app.sqt keep.sqt; check "-o left the source file alone" $? ""
+run build app.sqt -o new.sqt; expect "-o a new .sqt name" 2 "it looks like a source file"
+[ ! -e new.sqt ]; check "-o a new .sqt name writes nothing" $? ""
+
+# only `.lir` goes to the LightIR reader; a missing file says why, as for `.sqt`
+cp app.sqt hi; cp app.sqt notes.txt
+for command in run fmt; do
+  run $command hi; expect "$command a file without .sqt" 2 "saqut: 'hi' is not a .sqt file (rename it to hi.sqt)"
+  run $command notes.txt; expect "$command a .txt file" 2 "rename it to notes.sqt"
+  for missing in yok yok.lir yok.hir ""; do
+    run $command "$missing"; expect "$command missing '$missing'" 2 "saqut: cannot open file '$missing': No such file or directory"
+  done
+done
+cmp -s app.sqt hi; check "a refused fmt leaves the file alone" $? ""
 run run app.sqt -o x; expect "-o with run" 2 "-o belongs to build"
 
 # check
@@ -89,6 +121,25 @@ for program in bad uses_broken; do
   run check "$program.sqt"
   [ "$code" = 1 ] && [ -z "$out" ] && [ -n "$err" ] && [ "$err" = "$wanted" ]; check "check $program: the text of run" $? "$code [$err] run: [$wanted]"
 done
+# a flag may stand before the command or the file; what follows `--` is still the program's
+for flags in "-O0" "--debug" "--time"; do
+  run $flags app.sqt; [ "$code" = 3 ] && [ "$out" = hello ]; check "$flags before the file" $? "$code $out $err"
+  run $flags run app.sqt; [ "$code" = 3 ] && [ "$out" = hello ]; check "$flags before run" $? "$code $out $err"
+  run $flags; expect "$flags alone" 2 "saqut: $flags needs a file: saqut run <file.sqt> $flags"
+done
+run -O0 check app.sqt; [ "$code" = 0 ] && [ -z "$out$err" ]; check "-O0 before check" $? "$code $err"
+run -O0 exec '1 + 1'; [ "$code" = 0 ] && [ "$out" = 2 ]; check "-O0 before exec" $? "$code $out $err"
+run -O0 build app.sqt -o early.elf; [ "$code" = 0 ] && [ -x early.elf ]; check "-O0 before build" $? "$code $err"
+run -O0 args.sqt -- -O3 run; [ "$code" = 0 ] && [ "$out" = $'<-O3>\n<run>' ]; check "a flag first, then \`--\`" $? "$code $out $err"
+run -O0 app.sqt extra; expect "a flag first, then an extra argument" 2 "extra argument 'extra'"
+
+# `--debug` adds checks, not output: the compiler's own counts stay with its tests
+printf 'class P { public x : int; P() { this.x = 1; } }\nint main() { let p : P = new P(); print("hi"); return p.x - 1; }\n' > debug.sqt
+for command in "run debug.sqt" "debug.sqt"; do
+  # shellcheck disable=SC2086
+  run $command --debug; [ "$code" = 0 ] && [ "$out" = hi ] && [ -z "$err" ]; check "$command --debug prints only the program's output" $? "$code $out $err"
+done
+run exec 'print("hi");' --debug; [ "$code" = 0 ] && [ "$out" = hi ] && [ -z "$err" ]; check "exec --debug prints only the program's output" $? "$code $out $err"
 run check uses_broken.sqt; expect "an error in an imported file names it" 1 "broken_lib.sqt:1:"
 # `check` needs no `main`; `run`, `build`, `ir` and `exec` still do
 for program in nomain empty; do
@@ -134,6 +185,47 @@ run check x.hir; expect "check a .hir file" 2 "check needs a .sqt file"
 printf 'int main() { print("never"); return 1; }\n' > never.sqt
 run check never.sqt; [ "$code" = 0 ] && [ -z "$out" ]; check "check does not run the program" $? "$code $out"
 "$SAQUT" check app.sqt >&-; code=$?; [ "$code" = 0 ]; check "check with stdout closed" $? "$code"
+
+# a `Result` where its value is needed: `as` cannot open it, the hint names what does, and every
+# form it names compiles
+result_case() { # name, return type of f, body with USE for the expression, hint part
+  printf 'int take(v : int) { return v; }\n%s f() {\n    %s\n}\nint main() { return 0; }\n' "$2" "${3//USE/int.parse(\"1\")}" > r.sqt
+  run check r.sqt; [ "$code" = 1 ] && [[ "$err" == *"hint: "*"$4"* && "$err" != *'with `as`'* && "$err" != *'explicitly with `as`'* ]]
+  check "Result: $1: the hint" $? "$code $err"
+}
+result_compiles() { # name, return type of f, body
+  printf 'int take(v : int) { return v; }\n%s f() {\n    %s\n}\nint main() { return 0; }\n' "$2" "$3" > r.sqt
+  run check r.sqt; [ "$code" = 0 ]; check "Result: $1 compiles" $? "$code $err"
+}
+declare -A uses=(
+  [declaration]='let n : int = USE; return N;'
+  [assignment]='let n : int = 0; n = USE; return N;'
+  [argument]='let n : int = take(USE); return N;'
+  [return]='return WRAP;'
+  [operator]='let n : int = USE + 1; return N;'
+)
+for place in declaration assignment argument return operator; do
+  body=${uses[$place]}
+  body=${body//WRAP/USE}
+  plain=${body//N;/n;}
+  # in a function that returns no Result, `?` is not offered
+  result_case "$place" int "$plain" '(`?` needs a function that returns a Result)'
+  [[ "$err" != *'x?`'* ]]; check "Result: $place: no ? without a Result to return" $? "$err"
+  if [ $place = return ]; then continue; fi # in a Result function `return x` is no error
+  result_case "$place in a Result function" 'Result<int>' "$plain" 'x?`'
+  p='int.parse("1")'
+  forms=("$p?" "$p ?? 0" "$p catch e { yield 0; }")
+  [ $place = operator ] && forms=("$p?" "($p ?? 0)" "($p catch e { yield 0; })")
+  for form in "${forms[@]}"; do
+    result_compiles "$place: $form" 'Result<int>' "${plain//USE/$form}"
+  done
+  for form in "${forms[@]:1}"; do
+    result_compiles "$place in int: $form" int "${plain//USE/$form}"
+  done
+done
+for form in 'int.parse("1") ?? 0' 'int.parse("1") catch e { yield 0; }'; do
+  result_compiles "return in int: $form" int "return $form;"
+done
 
 # warnings: an ignored `Result` is shown by `check` and `build`; `run` shows only the program's
 # output, panics and errors (K-195)
@@ -520,6 +612,8 @@ run exec 'if (false) { return 3; } print("after"); 5'; [ "$code" = 0 ] && [ "$ou
 run exec 'return;'; [ "$code" = 0 ] && [ -z "$out$err" ]; check "exec: a bare return" $? "$code $err"
 run exec 'let x : int = int.parse("4")?; return x;'; [ "$code" = 4 ]; check "exec: ? beside return" $? "$code $err"
 run exec 'let x : int = int.parse("y")?; return x;'; expect "exec: a failed ? beside return" 1 "not a valid number"
+run exec 'int x = 1; print(x);'; expect "exec: a type before the name" 1 "write \`let x : int = 1;\`"
+run exec 'main() { print(1); }'; expect "exec: a function without its type" 1 "has no return type"
 run exec 'int.parse("x")'; expect "exec: a failed last call" 1 "the text is not a valid number"
 [ -z "$out" ]; check "exec: a failed call prints no value" $? "$out"
 run exec 'print("a"); let x : int = int.parse("y")?; print("no");'; expect "exec: a failed ?" 1 "not a valid number"

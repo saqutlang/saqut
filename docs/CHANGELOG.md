@@ -8,6 +8,14 @@
 
 | Özellik | Örnek | Durum | Site: güncellenecek yer |
 |---|---|---|---|
+| Editör: hover tipin içini gösterir | değişken, alan, değer üstünde struct, class, interface, enum gövdesi; `channel`, `mutex`, `atomic`, kısıt adları | birleşti (yerel) | editor |
+| Editör: yazarken tamamlama ve imza yardımı | eksik argüman, `Map<`, sınıf gövdesi, `extends`, `extern`; enum beklenen yerde `Color.Red`; imzada gerçek tipler | birleşti (yerel) | editor |
+| Debugger: `lock (m as v)` içinde enum adıyla görünür | eskiden `22`, artık `Color.Green` | birleşti (yerel) | anlatılmaz |
+| Editör: imleçteki adın kullanımları boyanır; tipe git, gerçekleyen sınıflara git | `interface` adında "Go to Implementations" | birleşmedi (lsp-ozellik dalı) | editor-setup: bekliyor |
+| Editör: projede sembol arama, katlama, seçimi büyütme, `import` yolu bağlantısı, çağrı hiyerarşisi | Ctrl+T, Shift+Alt+H | birleşmedi (lsp-ozellik dalı) | editor-setup: bekliyor |
+| Editör: satır içi parametre adı ve yazılmayan tip ipuçları; anlamsal renk | `area(width: 3)`, `let n: int`; `saqut.inlayHints.*` ayarları | birleşmedi (lsp-ozellik dalı) | editor-setup: bekliyor |
+| Editör: seçili satırları biçimleme | Format Selection | birleşmedi (lsp-ozellik dalı) | editor-setup: bekliyor |
+| Editör: hızlı düzeltmeler: `;` ekle, kullanılmayan `import`u sil, yok sayılan `Result`ı `catch` ya da `?` ile ele al | ampul (Ctrl+.) | birleşmedi (lsp-ozellik dalı) | editor-setup: bekliyor |
 | VS Code eklentisi: `/* */` yorumları yorum renginde | çok satırlı yorumun içi kod gibi renkleniyordu | birleşti (yerel) | anlatılmaz |
 | `opt<T>` yereli `null` denetiminden ya da dolu atamadan sonra `T` sayılır (K-194); iki yeni uyarı | `if (e != null) { e.reply(h); }` | birleşti (yerel) | optional (yayında) |
 | `defer` (K-192) | `defer db.close();`, `defer { … }`: blok nasıl bitirilirse bitsin, panic'te de çalışır | birleşti (yerel) | errors (yayında) |
@@ -29,6 +37,15 @@
 | Hata ayıklayıcı: program çalışırken adım isteği hata kutusu çıkarmaz; `x.length` değerini gösterir, üstüne gelmek kutu çıkarmaz | `accept()` beklerken F10; `bitmap.length` | birleşti (yerel) | anlatılmaz |
 | Değer atanmadan okunan değişkende ve alanda üyeler yine önerilir | `let h : HttpResponse; h.` (hata aynen kalır) | birleşti (yerel) | anlatılmadı |
 | `buffer` yeniden yazıldı (K-198). **Eski kodu bozar** | `createBuffer(data)` verilen `byte[]` üstüne oturur; `b.writeInt(0, 7, true)`, `b.readInt(0, true)`; karşılıklar aşağıda | birleşti (yerel) | buffer (yayında) |
+| `run --debug` sonundaki `saqut-desc:` satırı artık basılmaz | yalnız programın çıktısı | birleşti (yerel) | anlatılmaz |
+| `Result<T>` değeri `T` yerinde kullanılınca ipucu `?`, `?? value`, `catch` biçimlerini söyler | eskiden "`as` ile çevir" | birleşti (yerel) | anlatılmadı |
+| Bayrak komuttan ya da dosyadan önce de yazılabilir | `saqut --debug app.sqt`, `saqut -O0 run app.sqt` | birleşti (yerel) | cli: güncellendi (repo), yayında değil |
+| `run` ve `fmt`: `.sqt` uzantısız ya da olmayan dosyada açık hata, çıkış 2 | `'hi' is not a .sqt file (rename it to hi.sqt)` | birleşti (yerel) | anlatılmadı |
+| Yanlış komutta öneri; `help run`; `check klasör` ne yazılacağını söyler; `-o x.sqt` reddedilir | `saqut biuld` → `Did you mean \`build\`?` | birleşti (yerel) | anlatılmadı |
+| Hata düzeltmesi: işçi sayısı kadar thread hiç beklemeden hesap yaparken `sleep` eden thread (ve `main`) uyanır | `sleep(100)` hiç dönmüyordu; `while` içinde yalnız `yieldNow()` eden thread’ler de uyuyanı bekletmez | birleşti (yerel) | anlatılmaz |
+| `saqut help` `lab`'ın `--live` bayrağını ve rapor dosyasını (`-o`) yazar | `saqut lab app.sqt --live now.json` | birleşti (yerel) | anlatılmadı |
+| Başka dilden gelen yazımlarda ne yazılacağını söyleyen tanılar; kalmış Türkçe ipuçları İngilizce | `int x = 5;`, `main() {`, `int f(int n)`, `println`, `len`, `and`, `elif`, `0..10`, `1.toString()`, `"a".toBytes()` | birleşti (yerel) | anlatılmadı |
+| `int.parse` ailesinin hatası okunamayan metni gösterir | `the text is not a valid number: "12a"` | birleşti (yerel) | anlatılmadı |
 | Düzeltme: `defer` içindeki atama blok bitince `opt<T>` daraltmasını düşürür; önceden boş `opt<int>` sessizce 0 okunuyordu | `{ defer { n = null; } } let m : int = n;` artık derleme hatası | birleşti (yerel) | anlatılmaz |
 | Düzeltme: `lock` içinde panic olunca aynı kilidi isteyen `defer` 2 saniye beklemez, "mutex is poisoned" panic'i verir; öteki `defer`'ler çalışır | `defer { lock (m as x) { … } }` | birleşti (yerel) | errors: anlatılmadı |
 | Düzeltme: `defer` içinde yerel taşıma ya da paylaşma hatası "lambda" değil `defer` der | `defer c.send(a);` | birleşti (yerel) | anlatılmaz |

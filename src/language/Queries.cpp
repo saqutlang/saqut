@@ -3,9 +3,11 @@
 
 #include "driver/StandardLibrary.h"
 #include "language/AutoImport.h"
+#include "language/HintActions.h"
 #include "language/ImportActions.h"
 #include "language/ProjectReferences.h"
 #include "language/ProtocolConversion.h"
+#include "language/Rename.h"
 #include "language/Uri.h"
 
 namespace saqut::language {
@@ -166,7 +168,56 @@ llvm::json::Value LanguageServer::codeActions(const llvm::json::Object &params,
     std::optional<size_t> begin = offsetOf("start"), end = offsetOf("end");
     if (!begin || !end)
         return llvm::json::Array();
-    return importActionsJson(analysis, file, *begin, *end, uri, project_, documents_);
+    llvm::json::Value actions =
+        importActionsJson(analysis, file, *begin, *end, uri, project_, documents_);
+    return withHintActions(std::move(actions), analysis, file, *begin, *end, uri);
+}
+
+// A workspace edit: every range of every file becomes the new name.
+llvm::json::Value LanguageServer::rename(llvm::StringRef method, const llvm::json::Object &params,
+                                         std::string &refusal) {
+    const llvm::json::Object *item = params.getObject("textDocument");
+    const llvm::json::Object *position = params.getObject("position");
+    std::string uri = item ? item->getString("uri").value_or("").str() : std::string();
+    if (standardFileFromUri(uri)) {
+        refusal = "the standard library is read only";
+        return nullptr;
+    }
+    Target target = targetOf(documents_, uri);
+    int64_t line = position ? position->getInteger("line").value_or(-1) : -1;
+    int64_t character = position ? position->getInteger("character").value_or(-1) : -1;
+    if (!target.file || line < 0 || character < 0 || line > UINT32_MAX || character > UINT32_MAX) {
+        refusal = "there is no name here that can be renamed";
+        return nullptr;
+    }
+    LineIndex lines(target.file->text());
+    size_t offset = lines.offsetAt({static_cast<uint32_t>(line), static_cast<uint32_t>(character)});
+    if (method == "textDocument/prepareRename") {
+        RenameTarget found = renameTargetAt(*target.analysis, *target.file, offset);
+        refusal = found.refusal;
+        if (!refusal.empty())
+            return nullptr;
+        return llvm::json::Object{{"range", rangeJson(lines, found.span)},
+                                  {"placeholder", jsonText(found.name)}};
+    }
+    std::string newName = params.getString("newName").value_or("").str();
+    RenameAnswer answer =
+        renameAt(*target.analysis, *target.file, offset, newName, project_, documents_);
+    refusal = answer.refusal;
+    if (!refusal.empty())
+        return nullptr;
+    llvm::json::Object changes;
+    for (const auto &[path, renamed] : answer.files) {
+        Document *open = documents_.findByKey(path);
+        LineIndex places(renamed.text);
+        llvm::json::Array edits;
+        for (const RenameRange &range : renamed.ranges)
+            edits.push_back(
+                llvm::json::Object{{"range", rangeJson(places, {0, range.begin, range.end})},
+                                   {"newText", jsonText(newName)}});
+        changes[open ? open->uri : uriFromPath(path)] = std::move(edits);
+    }
+    return llvm::json::Object{{"changes", std::move(changes)}};
 }
 
 } // namespace saqut::language

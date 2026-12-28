@@ -4,7 +4,7 @@
 
 **A fast, statically typed systems language for Linux, with automatic memory management and green threads.**
 
-saQut compiles through LLVM and aims for the speed of C without manual memory management. There is no garbage collector pausing your program, no `async`/`await`, and no way for two threads to write to the same object by accident.
+saQut compiles through LLVM and aims for the speed of C without manual memory management. Memory is freed as soon as nothing uses it, there is no `async`/`await`, and no way for two threads to write to the same object by accident.
 
 ```c
 void square(jobs : channel<int>, results : channel<int>) {
@@ -34,16 +34,27 @@ int main() {
 }
 ```
 
-> **Status: stable.** The language core works and is tested heavily. Parts marked *beta* in the table below are less settled than the core.
+> **Status: 2.0, with a stable core.** The language core is tested heavily. Threads, most of the standard library and the tools are *beta*: they work and are tested, but their details may still change. [The table below](#feature-status) says which is which.
 
 ## Highlights
 
 - **Native speed.** Programs are compiled to machine code by LLVM and start with a single command.
-- **Automatic memory.** Reference counting frees objects as soon as they are unused. Reference cycles are found and freed too, without annotations.
-- **Green threads.** `spawn` a function and talk to it over channels. Threads spread over all CPU cores, and a busy thread cannot starve the others.
+- **Automatic memory.** Reference counting frees objects as soon as they are unused. Reference cycles are found and freed too, without annotations: the cycle collector briefly pauses only the thread that owns that memory.
+- **Green threads.** `spawn` a function and talk to it over channels. Threads spread over the CPU cores, and a thread that computes for a long time is interrupted so that waiting threads get a turn.
 - **Safe sharing.** Data crosses threads by `move`, `copy` or `share`. Shared writable data lives in a `mutex` and is reachable only inside `lock`.
 - **No null surprises.** Only `opt<T>` can be empty, and expected errors travel as `Result<T>`.
-- **You only pay for what you use.** A program without threads runs on one OS thread and uses no atomic reference counts.
+- **You only pay for what you use.** A program that never calls `spawn` starts no worker threads and uses no atomic reference counts.
+- **Batteries included.** Files, processes, time, JSON, CSV, XML, regular expressions, TCP, HTTP and HTTPS (client and server), and bindings for SQLite, zlib and OpenSSL.
+- **Tools in the same binary.** Formatter (`saqut fmt`), linter (`saqut lint`), laboratory (`saqut lab`), language server and debugger.
+
+## New in 2.0.1
+
+- HTTPS, both client and server.
+- `defer` runs cleanup when a block ends, also after a panic.
+- `static` functions and `static const` in classes.
+- `saqut fmt` formats source files, `saqut lint` reports how the code looks.
+- `saqut lab app.sqt` runs a program once and shows where its time and memory went.
+- The `buffer` module was rewritten. This **breaks** 2.0.0 code that uses `newBuffer` or `newBufferReader`.
 
 ## A quick look
 
@@ -121,17 +132,28 @@ moved.sqt:9:11: error: `b` is used after it was moved by `send` [UseAfterMove]
 saQut runs on **Linux x86-64** with glibc 2.35 or newer (Ubuntu 22.04, Debian 12 and later). Download the archive from the [releases page](https://github.com/saqutlang/saqut/releases), unpack it and it is ready; no compiler, linker or LLVM is needed.
 
 ```sh
-curl -LO https://github.com/saqutlang/saqut/releases/download/v2.0.0/saqut-2.0.0-linux-x86_64.tar.gz
-tar -xzf saqut-2.0.0-linux-x86_64.tar.gz
-mkdir -p ~/.local/bin
-ln -sfn "$PWD/saqut-2.0.0-linux-x86_64/bin/saqut" ~/.local/bin/saqut
+mkdir -p ~/.local/share ~/.local/bin && cd ~/.local/share
+curl -LO https://github.com/saqutlang/saqut/releases/download/v2.0.1/saqut-2.0.1-linux-x86_64.tar.gz
+tar -xzf saqut-2.0.1-linux-x86_64.tar.gz
+ln -sfn ~/.local/share/saqut-2.0.1-linux-x86_64/bin/saqut ~/.local/bin/saqut
+saqut --version
 ```
+
+If `saqut` is not found, `~/.local/bin` is not in your `PATH` yet; [Getting started](https://saqut.com/getting-started/) shows how to add it.
 
 Run a program, or make an executable of it:
 
 ```sh
 saqut run hello.sqt
 saqut build hello.sqt -o hello
+```
+
+Check, format and lint it:
+
+```sh
+saqut check hello.sqt
+saqut fmt hello.sqt
+saqut lint hello.sqt
 ```
 
 `saqut help` lists the commands and `saqut docs` shows the documentation in the terminal.
@@ -141,7 +163,7 @@ saqut build hello.sqt -o hello
 The extension is in the archive and on the releases page:
 
 ```sh
-code --install-extension saqut-lang-*.vsix
+code --install-extension ~/.local/share/saqut-2.0.1-linux-x86_64/saqut-lang-*.vsix
 ```
 
 Then open a folder in VS Code, trust it, and open any `.sqt` file:
@@ -157,7 +179,7 @@ The extension looks for `saqut` in your `PATH`. If it is somewhere else, set `sa
 Only needed to work on the compiler itself. You need CMake 3.16+, Ninja, Python 3 and a C++20 compiler; LLVM is compiled too, which takes long and needs a lot of disk space.
 
 ```sh
-git clone -b v2 https://github.com/saqutlang/saqut.git
+git clone -b 2.0.1 https://github.com/saqutlang/saqut.git
 cd saqut
 scripts/ci/build-llvm.sh        # once: builds LLVM into llvm-install-shared/
 ./build.sh                      # builds the Release compiler: build/saqut
@@ -172,33 +194,25 @@ See [docs/BUILD.md](docs/BUILD.md) for the LLVM packages it needs and for saniti
 | Structs, classes, interfaces, enums, generics, lambdas, modules | Stable |
 | `opt<T>`, `Result<T>`, bounds and arithmetic checks | Stable |
 | Reference counting with cycle collection, `weak<T>` | Stable |
-| Standard library: strings, arrays, math | Stable |
-| Standard library: files, paths, processes, terminal, time; `decimal` | Beta |
+| `static` members, `defer` | Stable |
+| Standard library: strings, arrays, `decimal`, math | Stable |
+| Standard library: files, paths, processes, terminal, time, encodings | Beta |
+| Standard library: `Map`, `Set`, JSON, CSV, XML, regular expressions | Beta |
 | Green threads, channels, `mutex`, `atomic`, `share` | Beta |
 | VS Code extension: language server and debugger | Beta |
 | Standalone executables (`saqut build`) | Beta |
 | Debug information (DWARF) for gdb and lldb | Experimental |
-| Networking: TCP, HTTP server and client | Beta |
-| Calling your own C libraries | Planned |
+| Networking: TCP, HTTP and HTTPS server and client | Beta |
+| Calling C libraries (`extern`); SQLite, zlib, OpenSSL | Beta |
+| Formatter, linter, laboratory | Beta |
 
-"Stable" means implemented and covered by tests, not that the syntax is frozen.
+"Stable" means implemented and covered by tests, not that the syntax is frozen. "Beta" parts work and are tested too, but their details may still change.
 
 ## Performance
 
-Median run time against the same program in C (`gcc -O2`), on an Intel Core i5-10200H:
+Ten small programs on one thread, measured with 2.0.0-rc.1 on an Intel Core i5-10200H. In the geometric mean saQut takes 1.13 times as long as C++ (Rust 0.99, Java 1.05, Go 1.34). It is level with C++ in function calls and clearly behind it in some others, such as `nbody`. Start-up and compilation, about 0.1 s, are not counted.
 
-| Benchmark | saQut | C | saQut / C |
-|---|---:|---:|---:|
-| `tree_build` | 783 ms | 847 ms | 0.92 |
-| `binary_trees` | 996 ms | 975 ms | 1.02 |
-| `tree_parse` | 1047 ms | 954 ms | 1.10 |
-| `graph_cycles` | 534 ms | 173 ms | 3.1 |
-
-`graph_cycles` is the weak spot: it builds reference cycles, which saQut has to find by itself while the C version frees them by hand.
-
-Speedup of a CPU-bound program (`par_compute`) on the same machine, which has 4 physical and 8 logical cores: **3.8×** with 4 workers and **6.6×** with 8. Programs that fight over a single `mutex` do not scale that far yet.
-
-The sources are in [`bench/`](bench) and the raw results in [`REPORT-T.md`](docs/reports/REPORT-T.md). The C comparison was measured during development, shortly before threads were added; single-threaded benchmarks have since stayed within about 4%.
+[All numbers, the method and the code](https://saqut.com/benchmarks/)
 
 ## How it works
 
@@ -208,22 +222,24 @@ The sources are in [`bench/`](bench) and the raw results in [`REPORT-T.md`](docs
 
 HeavyIR shows every reference count and safety check as an explicit instruction, so nothing is hidden. Print it with `saqut program.sqt --dump-hir`.
 
-Further reading (mostly in Turkish for now):
+Documentation in English and Turkish: [saqut.com](https://saqut.com/). `saqut docs` shows the English pages in the terminal.
+
+Design notes for people who work on the compiler are **in Turkish**:
 
 - [How saQut works, and why](https://github.com/saqutlang/saqut/issues/350): memory, threads, performance and the bugs we met
 - [Architecture](docs/ARCHITECTURE.md)
 - [Design decisions](docs/DECISIONS.md) and [their reasons](docs/ADR.md)
-- [Roadmap](docs/PLAN.md)
+- [Plans and open questions](docs/PLAN.md)
 
 ## Testing
 
 ```sh
-cmake --build build             # the tests as well
-./build/saqut-tests all
-./build/saqut-tests sqt
+cmake --build build                # the tests as well
+ctest --test-dir build             # everything
+./build/saqut-tests sqt            # only the saQut programs
 ```
 
-More than 440 saQut programs check output, errors and leaks. Programs that use threads run with both one and four workers. The suite also runs under AddressSanitizer, and mutation tests break the compiler on purpose to prove that the tests notice.
+More than 880 saQut programs check output, errors and leaks. Programs that use threads run with both one and four workers. On GitHub the suite also runs under AddressSanitizer and ThreadSanitizer, and mutation tests break the compiler on purpose to prove that the tests notice.
 
 ## Looking for saQut 1.x?
 

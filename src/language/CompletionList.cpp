@@ -21,7 +21,7 @@ const char *const kKeywords[] = {
     "continue", "yield", "switch",    "case",    "default", "new",    "true",   "false",
     "null",     "spawn", "defer",     "lock",    "catch",   "import", "export", "struct",
     "class",    "enum",  "interface", "void",    "bool",    "byte",   "int",    "uint",
-    "long",     "ulong", "double",    "decimal", "string"};
+    "long",     "ulong", "double",    "decimal", "string",  "extern", "as",     "in"};
 
 SymbolKind structKind(const compiler::StructInfo &info) {
     if (info.classInfo == nullptr)

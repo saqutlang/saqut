@@ -7,14 +7,14 @@
 // OUTPUT: 0
 // OUTPUT: 7
 // OUTPUT: 3.5
-// OUTPUT: the text is not a valid number
+// OUTPUT: the text is not a valid number: "two"
 
 string show(text : string) {
     let value : double = double.parse(text) catch e {
-        if (e.message == "the text is not a valid number") {
+        if (e.message == "the text is not a valid number: \"" + text + "\"") {
             return "bad";
         }
-        if (e.message == "the number does not fit the target type") {
+        if (e.message == "the number does not fit the target type: \"" + text + "\"") {
             return "large";
         }
         return e.message;

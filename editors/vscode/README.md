@@ -3,6 +3,12 @@
 `.sqt` için renklendirme, dil sunucusu (`saqut lsp`: tanılar, tanıma git, üstüne gelince bilgi,
 kullanımlar, anahat, otomatik importlu tamamlama, imza yardımı, "import et" hızlı düzeltmesi), "Run File" ve hata ayıklama (`saqut dap`).
 
+Dil sunucusu ayrıca: imleçteki adın dosyadaki kullanımlarını boyar; "Go to Type Definition" ve
+"Go to Implementations"; projede sembol arama (Ctrl+T); katlama ve seçimi büyütme; parametre adı ve
+yazılmayan tip ipuçları; anlamsal renk; "Format Selection"; çağrı hiyerarşisi; `import` yolunun
+bağlantısı; `;` ekleme, kullanılmayan `import`'u silme ve yok sayılan `Result`'ı `catch` ya da `?` ile
+ele alma hızlı düzeltmeleri.
+
 ## Kurulum
 1. `saqut`'u derleyin ve PATH'e koyun (ya da `saqut.path` ayarına mutlak yolunu yazın).
 2. Paketi üretip kurun (yalnız paketlerken `npm` ve ağ gerekir; kurulan `.vsix` kendi başına çalışır):
@@ -18,6 +24,8 @@ editors/vscode/build.sh --test      # önce testler
 - `saQut: Restart Language Server`: `saqut`'u yeniden derledikten sonra.
 - `saqut.path`: çalıştırılacak ikili: mutlak yol, açılan klasöre göre yol (`./build/saqut`; bu repoda
   `.vscode/settings.json` böyle ayarlı) ya da PATH'teki ad (varsayılan: `saqut`).
+- `saqut.inlayHints.parameterNames`, `saqut.inlayHints.types` (varsayılan açık): satır içi ipuçları.
+  Hepsini kapatmak için VS Code'un `editor.inlayHints.enabled` ayarı.
 - F5: `launch.json` yoksa açık dosyayı hata ayıklayıcıda çalıştırır (`program`, `args`, `cwd`,
   `stopOnEntry`). `saqut dap` içeren bir `saqut` ikilisi gerekir.
 
@@ -51,8 +59,7 @@ Renkleri ezmek için kendi `editor.tokenColorCustomizations` ayarına aynı scop
 `node test/vscode.js` (`build.sh --test` de koşar): kurulu `code` ile penceresiz ve geçici profilde tanı, tanım, tamamlama, otomatik import, imza yardımı, Run File ve F5'i dener; `saqut` için `SAQUT_UNDER_TEST`, yoksa `build-release/saqut`.
 
 ## Bilinen eksikler
-- Anlamsal renk yok.
 - Tip/değişken ayrımı yalnız büyük harf sezgisiyle (küçük harfli tip adı ya da büyük harfli sabit yanlış renklenir).
-- Fonksiyon rengi `ad(` sezgisi; değişken/alan/parametre renklenmez (düz metin).
+- Dil sunucusu yokken fonksiyon rengi `ad(` sezgisidir; değişken/alan/parametre renklenmez.
 - Blok yorum yok (dilde yok). Kapsam/`spawn`/`detached` yalnız öneri belgelerinde geçer.
 - Anahtar sözcükler `pseudo/` ve `std/`'den çıkarıldı; yeni sözcük eklenince dilbilgisi elle güncellenir.

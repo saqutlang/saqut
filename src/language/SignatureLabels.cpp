@@ -8,6 +8,18 @@ namespace saqut::language {
 using frontend::NodeKind;
 using frontend::SyntaxNode;
 
+namespace {
+
+// `type` with the bound parameters replaced; nothing when it names none, or one stays unbound.
+std::string bound(compiler::Ty type, const compiler::TypeBindings &bindings) {
+    if (bindings.empty() || !compiler::containsTypeParameter(type))
+        return {};
+    compiler::Ty result = compiler::substitute(type, bindings);
+    return compiler::containsTypeParameter(result) ? std::string() : compiler::tyName(result);
+}
+
+} // namespace
+
 CallSignature composedSignature(const std::string &head, const std::vector<std::string> &parameters,
                                 const std::string &tail) {
     CallSignature result;
@@ -24,7 +36,8 @@ CallSignature composedSignature(const std::string &head, const std::vector<std::
 }
 
 CallSignature declaredSignature(const compiler::CheckedProgram &checked,
-                                const compiler::FunctionInfo &function, bool skipFirst) {
+                                const compiler::FunctionInfo &function, bool skipFirst,
+                                const compiler::TypeBindings &bindings) {
     const SyntaxNode *node = function.node;
     const frontend::SourceFile *file =
         node == nullptr ? nullptr : checked.sources().fileById(node->span.file);
@@ -39,14 +52,22 @@ CallSignature declaredSignature(const compiler::CheckedProgram &checked,
     if (list != nullptr)
         for (size_t i = skipFirst ? 1 : 0; i < list->children.size(); ++i) {
             const SyntaxNode &parameter = *list->children[i];
-            parameters.push_back(
-                frontend::oneLineSource(*file, parameter.span.begin, parameter.span.end));
+            std::string written =
+                frontend::oneLineSource(*file, parameter.span.begin, parameter.span.end);
+            if (i < function.parameters.size() && !parameter.variadic)
+                if (std::string type = bound(function.parameters[i], bindings); !type.empty())
+                    written = std::string(parameter.text) + " : " + type;
+            parameters.push_back(std::move(written));
             variadic = parameter.variadic;
         }
     std::string head;
     const SyntaxNode *result = node->children.empty() ? nullptr : node->children.front();
-    if (result != nullptr && result != list && result->kind != NodeKind::Missing)
-        head = frontend::oneLineSource(*file, result->span.begin, result->span.end) + " ";
+    if (result != nullptr && result != list && result->kind != NodeKind::Missing) {
+        std::string type = bound(function.returnType, bindings);
+        head = (type.empty() ? frontend::oneLineSource(*file, result->span.begin, result->span.end)
+                             : type) +
+               " ";
+    }
     CallSignature signature = composedSignature(head + std::string(node->text), parameters);
     signature.variadic = variadic;
     signature.documentation = frontend::commentAbove(*file, *node);

@@ -183,6 +183,8 @@ const SyntaxNode *Parser::parseStatement() {
         return parseUnsupported("`" + std::string(current().text) + "` is reserved and");
     if (isLockStart())
         return parseLock();
+    if (looksLikeTypedVariable())
+        return parseTypedVariable(true);
     if (SyntaxNode *declaration = parseDeclaration(false))
         return declaration;
     switch (current().kind) {
@@ -357,6 +359,12 @@ const SyntaxNode *Parser::parseSimpleStatement(bool requireSemicolon) {
 // same as for any missing `;`.
 bool Parser::reportForeignDeclaration(const SyntaxNode &expression, DiagnosticCode code,
                                       const char *context) {
+    if (expression.kind == NodeKind::Call && code == DiagnosticCode::ExpectedSemicolon &&
+        expression.children[0]->text == "elif" && at(TokenKind::LeftBrace) &&
+        !declaresWord(tokens_, "elif")) {
+        expectSemicolon(foreignOperatorHint("elif"), expression.children[0]->span, "else if");
+        return true;
+    }
     if (expression.kind != NodeKind::Name || !at(TokenKind::Identifier) ||
         current().newlineBefore || declarationKeywordFor(expression.text).empty() ||
         compilerMutation() == 640) // mutation 640: `var x` gets no hint
@@ -495,6 +503,8 @@ const SyntaxNode *Parser::parseWhile(bool isExpression) {
 const SyntaxNode *Parser::parseFor(bool isExpression) {
     Token keyword = advance();
     bool hasParen = expect(TokenKind::LeftParen, "`for (...)` parentheses");
+    if (hasParen && headerHasRange())
+        return parseRangeLoop(keyword, isExpression);
     if (isForEachHeader())
         return parseForEach(keyword, isExpression, hasParen);
     SyntaxNode *node = makeNode(isExpression ? NodeKind::ForExpression : NodeKind::ForStatement,
@@ -503,6 +513,8 @@ const SyntaxNode *Parser::parseFor(bool isExpression) {
         node->children.push_back(makeMissing());
     else if (at(TokenKind::Let) || at(TokenKind::Const))
         node->children.push_back(parseLetOrConst(false));
+    else if (looksLikeTypedVariable())
+        node->children.push_back(parseTypedVariable(false));
     else {
         const SyntaxNode *initializer = parseSimpleStatement(false);
         node->children.push_back(initializer);

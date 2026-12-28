@@ -296,6 +296,10 @@ is "references of values put into an array" "$(references | awk '/  keep  / { pr
 is "references by type" "$(references | awk '$3 == "Node" { print $1 }')" 1099
 is "allocations of a function" "$(section 'allocations' | awk '/  build  / { print $1, $2 }')" "1000 32000"
 
+# ---- a run is named after what had most of it, not after where it ended
+same_as_run single_run.sqt
+is "the run of a lone thread" "$(section 'longest runs' | awk '/\.sqt:/ { print $2; exit }')" work
+
 # ---- what things are called
 same_as_run names.sqt
 [ "$(grep -c 'called most by main  names.sqt:[0-9]* via openssl:[0-9]' report.txt)" = 7 ]

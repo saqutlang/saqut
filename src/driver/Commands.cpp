@@ -3,6 +3,7 @@
 
 #include "backend/CpuTarget.h"
 #include "driver/BenchCommand.h"
+#include "driver/CommandHints.h"
 #include "driver/DocsCommand.h"
 #include "driver/ExecCommand.h"
 #include "driver/FormatCommand.h"
@@ -165,6 +166,11 @@ int help(const Request &request) {
         printUsage();
         return 0;
     }
+    if (isCommandName(request.name())) {
+        std::fprintf(stderr, "saqut: there is no help page for '%s'; see `saqut docs cli`\n",
+                     request.file);
+        return 2;
+    }
     if (request.name() != "dev")
         return mistake("unknown help topic (saqut help, saqut help dev)");
     printDeveloperUsage();
@@ -181,6 +187,9 @@ int run(const Request &request) {
     if (request.isSource())
         return sqtRun(request.file, line.options, line.dumpLIR, line.timing, line.dumpHir,
                       line.programArgs);
+    // only `.lir` is read as LightIR; anything else would fail with its parser's words
+    if ((!request.isHeavyIr() && !request.isLightIr()) || access(request.file, R_OK) != 0)
+        return reportUnusableFile(request.file);
     if (request.isHeavyIr())
         return hirRun(request.file, line.options, line.dumpLIR, line.timing);
     return lirRun(request.file, line.options, line.dumpLIR, line.timing);
@@ -204,6 +213,9 @@ int build(const Request &request) {
 int check(const Request &request) {
     if (request.isHeavyIr() || request.isLightIr())
         return mistake("check needs a .sqt file: saqut check <file.sqt>");
+    std::error_code ignored;
+    if (std::filesystem::is_directory(request.file, ignored))
+        return reportFolderForCheck(request.file);
     return sqtCheck(request.file);
 }
 
@@ -247,17 +259,16 @@ int runFileCommand(const Request &request) {
     bool known = command == "run" || command == "build" || command == "check" || command == "ir" ||
                  command == "bench" || command == "exec" || command == "fmt" ||
                  command == "lower" || command == "lab" || command == "lint";
-    if (!known) {
-        std::fprintf(
-            stderr,
-            "saqut: unknown command '%s' (run, build, check, ir, bench, fmt, exec, docs, lsp, "
-            "dap, lab, lint, help; %s)\n",
-            command.c_str(), kUsageLine);
-        return 2;
-    }
+    if (!known)
+        return reportUnknownCommand(command.c_str(), kUsageLine);
     if (!request.file) {
         if (command == "exec")
             return mistake("exec needs a program text: saqut exec \"<text>\"");
+        if (command == "fmt" || command == "lint") {
+            std::fprintf(stderr, "saqut: %s needs a file or a folder: saqut %s <file.sqt|folder>\n",
+                         command.c_str(), command.c_str());
+            return 2;
+        }
         std::fprintf(stderr, "saqut: %s needs a file: saqut %s <file.sqt>%s\n", command.c_str(),
                      command.c_str(), command == "build" ? " -o <output>" : "");
         return 2;
@@ -281,6 +292,9 @@ int runFileCommand(const Request &request) {
         return lint(request);
     if (isSourceFormat(request))
         return formatCommand(request.file, request.line.checkOnly);
+    if (command == "fmt" &&
+        ((!request.isHeavyIr() && !request.isLightIr()) || access(request.file, R_OK) != 0))
+        return reportUnusableFile(request.file);
     if (command == "fmt")
         return request.isHeavyIr() ? hirFmt(request.file) : lirFmt(request.file);
     if (!request.isHeavyIr())
@@ -297,6 +311,11 @@ int runCommand(const CommandLine &line) {
         return experiment::fastAllocatorSelfTest() ? 1 : 0;
 #endif
     if (request.command.empty()) {
+        if (line.flag) {
+            std::fprintf(stderr, "saqut: %s needs a file: saqut run <file.sqt> %s\n", line.flag,
+                         line.flag);
+            return 2;
+        }
         printUsage();
         return 2;
     }

@@ -3,9 +3,11 @@
 #include "driver/StandardLibrary.h"
 #include "language/Analysis.h"
 #include "language/ConversionHover.h"
+#include "language/HoverBody.h"
 #include "language/HoverText.h"
 #include "language/Index.h"
 #include "language/Signature.h"
+#include "language/WordHover.h"
 #include "support/CompilerMutation.h"
 
 #include <algorithm>
@@ -112,13 +114,16 @@ std::optional<Hover> Analysis::hoverAt(const frontend::SourceFile &file, size_t 
     if (auto conversion = conversionHoverAt(checked_, file, offset))
         return conversion;
     if (auto imported = importedAt(checked_, file, offset))
-        return Hover{imported->path, "module " + imported->written, {}};
+        return Hover{imported->path, "module " + imported->written, {}, {}};
     QueryTypes types(checked_);
     std::vector<Occurrence> index = buildIndex(checked_);
     const Occurrence *found = occurrenceAt(index, file.id(), offset);
     SignatureWriter writer(checked_);
-    if (found == nullptr)
+    if (found == nullptr) {
+        if (auto word = wordHover(file, offset))
+            return word;
         return externBlockHover(checked_, writer, file, offset);
+    }
     std::string summary; // of a built-in member, which has no comment to read
     std::string signature = hoverSignature(checked_, writer, *found, summary);
     Hover hover{found->name, std::move(signature), std::move(summary)};
@@ -129,6 +134,7 @@ std::optional<Hover> Analysis::hoverAt(const frontend::SourceFile &file, size_t 
         found->definition != nullptr ? found->definition : found->declaration;
     if (target != nullptr)
         hover.documentation = writer.documentation(*target);
+    hover.body = hoverBody(checked_, writer, *found, file, offset);
     return hover;
 }
 

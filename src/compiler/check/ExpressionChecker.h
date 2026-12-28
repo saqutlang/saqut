@@ -28,6 +28,7 @@ class ExpressionChecker : private CheckerPart {
     void warnNullState(frontend::DiagnosticCode code, const frontend::SyntaxNode &node,
                        std::string message, std::string hint);
     void checkCondition(const frontend::SyntaxNode &node);
+    std::string resultOperandHint() const;
     Ty binaryResult(const frontend::SyntaxNode &node, const std::string &op, Ty left, Ty right);
     Ty checkIndex(const frontend::SyntaxNode &node);
 

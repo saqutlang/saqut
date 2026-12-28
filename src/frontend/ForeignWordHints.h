@@ -27,4 +27,19 @@ ForeignDeclarationHint foreignDeclarationHint(std::string_view word,
 bool isForeignFunctionWord(std::string_view word);
 std::string_view foreignFunctionHint();
 
+// `and`, `or` and `elif`: what saQut writes (`&&`, `||`, `else if`); empty for any other word.
+std::string_view operatorOrBranchFor(std::string_view word);
+std::string foreignOperatorHint(std::string_view word);
+
+// Whether the file declares or imports `word` as a name of its own: no hint about it then.
+bool declaresWord(const std::vector<Token> &tokens, std::string_view word);
+
+// `println(...)` and `len(x)`, unknown functions of other languages; `argument` is the name
+// `len` was given, empty if it was not a plain name. Empty for any other word.
+std::string foreignCallHint(std::string_view function, size_t arguments, std::string_view argument);
+
+// A member other languages have on a `string` or an array (`substring`, `append`); `type` is the
+// receiver's type as written in diagnostics. Empty for any other member or type.
+std::string foreignMemberHint(std::string_view type, std::string_view member);
+
 } // namespace saqut::frontend

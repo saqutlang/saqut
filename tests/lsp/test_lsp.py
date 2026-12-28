@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """End to end tests of `saqut lsp`. usage: python3 test_lsp.py <path-to-saqut> [unittest args]"""
 import glob
+import json
 import os
 import pathlib
 import re
@@ -165,6 +166,16 @@ class LspTest(unittest.TestCase):
         self.open("later.sqt", "export int one() { return 1; }\n")
         self.server.wait_for(main_uri, none)
 
+    def test_names_of_a_missing_import_are_not_reported_again(self):
+        uri = self.open("main.sqt",
+                        'import { one, two as other, Shape } from "gone.sqt";\n'
+                        "int main() {\n    let s : Shape = {side = one()};\n"
+                        "    return other() + unrelated;\n}\n")
+        messages = [d["message"] for d in self.server.wait_for(uri, some)]
+        self.assertEqual(len(messages), 2, messages)
+        self.assertIn("cannot read `gone.sqt`", messages[0])
+        self.assertIn("`unrelated`", messages[1])
+
     def test_close_clears(self):
         uri = self.open("a.sqt", BAD)
         self.server.wait_for(uri, some)
@@ -210,13 +221,36 @@ class LspTest(unittest.TestCase):
         self.assertIsNone(reply["result"])
 
     def test_unknown_request_and_cancel(self):
-        self.assertEqual(self.server.request("textDocument/rename")["error"]["code"], -32601)
+        self.assertEqual(self.server.request("saqut/noSuchMethod")["error"]["code"], -32601)
         self.server.notify("$/unknownNotification")
         self.open("a.sqt", GOOD)
         # the cancellation is noted before the request's turn comes
         self.server.notify("$/cancelRequest", {"id": self.server.next_id + 1})
         reply = self.server.request("textDocument/hover", {})
         self.assertEqual(reply["error"]["code"], -32800)
+
+    def test_old_cancellations_do_not_use_up_later_ones(self):
+        for number in range(1100):
+            self.server.notify("$/cancelRequest", {"id": 100000 + number})
+        self.server.alive()
+        uri = "file:///tmp/cancel.sqt"
+        text = "int main() { return 0; }\n" + "".join(
+            "int f%d() { return %d; }\n" % (i, i) for i in range(3000))
+        # one write: the second request waits behind the first when its cancellation is read
+        frames = b""
+        for message in (
+                {"method": "textDocument/didOpen", "params": {"textDocument": {
+                    "uri": uri, "languageId": "saqut", "version": 1, "text": text}}},
+                {"id": 7001, "method": "textDocument/documentSymbol",
+                 "params": {"textDocument": {"uri": uri}}},
+                {"id": 7002, "method": "textDocument/documentSymbol",
+                 "params": {"textDocument": {"uri": uri}}},
+                {"method": "$/cancelRequest", "params": {"id": 7002}}):
+            body = json.dumps(dict(message, jsonrpc="2.0")).encode()
+            frames += b"Content-Length: %d\r\n\r\n" % len(body) + body
+        self.server.send_bytes(frames)
+        self.assertIn("result", self.server.response(7001))
+        self.assertEqual(self.server.response(7002)["error"]["code"], -32800)
 
     def test_broken_messages(self):
         uri = self.open("a.sqt", GOOD)

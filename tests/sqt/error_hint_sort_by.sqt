@@ -1,0 +1,12 @@
+// A comparison given to `sortBy`: the hint names `sort`.
+int main() {
+    let numbers : int[] = [3, 1];
+    numbers.sortBy(bool(a : int, b : int) { return a < b; });
+    numbers.sortBy(int(a : int, b : int) { return a - b; });
+    numbers.sortBy(bool(a : int) { return a < 0; });
+    return 0;
+}
+// ERROR: 4:5: error: bool is not Comparable (needed by `K` of `sortBy`) [TypeMismatch]
+// STDERR: write `sort(int(a : int, b : int) { ... })`
+// ERROR: 5:20: error: argument 1 of `sortBy`: expected int(int), found int(int, int) [TypeMismatch]
+// ERROR: 6:5: error: bool is not Comparable (needed by `K` of `sortBy`) [TypeMismatch]
