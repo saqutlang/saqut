@@ -7,6 +7,7 @@
 #include "runtime/ffi_file.h"
 #include "runtime/heap.h"
 #include "runtime/rt.h"
+#include "runtime/scheduler.h"
 #include "support/CompilerMutation.h"
 
 #include <cstdio>
@@ -150,5 +151,11 @@ int64_t rt_time_monotonic_nanos() {
 }
 
 } // extern "C"
+
+// thread.threadCount(): generated code has `rt_thread_count` under that name already.
+int64_t rt_thread_live() {
+    stackHeadroom();
+    return currentIsolate()->scheduler->liveThreads.load();
+}
 
 } // namespace saqut::rt
