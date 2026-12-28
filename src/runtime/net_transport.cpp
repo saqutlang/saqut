@@ -45,13 +45,25 @@ TransportStep plainFinishWriting(int descriptor) {
     return {};
 }
 
-void plainClose(int) {}
+class PlainTransport final : public Transport {
+  public:
+    TransportStep read(int descriptor, char *into, size_t size) override {
+        return plainRead(descriptor, into, size);
+    }
+    TransportStep write(int descriptor, const char *from, size_t size) override {
+        return plainWrite(descriptor, from, size);
+    }
+    TransportStep finishWriting(int descriptor) override {
+        return plainFinishWriting(descriptor);
+    }
+};
 
 } // namespace
 
-const Transport &plainTransport() {
-    static const Transport transport{plainRead, plainWrite, plainFinishWriting, plainClose};
-    return transport;
+const std::shared_ptr<Transport> &plainTransport() {
+    // never destroyed, like the table of `net`
+    static auto *transport = new std::shared_ptr<Transport>(std::make_shared<PlainTransport>());
+    return *transport;
 }
 
 } // namespace saqut::rt

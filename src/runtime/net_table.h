@@ -29,7 +29,7 @@ struct NetRecord {
     std::shared_ptr<NetAttachment> attachment;
     NetKind kind = NetKind::Connection;
     int descriptor = -1; // -1: closed
-    const Transport *transport = nullptr;
+    std::shared_ptr<Transport> transport;
     int localPort = 0, remotePort = 0; // set before the record is in the table
     std::string remoteAddress;         // likewise
     int timeoutMillis = 0;             // 0: none; below 0: refused by `read` and `write`
@@ -39,6 +39,10 @@ struct NetRecord {
     std::vector<ThreadRef> writersWaiting;
 };
 
+// Before anything is read or written; nothing happens when the connection is closed.
+void netSetTransport(int64_t connection, std::shared_ptr<Transport> transport);
+// `Transport::spoil` of a connection that may be open.
+void netSpoil(int64_t connection);
 // Takes over the descriptor of `record`; the id.
 int64_t netAdd(const std::shared_ptr<NetRecord> &record);
 // Null: there is none (any more) of this kind.

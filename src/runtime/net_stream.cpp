@@ -47,7 +47,7 @@ Progress advance(NetRecord &record, Step step, TransportStep &done, int64_t &dea
         if (done.state == StepState::Done)
             return Progress::Moved;
         if (done.state == StepState::Failed) {
-            why = errorText(done.error);
+            why = done.reason ? failedBecause(kErrorData, done.reason) : errorText(done.error);
             return Progress::Failed;
         }
         if (expired) {
