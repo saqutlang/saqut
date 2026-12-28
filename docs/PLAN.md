@@ -439,8 +439,6 @@ Hepsi `2.0.1` dalına birleşir (K-193).
 
 **2.0.1 yayınından önce, bilgisayar boşken bir kez:** tam `ctest`; mutasyonlar 1376–1384, 1431–1457; `scripts/package.sh` ve `tests/package.sh` (paketteki `libssl` hiç denenmedi); düz `http` hızının 2.0.0 ile karşılaştırması (kullanıcı çalışırken ölçüm gürültülüydü, belirgin yavaşlama görülmedi); GitHub'da ASan.
 
-**Soruldu, cevap bekliyor:** `server.setCertificate(certificate, key)` (açık sunucuya yeni sertifika), `thread` modülüne `threadCount()`.
-
 **Editörde yeniden adlandırma (kullanıcı bildirdi, 2026-12-28; acil değil):** F2 çalışmıyor, dil sunucusunda hiç yazılmadı. 2.1'de ya da araya sığarsa daha önce. Önce "kullanımları bul" açık dosyayı import eden dosyaları da görmeli; yoksa ad öteki dosyalarda eski kalır ve program bozulur.
 
 **2.2'ye:** `is` ve birleşik tipler (`string | int | null`; yazımı konuşulacak). **Yapılmayacak:** struct'ın `Map` anahtarı olması.
