@@ -37,4 +37,6 @@ llvm::json::Value outgoingCalls(FeatureContext &context, const llvm::json::Objec
 // DocumentLinks.cpp
 llvm::json::Value documentLinks(FeatureContext &context, const llvm::json::Object &params);
 
+// HintActions.cpp
+
 } // namespace saqut::language
