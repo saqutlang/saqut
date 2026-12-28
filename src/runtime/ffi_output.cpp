@@ -53,8 +53,8 @@ bool writeTo(int32_t stream, const void *bytes, size_t length) {
 } // namespace
 
 bool idleOutputPending() {
-    // mutation 1387: an idle worker leaves the output in the buffer
-    if (compilerMutation() == 1387 || ftrylockfile(stdout) != 0)
+    // mutation 1390: an idle worker leaves the output in the buffer
+    if (compilerMutation() == 1390 || ftrylockfile(stdout) != 0)
         return false; // whoever holds the stream is running and comes by here later
     tsanLocked(stdout);
     bool pending = __fpending(stdout) != 0;
