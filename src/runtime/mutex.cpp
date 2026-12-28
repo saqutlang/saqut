@@ -178,6 +178,19 @@ void pinHeld(const Memory &memory) {
         rt_handle_retain(static_cast<Handle *>(mutexOf(entry)));
 }
 
+// Only the flag: the waiters are woken by `releaseHeld`, as the thread dies.
+void poisonOwnHeld(const Memory &memory) {
+    if (compilerMutation() == 1389) // mutation 1389: a `defer` waits for its own thread
+        return;
+    auto self = static_cast<uint64_t>(rt_thread_self());
+    for (void *entry : memory.heldMutexes) {
+        Mutex *mutex = mutexOf(entry);
+        std::lock_guard<std::mutex> guard(mutex->lock);
+        if ((mutex->owner.load(std::memory_order_relaxed) & ~kWaiting) == self)
+            mutex->poisoned = true;
+    }
+}
+
 // The mutexes a thread that died of a panic was inside (K-127). Nobody can ever lock them again, so
 // their values go as a whole, whatever the dead frames held of them; then the block's reference to
 // the mutex itself.

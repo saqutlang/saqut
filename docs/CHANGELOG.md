@@ -30,6 +30,7 @@
 | Değer atanmadan okunan değişkende ve alanda üyeler yine önerilir | `let h : HttpResponse; h.` (hata aynen kalır) | birleşti (yerel) | anlatılmadı |
 | `buffer` yeniden yazıldı (K-198). **Eski kodu bozar** | `createBuffer(data)` verilen `byte[]` üstüne oturur; `b.writeInt(0, 7, true)`, `b.readInt(0, true)`; karşılıklar aşağıda | birleşti (yerel) | buffer (yayında) |
 | Düzeltme: `defer` içindeki atama blok bitince `opt<T>` daraltmasını düşürür; önceden boş `opt<int>` sessizce 0 okunuyordu | `{ defer { n = null; } } let m : int = n;` artık derleme hatası | birleşti (yerel) | anlatılmaz |
+| Düzeltme: `lock` içinde panic olunca aynı kilidi isteyen `defer` 2 saniye beklemez, "mutex is poisoned" panic'i verir; öteki `defer`'ler çalışır | `defer { lock (m as x) { … } }` | birleşti (yerel) | errors: anlatılmadı |
 
 ### `buffer`: eski ve yeni
 
