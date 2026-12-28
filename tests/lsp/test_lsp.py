@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """End to end tests of `saqut lsp`. usage: python3 test_lsp.py <path-to-saqut> [unittest args]"""
 import glob
+import json
 import os
 import pathlib
 import re
@@ -227,6 +228,29 @@ class LspTest(unittest.TestCase):
         self.server.notify("$/cancelRequest", {"id": self.server.next_id + 1})
         reply = self.server.request("textDocument/hover", {})
         self.assertEqual(reply["error"]["code"], -32800)
+
+    def test_old_cancellations_do_not_use_up_later_ones(self):
+        for number in range(1100):
+            self.server.notify("$/cancelRequest", {"id": 100000 + number})
+        self.server.alive()
+        uri = "file:///tmp/cancel.sqt"
+        text = "int main() { return 0; }\n" + "".join(
+            "int f%d() { return %d; }\n" % (i, i) for i in range(3000))
+        # one write: the second request waits behind the first when its cancellation is read
+        frames = b""
+        for message in (
+                {"method": "textDocument/didOpen", "params": {"textDocument": {
+                    "uri": uri, "languageId": "saqut", "version": 1, "text": text}}},
+                {"id": 7001, "method": "textDocument/documentSymbol",
+                 "params": {"textDocument": {"uri": uri}}},
+                {"id": 7002, "method": "textDocument/documentSymbol",
+                 "params": {"textDocument": {"uri": uri}}},
+                {"method": "$/cancelRequest", "params": {"id": 7002}}):
+            body = json.dumps(dict(message, jsonrpc="2.0")).encode()
+            frames += b"Content-Length: %d\r\n\r\n" % len(body) + body
+        self.server.send_bytes(frames)
+        self.assertIn("result", self.server.response(7001))
+        self.assertEqual(self.server.response(7002)["error"]["code"], -32800)
 
     def test_broken_messages(self):
         uri = self.open("a.sqt", GOOD)

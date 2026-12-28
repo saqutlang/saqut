@@ -46,8 +46,12 @@ void Inbox::readAll(MessageStream &stream) {
             std::lock_guard<std::mutex> guard(lock_);
             if (method == "$/cancelRequest") {
                 const json::Object *params = message->getAsObject()->getObject("params");
-                if (params && params->get("id") && cancelled_.size() < 1024)
-                    cancelled_.insert(idKey(*params->get("id")));
+                if (params && params->get("id")) {
+                    // an answered request leaves its id here: the oldest ones give way
+                    if (cancelled_.size() == 1024)
+                        cancelled_.pop_front();
+                    cancelled_.push_back(idKey(*params->get("id")));
+                }
                 continue;
             }
             messages_.push_back(std::move(*message));
@@ -92,7 +96,7 @@ bool Inbox::hasPendingEdit() {
 
 bool Inbox::takeCancelled(const json::Value &id) {
     std::lock_guard<std::mutex> guard(lock_);
-    return cancelled_.erase(idKey(id)) != 0;
+    return std::erase(cancelled_, idKey(id)) != 0;
 }
 
 } // namespace saqut::language
