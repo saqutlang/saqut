@@ -307,13 +307,8 @@ void testProgram(const fs::path &path, const backend::JitOptions &options, TestR
     const int failedBefore = report.failures;
     readFile(path.string(), text);
     SqtExpectations expected = readSqtExpectations(text);
-    // Known and NOT checked: these programs write `STDERR_HAS:`, which no rule reads (the
-    // directive is `STDERR:`). Renaming them adds checks, so it is left to a change of its own.
-    bool unchecked = name == "stream_closed.sqt" || name == "stream_full.sqt" ||
-                     name == "stream_write.sqt";
     for (const std::string &line : expected.unknown)
-        if (!unchecked || line.find("// STDERR_HAS: ") == std::string::npos)
-            report.check(false, name + ": unknown directive", line);
+        report.check(false, name + ": unknown directive", line);
     rt::setPreemptDisabled(expected.preemptOff); // before any compilation of this program
     backend::JitOptions programOptions = options;
     if (expected.debug)

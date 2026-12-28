@@ -21,6 +21,6 @@ void main() {
     say("alive");
 }
 
-// STDERR_HAS: write to stdout: Broken pipe
-// STDERR_HAS: writeBytes to stdout: Broken pipe
-// STDERR_HAS: alive
+// STDERR: write to stdout: Broken pipe
+// STDERR: writeBytes to stdout: Broken pipe
+// STDERR: alive

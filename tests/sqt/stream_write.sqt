@@ -38,7 +38,7 @@ int main() {
     return 0;
 }
 
-// STDERR_HAS: to the error stream
+// STDERR: to the error stream
 // OUTPUT: one
 // OUTPUT: two
 // OUTPUT: three

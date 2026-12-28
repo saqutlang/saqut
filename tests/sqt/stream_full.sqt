@@ -13,5 +13,5 @@ void main() {
     };
 }
 
-// STDERR_HAS: write to stdout: No space left on device
-// STDERR_HAS: still running
+// STDERR: write to stdout: No space left on device
+// STDERR: still running
