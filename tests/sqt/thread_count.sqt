@@ -1,0 +1,68 @@
+// OUTPUT: 1
+// OUTPUT: 6
+// OUTPUT: 6
+// OUTPUT: 1
+// OUTPUT: 1
+// OUTPUT: 5
+
+import { sleep, threadCount } from "thread";
+
+void waiting(go : channel<bool>, done : channel<bool>) {
+    go.receive();
+    done.send(true);
+}
+
+// A program that wants to count its own threads only.
+void counted(own : atomic<int>, go : channel<bool>, done : channel<bool>) {
+    own.add(1);
+    go.receive();
+    own.add(-1);
+    done.send(true);
+}
+
+void ends() {
+}
+
+// Waits for the threads that have sent their last value to be gone.
+void settle(rest : int) {
+    while (threadCount() > rest) {
+        sleep(1);
+    }
+}
+
+int main() {
+    print(threadCount());
+    let go : channel<bool> = channel<bool>(5);
+    let done : channel<bool> = channel<bool>(5);
+    for (let i : int = 0; i < 5; i += 1) {
+        spawn waiting(copy go, copy done);
+    }
+    print(threadCount());
+    sleep(20);
+    print(threadCount());
+    for (let i : int = 0; i < 5; i += 1) {
+        go.send(true);
+    }
+    for (let i : int = 0; i < 5; i += 1) {
+        done.receive();
+    }
+    settle(1);
+    print(threadCount());
+    for (let i : int = 0; i < 100; i += 1) {
+        spawn ends();
+    }
+    settle(1);
+    print(threadCount());
+    let own : atomic<int> = atomic<int>(0);
+    for (let i : int = 0; i < 5; i += 1) {
+        spawn counted(own, copy go, copy done);
+    }
+    while (own.get() < 5) {
+        sleep(1);
+    }
+    print(own.get());
+    for (let i : int = 0; i < 5; i += 1) {
+        go.send(true);
+    }
+    return 0;
+}

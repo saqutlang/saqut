@@ -1,4 +1,4 @@
-// `import { sleep, yieldNow, cpuCount, setMaxRunning, maxRunning, setPreemption } from "thread";` (DECISIONS.md K-120,
+// `import { sleep, yieldNow, cpuCount, setMaxRunning, maxRunning, setPreemption, threadCount } from "thread";` (DECISIONS.md K-120,
 // K-121). Green threads run on at most `maxRunning()` OS threads; one that waits parks and costs nothing. Threads start
 // with `spawn` and talk through `channel<T>` (std/channel.sqt).
 
@@ -10,6 +10,13 @@ export void sleep(milliseconds : int) {
 // Lets the other green threads that are ready run once.
 export void yieldNow() {
     __thread_yield();
+}
+
+long liveThreads() : rt_thread_live from "runtime";
+
+// The green threads that live now, `main` and the ones the library started included.
+export int threadCount() {
+    return liveThreads() as int;
 }
 
 export int cpuCount() {

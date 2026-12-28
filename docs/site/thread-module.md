@@ -40,6 +40,46 @@ None of them returns an error.
 
 These functions need an import from `"thread"`.
 
+### threadCount
+
+```saqut signature
+int threadCount()
+```
+
+Gives the number of green threads that live now. `main` is one of them, and so are the threads that the standard library started for you (a server, for example, has some of its own). A thread that has just sent its last value may still be counted for a moment.
+
+To count only **your** threads, keep a counter of your own in an [`atomic`](/threads/):
+
+```saqut title="counting.sqt"
+import { sleep } from "thread";
+
+void work(running : atomic<int>, go : channel<bool>) {
+    running.add(1);
+    go.receive();
+    running.add(-1);
+}
+
+int main() {
+    let running : atomic<int> = atomic<int>(0);
+    let go : channel<bool> = channel<bool>(3);
+    for (let i : int = 0; i < 3; i += 1) {
+        spawn work(running, copy go);
+    }
+    while (running.get() < 3) {
+        sleep(1);
+    }
+    print(running.get());
+    for (let i : int = 0; i < 3; i += 1) {
+        go.send(true);
+    }
+    return 0;
+}
+```
+
+```text output
+3
+```
+
 ### sleep
 
 ```saqut signature

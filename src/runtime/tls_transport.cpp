@@ -238,9 +238,10 @@ bool tlsBind() {
     return true;
 }
 
-void tlsPrepareServer(void *context) { api.setAlpnChoice(context, chooseProtocol, nullptr); }
-
-void tlsReleaseContext(void *context) { api.freeContext(context); }
+std::shared_ptr<void> tlsServerContext(void *context) {
+    api.setAlpnChoice(context, chooseProtocol, nullptr);
+    return {context, [](void *held) { api.freeContext(held); }};
+}
 
 std::shared_ptr<Transport> tlsServerTransport(void *context) {
     api.clearErrors();

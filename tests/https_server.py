@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """The HTTPS server of std `http`: tests/https_server.py <saqut>
 
 One saQut server, driven by Python's `ssl` with certificates made here. Everything stays on
@@ -116,6 +117,32 @@ void answer(exchange : HttpExchange, server : HttpServer, served : string) {
             };
         }
         connection.close();
+    } else if (path == "/certificate") {
+        // "<certificate file> <key file>" in the body
+        let names : string[] = (exchange.request.body as string).split(" ");
+        let said : string = "set";
+        server.setCertificate(file(names[0]), file(names[1])) catch e {
+            said = e.type.toString() + ": " + e.message;
+        };
+        exchange.reply(textResponse(200, said)) catch e {
+            print("reply: " + e.message);
+        };
+    } else if (path == "/closed") {
+        server.close();
+        let said : string = "set";
+        server.setCertificate([], []) catch e {
+            said = e.message;
+        };
+        server.setCertificate(file(served), file(served)) catch e {
+            said = e.message;
+        };
+        let good : string[] = (exchange.request.body as string).split(" ");
+        server.setCertificate(file(good[0]), file(good[1])) catch e {
+            said = e.message;
+        };
+        exchange.reply(textResponse(200, said)) catch e {
+            print("reply: " + e.message);
+        };
     } else if (path == "/stop") {
         exchange.reply(textResponse(200, "stopping")) catch e {
             print("reply: " + e.message);
@@ -128,10 +155,25 @@ void answer(exchange : HttpExchange, server : HttpServer, served : string) {
     }
 }
 
+// `plain`: a server without a certificate is given one.
+int plain(certificate : string, key : string) {
+    let server : HttpServer = httpListen("127.0.0.1", 0) catch e {
+        return 1;
+    };
+    server.setCertificate(file(certificate), file(key)) catch e {
+        print(e.message);
+    };
+    server.close();
+    return 0;
+}
+
 // `serve <certificate> <key> <maxConnections> <requestTimeout> <stream> <file>`;
 // `get <url> <certificates>` asks with the client of the same module.
 int main() {
     let given : string[] = args();
+    if (given[0] == "plain") {
+        return plain(given[1], given[2]);
+    }
     if (given[0] == "get") {
         let request : HttpFetch = {url = given[1]};
         request.certificates = file(given[2]);
@@ -493,6 +535,90 @@ def chain(command, folder):
         server.alive("the certificates between are sent")
 
 
+# ---- another certificate
+
+def replacing(command, folder, workers):
+    def names(leaf):
+        return "%s %s" % (Path(folder, leaf + ".pem"), Path(folder, leaf + ".key"))
+
+    def der(leaf):
+        return ssl.PEM_cert_to_DER_cert(Path(folder, leaf + ".pem").read_text())
+
+    with Server(command, folder, workers=workers) as server:
+        def seen():
+            with server.connect() as sock:
+                certificate = sock.getpeercert(binary_form=True)
+                sock.sendall(get("/", close=True))
+                check("replace: served", b"ok", response(Reader(sock))[1])
+                return certificate
+
+        with server.connect(timeout=60) as kept, server.tcp() as waiting:
+            reader = Reader(kept)
+
+            def change(files):
+                kept.sendall(get("/certificate", "POST", body=files.encode()))
+                return response(reader)[1]
+
+            # a handshake under way: the server has the first bytes and owes its answer
+            incoming, outgoing = ssl.MemoryBIO(), ssl.MemoryBIO()
+            late = server.context.wrap_bio(incoming, outgoing, server_hostname="localhost")
+            try:
+                late.do_handshake()
+            except ssl.SSLWantReadError:
+                pass
+            first = outgoing.read()
+            waiting.sendall(first[:10])
+            time.sleep(0.3)
+            check("the first certificate", der("good"), seen())
+            check("replaced", b"set", change(names("name-only")))
+            check("new connections get the new one", der("name-only"), seen())
+            waiting.sendall(first[10:])
+            while True:
+                try:
+                    late.do_handshake()
+                    break
+                except ssl.SSLWantReadError:
+                    waiting.sendall(outgoing.read())
+                    incoming.write(waiting.recv(65536))
+            check("a handshake under way keeps the old one", der("good"), late.getpeercert(True))
+            for name, files, part in (
+                    ("another's key", "%s %s" % (Path(folder, "good.pem"),
+                                                 Path(folder, "other.key")), b"is not the key"),
+                    ("junk", "%s %s" % (Path(folder, "served.txt"), Path(folder, "good.key")),
+                     b"holds no certificate"),
+                    ("empty", "none none", b"holds no certificate")):
+                said = change(files)
+                check("refused: " + name, True,
+                      said.startswith(b"InvalidArgument: setCertificate: ") and part in said)
+            check("after a refusal the last good one", der("name-only"), seen())
+
+            stop = threading.Event()
+
+            def load():
+                served = 0
+                while not stop.is_set():
+                    seen()
+                    served += 1
+                return served
+
+            with ThreadPoolExecutor(8) as pool:
+                jobs = [pool.submit(load) for _ in range(8)]
+                for turn in range(100):
+                    leaf = "good" if turn % 2 else "name-only"
+                    check("change %d" % turn, b"set", change(names(leaf)))
+                stop.set()
+                check("served under load", True, sum(job.result() for job in jobs) > 8)
+            check("the last one", der("good"), seen())
+            kept.sendall(get("/"))
+            check("the open connection lived through it all", b"ok", response(reader)[1])
+            kept.sendall(get("/closed", "POST", body=names("good").encode()))
+            check("closed server", b"setCertificate: the server is closed", response(reader)[1])
+    done = subprocess.run(command + ["plain", str(Path(folder, "good.pem")),
+                                     str(Path(folder, "good.key"))],
+                          capture_output=True, text=True, timeout=60)
+    check("plain server", "setCertificate: the server speaks plain HTTP\n", done.stdout)
+
+
 # ---- hostile and busy clients
 
 def hello():
@@ -633,6 +759,8 @@ def main():
             print("https server tests: skipped, libssl is not installed")
             return 77
         command = [built]
+        if os.environ.get("SAQUT_COMPILER_MUTATE"):  # a built program has no mutations
+            command = [saqut, "run", str(source), "--"]
 
         def step(name, case, *arguments):
             started = time.monotonic()
@@ -655,6 +783,9 @@ def main():
             step(case.__name__, case, command, folder)
         for workers in (1, 4):
             step("busy %d" % workers, busy, command, folder, workers)
+
+        for workers in (1, 4):
+            step("replacing %d" % workers, replacing, command, folder, workers)
 
         def under_run():
             with Server([saqut, "run", str(source), "--"], folder) as server:

@@ -66,6 +66,11 @@ bool rt_http_tls_serve(int64_t server, int64_t context) {
     return httpServeTls(server, reinterpret_cast<void *>(context));
 }
 
+int32_t rt_http_tls_replace(int64_t server, int64_t context) {
+    stackHeadroom();
+    return static_cast<int32_t>(httpReplaceTls(server, reinterpret_cast<void *>(context)));
+}
+
 int32_t rt_http_port(int64_t server) {
     stackHeadroom();
     return httpPort(server);
