@@ -63,11 +63,12 @@ bool Parser::looksLikeTypedVariable() const {
     if (!skipTypeTokens(index) || lookahead(index - 1).kind == TokenKind::RightParen)
         return false;
     const Token &name = lookahead(index);
+    bool generic = lookahead(1).kind == TokenKind::Less; // `a < b > c;` is a comparison
     TokenKind after = lookahead(index + 1).kind;
     return name.kind == TokenKind::Identifier && !name.newlineBefore &&
            declarationKeywordFor(current().text).empty() &&
-           (after == TokenKind::Equal || after == TokenKind::Semicolon ||
-            after == TokenKind::Comma);
+           (after == TokenKind::Equal ||
+            (!generic && (after == TokenKind::Semicolon || after == TokenKind::Comma)));
 }
 
 // The `let` that was meant, for the hint: the value is shown when it is short.
@@ -101,7 +102,8 @@ SyntaxNode *Parser::parseTypedVariable(bool requireSemicolon) {
             break;
         Token name = advance();
         const SyntaxNode *initializer = accept(TokenKind::Equal) ? parseExpression() : nullptr;
-        SyntaxNode *declarator = makeNode(NodeKind::Declarator, name.span.begin, name.text);
+        size_t start = declaration->children.empty() ? begin : name.span.begin;
+        SyntaxNode *declarator = makeNode(NodeKind::Declarator, start, name.text);
         declarator->children.push_back(declaration->children.empty() ? type : makeMissing());
         if (initializer != nullptr)
             declarator->children.push_back(initializer);

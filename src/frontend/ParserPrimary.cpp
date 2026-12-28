@@ -377,10 +377,12 @@ const SyntaxNode *Parser::parseParameterList(bool isLambda) {
                 error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
                       "the parameter name comes before its type",
                       "write `" + std::string(name.text) + " : " + written + "`");
+                size_t typeBegin = current().span.begin;
                 const SyntaxNode *type = parseType();
                 Token parameterName = advance();
+                // the span covers the type, which is a child written before the name
                 SyntaxNode *parameter =
-                    makeNode(NodeKind::Parameter, parameterName.span.begin, parameterName.text);
+                    makeNode(NodeKind::Parameter, typeBegin, parameterName.text);
                 parameter->children = {type};
                 list->children.push_back(parameter);
                 continue;
