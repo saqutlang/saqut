@@ -54,12 +54,9 @@ girmez: yükleme kodu yok, `build` satırı yok, `main` ana thread'e bağlanmaz.
 - Yarım yanıtta `close_notify` gönderilmez (`netSpoil`), böylece kesik gövde tam sanılmaz.
 - ALPN yalnız `http/1.1`; başka protokol isteyen istemci reddedilir. SNI'ye bakılmaz (tek sertifika).
 
-## Sertifika yenileme (yazılmadı; öneri)
+## Sertifika yenileme (K-199)
 
-```
-server.setCertificate(certificate, key)?;   // self : HttpServer, ikisi de byte[]
-```
-
-Yeni bağlantılar yenisini, açık olanlar eskisini kullanır (`SSL_CTX` başvuru sayılıdır). Bedel: std'de bir
-işlev (bağlamı kurma kodu var), runtime'da bağlamı sunucu kilidi altında değiştirip eskisini bırakmak ve
-`adopt`'ta kilitle okumak; düz http sunucusunda hata. Küçük iş; yeni yazım olduğu için kullanıcı kararı.
+`server.setCertificate(certificate, key)`: yeni `SSL_CTX` std'de kurulur, runtime sunucu kilidi altında
+değiştirir. Sunucu bağlamı `shared_ptr` ile tutar; `adopt` kilit altında kendi başvurusunu alır ve oturumu
+kurar. Oturum `SSL_CTX`'i OpenSSL'in başvuru sayacıyla yaşattığı için eski bağlam son bağlantı bitince
+serbest kalır.

@@ -24,11 +24,6 @@ HttpTable &httpTable() {
 
 int64_t httpDeadline(int milliseconds) { return nowNanos() + milliseconds * 1000000ll; }
 
-HttpServerState::~HttpServerState() {
-    if (tlsContext)
-        tlsReleaseContext(tlsContext); // the sessions of open connections hold it
-}
-
 void HttpConnection::closed() {
     std::lock_guard<std::mutex> lock(httpTable().lock);
     // mutation 849: a closed connection stays counted
@@ -77,8 +72,13 @@ bool adopt(const std::shared_ptr<HttpServerState> &server, int64_t id) {
     connection->server = server;
     connection->parser.setLimits(server->limits);
     connection->id = id;
-    if (server->tlsContext) { // nothing has been read yet
-        std::shared_ptr<Transport> transport = tlsServerTransport(server->tlsContext);
+    std::shared_ptr<void> context;
+    {
+        std::lock_guard<std::mutex> lock(httpTable().lock);
+        context = server->tlsContext;
+    }
+    if (context) { // nothing has been read yet
+        std::shared_ptr<Transport> transport = tlsServerTransport(context.get());
         if (!transport) {
             netCloseConnection(id);
             return false;
@@ -148,9 +148,22 @@ bool httpServeTls(int64_t id, void *context) {
     auto server = httpTable().server(id);
     if (!server)
         return false;
-    tlsPrepareServer(context);
-    server->tlsContext = context;
+    server->tlsContext = tlsServerContext(context);
     return true;
+}
+
+HttpReplaced httpReplaceTls(int64_t id, void *context) {
+    std::shared_ptr<void> old; // freed after the lock
+    std::lock_guard<std::mutex> lock(httpTable().lock);
+    auto server = httpTable().server(id);
+    if (!server || server->closed)
+        return HttpReplaced::Closed;
+    if (!server->tlsContext)
+        return HttpReplaced::Plain;
+    old = std::move(server->tlsContext);
+    // mutation 1385: the old certificate stays in use
+    server->tlsContext = compilerMutation() == 1385 ? old : tlsServerContext(context);
+    return HttpReplaced::Done;
 }
 
 int64_t httpNextConnection(int64_t id) {

@@ -31,6 +31,7 @@ long httpReply(exchange : long, status : int, fields : string[], body : byte[], 
     : rt_http_reply from "runtime";
 void httpClose(server : long) : rt_http_close from "runtime";
 bool httpServerTls(server : long, context : long) : rt_http_tls_serve from "runtime";
+int httpReplaceTls(server : long, context : long) : rt_http_tls_replace from "runtime";
 
 // One field of a request or a response. The names of a request are in lower case.
 export struct HttpHeader {
@@ -174,6 +175,24 @@ export Result<HttpServer> httpListen(address : string, port : int, options : Htt
         return Error("httpListen \"" + address + "\": " + e.message, e);
     };
     return server;
+}
+
+// Gives a running HTTPS server another certificate and key, as PEM text like in the options.
+// Connections made from now on get it; open ones, also those still in their handshake, keep the
+// one they began with. After an error the server goes on with the one it had.
+export Result<void> setCertificate(self : HttpServer, certificate : byte[], key : byte[]) {
+    let context : long = httpTlsServerContext(certificate, key) catch e {
+        return Error("setCertificate: " + e.message, e);
+    };
+    let refused : int = httpReplaceTls(self.id, context);
+    if (refused == 0) {
+        return;
+    }
+    SSL_CTX_free(context);
+    if (refused == 1) {
+        return Error("setCertificate: the server is closed", ErrorType.InvalidArgument);
+    }
+    return Error("setCertificate: the server speaks plain HTTP", ErrorType.InvalidArgument);
 }
 
 // Waits for the next request of any connection; null once the server is closed. A request that

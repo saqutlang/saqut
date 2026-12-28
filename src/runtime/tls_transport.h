@@ -9,9 +9,9 @@ namespace saqut::rt {
 
 // False: no loaded block has the functions. Must succeed once before the others are called.
 bool tlsBind();
-// Takes the context for a server: only `http/1.1` is agreed to by ALPN.
-void tlsPrepareServer(void *context);
-void tlsReleaseContext(void *context);
+// Takes over the context for a server: only `http/1.1` is agreed to by ALPN. It is freed when
+// nobody holds it here; OpenSSL keeps it for as long as a session of it lives.
+std::shared_ptr<void> tlsServerContext(void *context);
 // Null: OpenSSL could not make a session.
 std::shared_ptr<Transport> tlsServerTransport(void *context);
 

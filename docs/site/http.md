@@ -1690,7 +1690,23 @@ Things to know about an HTTPS server:
 - TLS 1.2 is the oldest version accepted, and the protocol spoken is HTTP/1.1.
 - A client that speaks plain HTTP, or whose handshake fails, is disconnected. Your program hears nothing of it.
 - The handshake counts toward `requestTimeout`, and the connection toward `maxConnections`.
-- The certificate is read once, when the server starts. To use a new one, start the program again.
+- A certificate runs out. Give the running server the new one with [`setCertificate`](#a-new-certificate).
+
+#### A new certificate
+
+```saqut signature
+Result<void> setCertificate(self : HttpServer, certificate : byte[], key : byte[])
+```
+
+Gives a running HTTPS server another certificate and key, in the same PEM form as in the options. Connections made from now on get the new one. Connections that are already open go on with the one they began with.
+
+```saqut nocheck
+let certificate : byte[] = readFile("cert.pem")?;
+let key : byte[] = readFile("key.pem")?;
+server.setCertificate(certificate, key)?;
+```
+
+It returns an error, and the server keeps the certificate it had, when the texts cannot be used or the key does not fit. It is also an error for a plain HTTP server and for a closed one. Any thread may call it.
 
 ## Common mistake
 
