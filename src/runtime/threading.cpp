@@ -330,7 +330,9 @@ void rt_yield() {
     if (!apart && scheduler.readyCount.load(std::memory_order_relaxed) == 0 &&
         !worker->next.load(std::memory_order_relaxed) &&
         worker->queued.load(std::memory_order_relaxed) == 0 && !scheduler.stop &&
-        worker->index < usableWorkers(scheduler))
+        worker->index < usableWorkers(scheduler) &&
+        // mutation 1386: a sleeper whose time has come is nobody to yield to
+        (saqut::compilerMutation() == 1386 || !sleeperDue(scheduler)))
         return;
     if (saqut::compilerMutation() == 224) {
         // mutation 224: the thread queues itself while it still runs on its stack

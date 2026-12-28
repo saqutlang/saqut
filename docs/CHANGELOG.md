@@ -34,6 +34,7 @@
 | Bayrak komuttan ya da dosyadan önce de yazılabilir | `saqut --debug app.sqt`, `saqut -O0 run app.sqt` | birleşti (yerel) | cli: güncellendi (repo), yayında değil |
 | `run` ve `fmt`: `.sqt` uzantısız ya da olmayan dosyada açık hata, çıkış 2 | `'hi' is not a .sqt file (rename it to hi.sqt)` | birleşti (yerel) | anlatılmadı |
 | Yanlış komutta öneri; `help run`; `check klasör` ne yazılacağını söyler; `-o x.sqt` reddedilir | `saqut biuld` → `Did you mean \`build\`?` | birleşti (yerel) | anlatılmadı |
+| Hata düzeltmesi: işçi sayısı kadar thread hiç beklemeden hesap yaparken `sleep` eden thread (ve `main`) uyanır | `sleep(100)` hiç dönmüyordu; `while` içinde yalnız `yieldNow()` eden thread’ler de uyuyanı bekletmez | birleşti (yerel) | anlatılmaz |
 
 ### `buffer`: eski ve yeni
 

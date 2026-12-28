@@ -607,6 +607,8 @@ MUTATIONS+=" $(seq 1376 1381)"
 # 1384 close_notify, 1385 setCertificate
 MUTATIONS+=" 1382 1383 1384 1385"
 MUTATIONS+=" $(seq 1454 1457)"
+# 1386 a thread with nobody ready keeps its worker while a sleeper is due (tests/sqt)
+MUTATIONS+=" 1386"
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 [ -z "${ONLY:-}" ] || MUTATIONS=$ONLY # ONLY="0 2": just these
