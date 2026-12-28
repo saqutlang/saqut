@@ -1,0 +1,66 @@
+// A `defer` that assigns a narrowed local drops the fact only where it has already run.
+// OUTPUT: before 5
+// OUTPUT: inside 5
+// OUTPUT: again 7
+// OUTPUT: empty
+// OUTPUT: tested 3
+// OUTPUT: returned 5
+// OUTPUT: loop 10
+// OUTPUT: break 5
+// OUTPUT: continue 5
+// OUTPUT: untouched 5
+// OUTPUT: call 5
+// OUTPUT: last
+int returned(n : opt<int>) {
+    if (n == null) { return 0; }
+    defer { n = null; }
+    return n;
+}
+
+int main() {
+    let n : opt<int> = 5;
+    if (n != null) {
+        {
+            defer { n = null; }
+            print("before " + n.toString());
+            if (n > 0) { print("inside " + n.toString()); }
+        }
+    }
+    { defer { n = 7; } }
+    if (n != null) { print("again " + n.toString()); }
+    { defer { n = null; } }
+    if (n == null) { print("empty"); }
+    { defer { n = null; } }
+    n = 3;
+    print("tested " + n.toString());
+    print("returned " + returned(5).toString());
+    let sum : int = 0;
+    for (let i : int = 0; i < 2; i += 1) {
+        n = 5;
+        defer { n = null; }
+        sum += n;
+    }
+    print("loop " + sum.toString());
+    let found : opt<int> = null;
+    while (true) {
+        defer print("break " + (found ?? 0).toString());
+        found = 5;
+        break;
+    }
+    let again : opt<int> = null;
+    while (again == null) {
+        defer print("continue " + (again ?? 0).toString());
+        again = 5;
+        continue;
+    }
+    let kept : opt<int> = 5;
+    let other : opt<int> = 1;
+    if (kept != null) {
+        { defer { other = null; } }
+        print("untouched " + kept.toString());
+        { defer print("call " + kept.toString()); }
+    }
+    defer { n = null; }
+    print("last");
+    return 0;
+}
