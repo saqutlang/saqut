@@ -74,7 +74,7 @@ def main():
         bad = [jobs[i][:3] for i in range(len(jobs)) if a[i][:2] != b[i][:2]]
         print(f"variants={len(jobs)} same={len(jobs) - len(bad)} different={len(bad)}")
         for name, kind, index in bad[:30]:
-            print("  fark:", name, kind, index)
+            print("  differs:", name, kind, index)
         return 1 if bad else 0
     update = len(args) == 2 and args[0] == "--update"
     binary = args[-1]
@@ -101,6 +101,9 @@ def main():
         print(f"parser golden test FAILED: {len(bad)} different, expected {len(expected)} variants, produced {len(lines)}")
         for a, b in bad[:5]:
             print("  expected:", a, "\n  got:     ", b)
+        print("The lines are digests only. To see what changed, build the last commit that passed in another\n"
+              "directory and run: python3 -I scripts/parser_golden.py --compare <old-saqut> <new-saqut>\n"
+              "it names the differing variants (file, kind of damage, line index from 0).")
         return 1
     ok = sum(1 for line in lines if line.endswith(" 0"))
     print(f"parser golden test: {len(lines)}/{len(lines)} variants same ({ok} passed, {len(lines) - ok} failed); "

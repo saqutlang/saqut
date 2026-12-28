@@ -1,8 +1,10 @@
 #!/bin/bash
 # Copies the English pages of the documentation site into docs/site/, which the build embeds in the
 # binary (`saqut docs`). The sections and their order come from the sidebar of astro.config.mjs.
-# usage: scripts/update-docs.sh [--check] [path of the site repository, default ../saqut-docs]
+# usage: scripts/update-docs.sh [--check] [--force] [path of the site repository, default ../saqut-docs]
 #   --check: change nothing; list the files that differ from the site and exit 1
+#   --force: copy also when a page gets much shorter or loses a `## ` section (an old copy of the
+#            site does that); without it nothing is written then and the pages are listed
 set -eu
 export LC_ALL=C
 
@@ -12,10 +14,12 @@ EXCLUDED="404 index editor-setup roadmap benchmarks benchmarks/programs"
 root=$(cd "$(dirname "$0")/.." && pwd)
 target="$root/docs/site"
 check=
+force=
 site=
 for argument in "$@"; do
     case $argument in
         --check) check=yes ;;
+        --force) force=yes ;;
         -*) echo "update-docs: unknown option $argument" >&2; exit 2 ;;
         *) [ -z "$site" ] || { echo "update-docs: one site path only" >&2; exit 2; }; site=$argument ;;
     esac
@@ -98,6 +102,32 @@ if [ -n "$check" ]; then
     [ -z "$changed" ] && exit 0
     echo "docs/site differs from the site:"
     printf '  %s\n' $changed
+    exit 1
+fi
+# what the copy would take away from a page: more than a tenth of its lines, or a section
+losses() {
+    local name old new lines heading
+    for name in $changed; do
+        [[ $name == *.md ]] || continue
+        old="$target/$name"
+        new="$copy/$name"
+        [ -f "$old" ] || continue
+        [ -f "$new" ] || new=/dev/null
+        lines="$(wc -l <"$old") $(wc -l <"$new")"
+        if [ $((${lines#* } * 10)) -lt $((${lines% *} * 9)) ]; then
+            echo "$name: ${lines% *} lines become ${lines#* }"
+        fi
+        while IFS= read -r heading; do
+            grep -qxF -- "$heading" "$new" || echo "$name: loses the section '$heading'"
+        done < <(grep '^## ' "$old" || true)
+    done
+}
+
+lost=$(losses)
+if [ -n "$lost" ] && [ -z "$force" ]; then
+    echo "update-docs: nothing was written: the site copy would take text away from docs/site:" >&2
+    printf '%s\n' "$lost" | sed 's/^/  /' >&2
+    echo "Is the site repository up to date (git pull)? If the loss is meant, run again with --force." >&2
     exit 1
 fi
 mkdir -p "$target"
