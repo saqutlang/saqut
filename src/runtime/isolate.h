@@ -154,6 +154,9 @@ void reclaimDeadMemory(Memory &memory);
 // `pinHeld` comes before the sweep of the dead memory, `releaseHeld` after it.
 void pinHeld(const Memory &memory);
 void releaseHeld(Memory &memory);
+// Before a panic runs the `defer`s: what the running thread is inside counts as poisoned from now
+// on, so a `defer` that locks it panics at once instead of waiting for its own thread.
+void poisonOwnHeld(const Memory &memory);
 
 // A thread stops using its memory; the last one retires it. `collect`: a last cycle collection, run
 // by the ending thread itself.

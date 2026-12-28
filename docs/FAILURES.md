@@ -27,6 +27,7 @@ thread'ler sürer), **program ölür** (çıkış kodu 101 ya da sinyal).
 | `return`, `break`, `continue`, `?`, `yield`, bloğun sonu | çalışır |
 | panic (`main`'de ya da thread'de) | panic veren thread'in ulaşılmış `defer`'leri, mesajdan sonra, açık dosya ve soketler kapatılmadan önce çalışır |
 | `defer` içinde ikinci panic | o da yazılır, kalan `defer`'ler sürer |
+| panic `lock` içinde ve bir `defer` aynı mutex'i kilitliyor | beklemez: "mutex is poisoned" panic'i yazılır, kalan `defer`'ler sürer |
 | panic sırasında `defer` kanal, kilit, `join` ya da `sleep` bekliyor | toplam 2 sn; sonra kalanlar atlanır ve bir satır yazılır. Ağ ve dosya beklemeleri bu sınıra girmez |
 | yığın taşması, `exit()`, Ctrl-C, `kill`, C içinde çökme, kilitlenme (`deadlock`) | **çalışmaz** |
 | `main` panic verdi, öteki thread'ler bir blok içinde | onların `defer`'leri **çalışmaz** |

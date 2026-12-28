@@ -95,6 +95,8 @@ SyntaxNode *Parser::makeError(NodeKind kind, size_t begin) { return makeNode(kin
 // No second diagnostic at the same position: cuts the flood a single mistake would cause (step 5).
 void Parser::error(DiagnosticCode code, SourceSpan span, std::string message,
                    std::string suggestion, SourceSpan fixSpan, std::string_view fixText) {
+    if (stoppedByDepth_) // the jump to the end leaves every open construct unfinished
+        return;
     // The lexer reports into the same sink, so its last diagnostic counts as well.
     bool sinkHasSameOffset =
         !sink_->diagnostics().empty() && sink_->diagnostics().back().span.begin == span.begin;
@@ -137,11 +139,17 @@ bool Parser::enterDepth() {
     size_t limit = frontendMutation() == 41 ? static_cast<size_t>(1) << 40 : kMaxNestingDepth;
     if (depth_ <= limit)
         return true;
+    if (stoppedByDepth_)
+        return false;
+    stoppedByDepth_ = true;
+    bool chain = elseIfDepth_ > kMaxNestingDepth / 2;
     // Reported directly: the same-offset dedup must never swallow this diagnostic.
     sink_->error(DiagnosticCode::NestingTooDeep, spanOf(current()),
                  "nesting is too deep (limit " + std::to_string(kMaxNestingDepth) +
                      " levels); parsing stops here",
-                 "split the expression or block into smaller parts");
+                 chain ? "every `else if` is one level deeper: use `switch`, or a function "
+                         "that returns from each `if`"
+                       : "split the expression or block into smaller parts");
     jumpToEnd();
     return false;
 }

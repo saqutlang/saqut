@@ -155,7 +155,8 @@ bool Walker::moveLocal(const SyntaxNode &node, int index, const char *by) {
         return false;
     if (static_cast<size_t>(index) < lambdaBase_) {
         error(DiagnosticCode::MoveNotOwned, node,
-              "a lambda cannot move `" + std::string(node.text) +
+              std::string(inDefer_ ? "a `defer`" : "a lambda") + " cannot move `" +
+                  std::string(node.text) +
                   "`, a variable of the enclosing function",
               "write `copy`");
         return false;

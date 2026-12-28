@@ -1,0 +1,115 @@
+// A `defer` runs when its block ends: from there on the fact about a local it assigns is gone,
+// also on the way out through `break`.
+class Item {
+    public name : string;
+    public Item(n : string) { this.name = n; }
+}
+struct Holder {
+    value : opt<int>;
+}
+
+int plain(n : opt<int>) {
+    if (n == null) { return 0; }
+    { defer { n = null; } }
+    return n;
+}
+
+int branches(n : opt<int>, k : int) {
+    if (n == null) { return 0; }
+    if (k == 0) { defer { n = null; } }
+    const a : int = n;
+    n = 1;
+    if (k == 0) { } else { defer { n = null; } }
+    return a + n;
+}
+
+int nested(n : opt<int>) {
+    if (n == null) { return 0; }
+    { { { defer { n = null; } } } }
+    return n;
+}
+
+int twice(n : opt<int>) {
+    if (n == null) { return 0; }
+    {
+        defer { n = null; }
+        defer { print("second"); }
+    }
+    return n;
+}
+
+int arm(n : opt<int>, k : int) {
+    if (n == null) { return 0; }
+    switch (k) {
+        case 1: { defer { n = null; } }
+        default: { }
+    }
+    return n;
+}
+
+int leftByBreak(n : opt<int>) {
+    while (n == null) {
+        n = 5;
+        defer { n = null; }
+        break;
+    }
+    return n;
+}
+
+int leftByInnerBreak(n : opt<int>, k : int) {
+    for (; n == null;) {
+        n = 5;
+        defer { n = null; }
+        { if (k == 0) { break; } }
+    }
+    return n;
+}
+
+int inLoop(n : opt<int>) {
+    let sum : int = 0;
+    for (let i : int = 0; i < 2; i += 1) {
+        n = 5;
+        { defer { n = null; } }
+        sum += n;
+    }
+    while (sum < 9) {
+        n = 5;
+        if (sum > 0) { defer { n = null; } }
+        sum += n;
+    }
+    return sum;
+}
+
+string object(x : opt<Item>) {
+    if (x == null) { return ""; }
+    { defer { x = null; } }
+    return x.name;
+}
+
+int field(h : Holder) {
+    if (h.value == null) { return 0; }
+    { defer { h.value = null; } }
+    return h.value;
+}
+
+int assignedLate() {
+    let late : int;
+    { defer { late = 1; } }
+    return late;
+}
+
+int main() { return 0; }
+// ERROR: narrow_error_defer.sqt:14:5: error: function `plain` returns int, found opt<int> [ReturnTypeMismatch]
+// ERROR: narrow_error_defer.sqt:20:21: error: cannot initialize int variable `a` with opt<int> [TypeMismatch]
+// ERROR: narrow_error_defer.sqt:23:12: error: operator `+` needs operands of the same type, found int and opt<int> [TypeMismatch]
+// ERROR: narrow_error_defer.sqt:29:5: error: function `nested` returns int, found opt<int> [ReturnTypeMismatch]
+// ERROR: narrow_error_defer.sqt:38:5: error: function `twice` returns int, found opt<int> [ReturnTypeMismatch]
+// ERROR: narrow_error_defer.sqt:47:5: error: function `arm` returns int, found opt<int> [ReturnTypeMismatch]
+// ERROR: narrow_error_defer.sqt:56:5: error: function `leftByBreak` returns int, found opt<int> [ReturnTypeMismatch]
+// ERROR: narrow_error_defer.sqt:65:5: error: function `leftByInnerBreak` returns int, found opt<int> [ReturnTypeMismatch]
+// ERROR: narrow_error_defer.sqt:73:9: error: operator `+` needs operands of the same type, found int and opt<int> [TypeMismatch]
+// ERROR: narrow_error_defer.sqt:78:9: error: operator `+` needs operands of the same type, found int and opt<int> [TypeMismatch]
+// ERROR: narrow_error_defer.sqt:86:12: error: `opt<Item>` has no member `name` [UndefinedName]
+// ERROR: narrow_error_defer.sqt:92:5: error: function `field` returns int, found opt<int> [ReturnTypeMismatch]
+// ERROR: narrow_error_defer.sqt:97:15: error: `late` is used by a `defer` before it is assigned on every path [UninitializedVariable]
+// ERROR: narrow_error_defer.sqt:98:12: error: `late` is read before it is assigned on every path [UninitializedVariable]

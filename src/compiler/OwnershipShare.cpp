@@ -72,7 +72,8 @@ void Walker::share(const SyntaxNode &argument) {
     }
     if (static_cast<size_t>(index) < lambdaBase_) {
         error(DiagnosticCode::MoveNotOwned, argument,
-              "a lambda cannot share `" + std::string(value.text) +
+              std::string(inDefer_ ? "a `defer`" : "a lambda") + " cannot share `" +
+                  std::string(value.text) +
                   "`, a variable of the enclosing function",
               "write `copy`");
         return;

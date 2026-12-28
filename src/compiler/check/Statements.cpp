@@ -17,11 +17,21 @@ bool FlowChecker::checkBlock(const SyntaxNode &node, bool newScope) {
     if (newScope)
         check_.scopes.pushScope();
     bool terminated = false;
+    size_t outerDefers = body_.function.defers.size();
     for (const SyntaxNode *statement : node.children)
         terminated = checkStatement(*statement) || terminated;
+    // DECISIONS.md K-194: the `defer`s of the block run here, so what they assign is not known after
+    if (compilerMutation() != 1387) // mutation 1387: the facts survive the end of the block
+        forgetDeferred(outerDefers);
+    body_.function.defers.resize(outerDefers);
     if (newScope)
         check_.scopes.popScope();
     return terminated;
+}
+
+void FlowChecker::forgetDeferred(size_t from) {
+    for (size_t i = from; i < body_.function.defers.size(); ++i)
+        check_.scopes.forgetAssigned(*body_.function.defers[i]);
 }
 
 // let/const: every declarator needs a type and an initializer in this milestone.
@@ -233,11 +243,22 @@ bool FlowChecker::checkIf(const SyntaxNode &node) {
 std::vector<FlowState> FlowChecker::checkLoopBody(const SyntaxNode &body) {
     ++body_.function.loopDepth;
     body_.function.breaks.emplace_back();
+    body_.function.loopDefers.push_back(body_.function.defers.size());
     checkBlock(body, true);
+    body_.function.loopDefers.pop_back();
     std::vector<FlowState> breaks = std::move(body_.function.breaks.back());
     body_.function.breaks.pop_back();
     --body_.function.loopDepth;
     return breaks;
+}
+
+// The `defer`s of the blocks a `break` leaves run on the way out.
+void FlowChecker::recordBreak() {
+    FlowState here = check_.scopes.assignmentState();
+    if (compilerMutation() != 1388) // mutation 1388: a `break` runs no `defer`
+        forgetDeferred(body_.function.loopDefers.back());
+    body_.function.breaks.back().push_back(check_.scopes.assignmentState());
+    check_.scopes.restoreFacts(here);
 }
 
 // A loop left by its condition knows the condition is false; one left by `break` knows what every
@@ -461,6 +482,7 @@ bool FlowChecker::checkStatement(const SyntaxNode &node) {
         return check_.threads.checkLock(node);
     case NodeKind::Defer:
         check_.calls.checkDefer(node);
+        body_.function.defers.push_back(&node);
         return false;
     case NodeKind::Return:
         checkReturn(node);
@@ -478,7 +500,7 @@ bool FlowChecker::checkStatement(const SyntaxNode &node) {
                             ? "` cannot leave a `defer` block"
                             : "` is only allowed inside a loop"));
         else if (node.kind == NodeKind::Break && !body_.function.breaks.empty())
-            body_.function.breaks.back().push_back(check_.scopes.assignmentState());
+            recordBreak();
         return true;
     case NodeKind::EmptyStatement:
     case NodeKind::ErrorStatement:
