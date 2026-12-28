@@ -204,7 +204,9 @@ class TlsTransport final : public Transport {
 
     // `close_notify`, once, when the handshake is over and nothing is half sent.
     void sayEnd(int descriptor) {
-        if (ended_ || spoiled_ || writing_ != 0 || !api.established(session_))
+        // mutation 1384: a connection is closed without `close_notify`
+        if (compilerMutation() == 1384 || ended_ || spoiled_ || writing_ != 0 ||
+            !api.established(session_))
             return;
         ended_ = true;
         api.clearErrors();
