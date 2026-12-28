@@ -434,11 +434,11 @@ Hepsi `2.0.1` dalına birleşir (K-193).
 5. **`defer`, bitti** (K-192; `defer` dalında). Açık: geri çağrı grubunda düşürülen üyelerin ve `main` panic verince öteki thread'lerin `defer`'leri çalışmaz; panic `std` dizi işlemlerinin ortasında olursa (`sort` + lambda) `defer` yarım sıralanmış diziyi görür; `lock` içinde `defer` yazılamaz; geçilen her `defer` için iki runtime çağrısı var (hızlandırma: kaydı üretilen kodda bağlamak).
 6. **OpenSSL ile HTTPS:** OpenSSL bizimle gelir, `extern` ile bağlanır; sistemde varsa sistemdeki, yoksa bizdeki kullanılır (K-188).
 7. **Derlenmiş std önbelleği:** o işlemci için bir kez derlenir, diskte saklanır (K-188).
-   **Kullanıcının kararını bekliyor (2026-12-28), `onbellek` dalında, birleşmedi.** Std'yi ayrı derlemek ölçüldü: değişen
+   **2.0.1'e girmez (kullanıcı, 2026-12-28; K-200); `onbellek` dalında bekler, birleşmedi.** Std'yi ayrı derlemek ölçüldü: değişen
    programda da hızlı derler (`json` 651 → 156 ms, üst sınır), ama küçük std fonksiyonları kullanıcı koduna gömülemez;
    `s.at(i)` döngüsü %21,5 daha çok komut çalıştırır. Onun yerine yazılan: bütün programın makine kodu saklanır. Aynı kod
    ikinci kez hızlı açılır (`json` 693 → 58 ms), çalışma hızı değişmez, ama tek satır değişince her şey yeniden derlenir.
-   Sorular: (1) bu hâli 2.0.1'e girsin mi; (2) değişen program için denenmemiş yol: std ayrı derlenir, yalnız küçük sıcak
+   Açık soru: değişen program için denenmemiş yol: std ayrı derlenir, yalnız küçük sıcak
    fonksiyonların gövdesi (`at`, `letterCount`, `Map.get`) kullanıcı koduna da verilir. Ölçü: i5-10200H, `docs/research/std-onbellegi.md` (dalda).
 
 **`http`, elle yazılan `Content-Length` (kullanıcı takıldı, 2026-12-28; öneri, kullanıcıya söylendi):** gövdenin boyuyla aynıysa kabul edilsin, farklıysa bugünkü hata kalsın.
