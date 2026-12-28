@@ -26,6 +26,8 @@ struct HttpServerState {
     size_t connectionLimit = 0;
     HttpLimits limits;
     bool streamBodies = false;  // `accept` returns after the header section
+    void *tlsContext = nullptr; // of an HTTPS server (tls_transport.h)
+    ~HttpServerState();
     size_t openConnections = 0; // in the runtime: a handler that panics cannot forget to count
     bool closed = false;
     std::unordered_set<int64_t> reading; // connections that wait for (the rest of) a request

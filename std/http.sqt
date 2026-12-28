@@ -30,6 +30,7 @@ bool httpRequest(exchange : long, texts : string[], body : byte[]) : rt_http_req
 long httpReply(exchange : long, status : int, fields : string[], body : byte[], why : byte[])
     : rt_http_reply from "runtime";
 void httpClose(server : long) : rt_http_close from "runtime";
+bool httpServerTls(server : long, context : long) : rt_http_tls_serve from "runtime";
 
 // One field of a request or a response. The names of a request are in lower case.
 export struct HttpHeader {
@@ -90,7 +91,9 @@ void httpAcceptConnections(server : long) {
 // `requestTimeout`: ms a request may take as a whole (30000); with `streamBodies` also the longest
 // wait of one `read`. `idleTimeout`: ms a kept connection may stay quiet (60000).
 // `maxConnections`: open at once (1024). `streamBodies`: `accept` returns as soon as the header
-// section is there and the body is read with `exchange.read(max)`.
+// section is there and the body is read with `exchange.read(max)`. `certificate` and `key`: the
+// PEM text of the server's certificate (followed by the ones between it and its issuer) and of its
+// private key; with both the server speaks HTTPS only, TLS 1.2 or newer.
 export struct HttpServerOptions {
     maxBody : opt<int>;
     maxHeaderBytes : opt<int>;
@@ -98,6 +101,8 @@ export struct HttpServerOptions {
     idleTimeout : opt<int>;
     maxConnections : opt<int>;
     streamBodies : opt<bool>;
+    certificate : opt<byte[]>;
+    key : opt<byte[]>;
 }
 
 Result<long> httpSetting(name : string, value : opt<int>, least : int) {
@@ -112,7 +117,9 @@ Result<long> httpSetting(name : string, value : opt<int>, least : int) {
     return number as long;
 }
 
-Result<HttpServer> httpStartServer(address : string, port : int, options : HttpServerOptions) {
+// `context` is the `SSL_CTX` of an HTTPS server, 0 for plain HTTP.
+Result<HttpServer> httpStartServer(address : string, port : int, options : HttpServerOptions,
+                                   context : long) {
     let stream : long = 0;
     if (options.streamBodies ?? false) {
         stream = 1;
@@ -127,6 +134,10 @@ Result<HttpServer> httpStartServer(address : string, port : int, options : HttpS
     if (id < 0) {
         return __systemError(why as string);
     }
+    if (context != 0 && !httpServerTls(id, context)) {
+        httpClose(id);
+        return Error("the functions of OpenSSL cannot be found", ErrorType.Unsupported);
+    }
     spawn httpAcceptConnections(id);
     let server : HttpServer = {id = id, port = httpPort(id)};
     httpOwnServer([server]);
@@ -138,12 +149,28 @@ Result<HttpServer> httpStartServer(address : string, port : int, options : HttpS
 // connection is closed after 60 s; at most 1024 connections are open at once.
 export Result<HttpServer> httpListen(address : string, port : int) {
     let options : HttpServerOptions = {};
-    return httpListen(address, port, options);
+    let server : HttpServer = httpStartServer(address, port, options, 0) catch e {
+        return Error("httpListen \"" + address + "\": " + e.message, e);
+    };
+    return server;
 }
 
-// `httpListen` with other limits.
+// The server of a certificate, or a plain one when the options name none. The only way to TLS:
+// a program that calls only the other `httpListen` gets nothing of OpenSSL.
+Result<HttpServer> httpStartWith(address : string, port : int, options : HttpServerOptions) {
+    let context : long = httpTlsServerContext(options.certificate, options.key)?;
+    let server : HttpServer = httpStartServer(address, port, options, context) catch e {
+        if (context != 0) {
+            SSL_CTX_free(context);
+        }
+        return e;
+    };
+    return server;
+}
+
+// `httpListen` with other limits, or for HTTPS.
 export Result<HttpServer> httpListen(address : string, port : int, options : HttpServerOptions) {
-    let server : HttpServer = httpStartServer(address, port, options) catch e {
+    let server : HttpServer = httpStartWith(address, port, options) catch e {
         return Error("httpListen \"" + address + "\": " + e.message, e);
     };
     return server;
@@ -513,8 +540,31 @@ extern optional "libssl.so.3", "libssl.so.4" as httpTlsLibrary {
     c_long SSL_get_verify_result(session : HttpSsl);
     string X509_verify_cert_error_string(code : c_long);
 
+    // certificates and keys given as PEM text; `callback` is always NULL, and `password` is given
+    // so that OpenSSL never asks for one on the terminal
+    long PEM_read_bio_X509(memory : long, result : long, callback : long, password : string);
+    long PEM_read_bio_PrivateKey(memory : long, result : long, callback : long,
+                                 password : string);
+    int BIO_free(memory : long);
+    void X509_free(certificate : long);
+    void EVP_PKEY_free(key : long);
+    long SSL_CTX_get_cert_store(context : long);
+    int X509_STORE_add_cert(store : long, certificate : long);
+
+    // of a server; the functions below `SSL_CTX_check_private_key` are called by the runtime
+    // (src/runtime/tls_transport.cpp)
+    long TLS_server_method();
+    int SSL_CTX_use_certificate(context : long, certificate : long);
+    int SSL_CTX_use_PrivateKey(context : long, key : long);
+    int SSL_CTX_check_private_key(context : long);
+    void SSL_CTX_set_alpn_select_cb(context : long, callback : long, argument : long);
+    void SSL_set_accept_state(session : HttpSsl);
+    int SSL_shutdown(session : HttpSsl);
+    int SSL_is_init_finished(session : HttpSsl);
+
     void ERR_clear_error();
     c_ulong ERR_get_error();
+    c_ulong ERR_peek_last_error();
     void ERR_error_string_n(code : c_ulong, buffer : byte[], length : size_t);
 }
 
@@ -585,8 +635,62 @@ Result<bool> httpTlsTrustSystem(context : long) {
     return false;
 }
 
-// TLS 1.2 or newer, and the server's certificate is always checked.
-Result<void> httpTlsRules(context : long, certificates : opt<string>) {
+// The certificates in PEM text, at least one, as `X509` pointers that the caller frees. `what`
+// names the text in the error; nothing of its content is ever put there.
+Result<long[]> httpPemCertificates(text : byte[], what : string) {
+    let certificates : long[] = [];
+    if (!text.isEmpty()) {
+        let memory : long = BIO_new(BIO_s_mem());
+        BIO_write(memory, text, text.length);
+        let broken : bool = false;
+        while (true) {
+            ERR_clear_error();
+            let certificate : long = PEM_read_bio_X509(memory, 0, 0, "");
+            let code : ulong = ERR_peek_last_error();
+            if (certificate == 0) {
+                // PEM_R_NO_START_LINE: there is no further one
+                broken = code as long % 8388608 != 108;
+                break;
+            }
+            certificates.push(certificate);
+        }
+        ERR_clear_error();
+        BIO_free(memory);
+        if (broken) {
+            httpFreeCertificates(certificates);
+            return Error(what + " is not a certificate in PEM form", ErrorType.InvalidArgument);
+        }
+    }
+    if (certificates.isEmpty()) {
+        return Error(what + " holds no certificate in PEM form", ErrorType.InvalidArgument);
+    }
+    return certificates;
+}
+
+void httpFreeCertificates(certificates : long[]) {
+    for (const certificate : long in certificates) {
+        X509_free(certificate);
+    }
+}
+
+// Adds the certificates of PEM text to what `context` trusts.
+Result<void> httpTlsTrust(context : long, text : byte[]) {
+    let certificates : long[] = httpPemCertificates(text, "`certificates`")?;
+    let store : long = SSL_CTX_get_cert_store(context);
+    let added : bool = true;
+    for (const certificate : long in certificates) {
+        added = X509_STORE_add_cert(store, certificate) == 1 && added;
+    }
+    ERR_clear_error();
+    httpFreeCertificates(certificates);
+    if (!added) {
+        return Error("`certificates` cannot be trusted", ErrorType.InvalidArgument);
+    }
+    return;
+}
+
+// TLS 1.2 or newer, no renegotiation.
+Result<void> httpTlsProtocol(context : long) {
     ERR_clear_error();
     // SSL_CTRL_SET_MIN_PROTO_VERSION, TLS1_2_VERSION
     if (SSL_CTX_ctrl(context, 123, 771, 0) != 1) {
@@ -594,17 +698,17 @@ Result<void> httpTlsRules(context : long, certificates : opt<string>) {
     }
     // SSL_OP_NO_RENEGOTIATION
     SSL_CTX_set_options(context, 1073741824 as ulong);
+    return;
+}
+
+// What a client asks of a server: its certificate is always checked.
+Result<void> httpTlsRules(context : long, certificates : opt<byte[]>) {
+    httpTlsProtocol(context)?;
     // SSL_VERIFY_PEER
     SSL_CTX_set_verify(context, 1, 0);
     let trusted : bool = httpTlsTrustSystem(context)?;
     if (certificates != null) {
-        let extra : string = certificates ?? "";
-        ERR_clear_error();
-        if (!isFile(extra) || SSL_CTX_load_verify_locations(context, extra, null) != 1) {
-            ERR_clear_error();
-            return Error("cannot read certificates from \"" + extra + "\" (a PEM file)",
-                         ErrorType.InvalidArgument);
-        }
+        httpTlsTrust(context, certificates)?;
     } else if (!trusted) {
         return Error("no trusted certificates found on this system; set SSL_CERT_FILE to a " +
                      "PEM file of them", ErrorType.NotFound);
@@ -612,7 +716,80 @@ Result<void> httpTlsRules(context : long, certificates : opt<string>) {
     return;
 }
 
-Result<long> httpTlsNewContext(certificates : opt<string>) {
+// The certificate of a server and the ones that follow it in the text.
+Result<void> httpTlsUseCertificates(context : long, text : byte[]) {
+    let certificates : long[] = httpPemCertificates(text, "`certificate`")?;
+    ERR_clear_error();
+    let used : bool = SSL_CTX_use_certificate(context, certificates[0]) == 1;
+    X509_free(certificates[0]);
+    for (let i : int = 1; i < certificates.length; i += 1) {
+        // SSL_CTRL_CHAIN_CERT, which takes the certificate over when it succeeds
+        if (SSL_CTX_ctrl(context, 89, 0, certificates[i]) != 1) {
+            X509_free(certificates[i]);
+            used = false;
+        }
+    }
+    if (!used) {
+        return httpTlsError("`certificate` cannot be used");
+    }
+    return;
+}
+
+Result<void> httpTlsUseKey(context : long, text : byte[]) {
+    let key : long = 0;
+    if (!text.isEmpty()) {
+        let memory : long = BIO_new(BIO_s_mem());
+        BIO_write(memory, text, text.length);
+        key = PEM_read_bio_PrivateKey(memory, 0, 0, "");
+        ERR_clear_error();
+        BIO_free(memory);
+    }
+    if (key == 0) {
+        return Error("`key` is not a private key in PEM form without a password",
+                     ErrorType.InvalidArgument);
+    }
+    let fits : bool = SSL_CTX_use_PrivateKey(context, key) == 1
+        && SSL_CTX_check_private_key(context) == 1;
+    ERR_clear_error();
+    EVP_PKEY_free(key);
+    if (!fits) {
+        return Error("`key` is not the key of `certificate`", ErrorType.InvalidArgument);
+    }
+    return;
+}
+
+// The `SSL_CTX` of a server; 0 when neither is given. The server that takes it frees it.
+Result<long> httpTlsServerContext(certificate : opt<byte[]>, key : opt<byte[]>) {
+    if (certificate == null && key == null) {
+        return 0 as long;
+    }
+    let chain : byte[] = certificate else {
+        return Error("`key` is given without `certificate`", ErrorType.InvalidArgument);
+    };
+    let secret : byte[] = key else {
+        return Error("`certificate` is given without `key`", ErrorType.InvalidArgument);
+    };
+    httpTlsLibrary.load()?;
+    ERR_clear_error();
+    let context : long = SSL_CTX_new(TLS_server_method());
+    if (context == 0) {
+        return httpTlsError("SSL_CTX_new");
+    }
+    httpTlsServerRules(context, chain, secret) catch e {
+        SSL_CTX_free(context);
+        return e;
+    };
+    return context;
+}
+
+Result<void> httpTlsServerRules(context : long, certificate : byte[], key : byte[]) {
+    httpTlsProtocol(context)?;
+    httpTlsUseCertificates(context, certificate)?;
+    httpTlsUseKey(context, key)?;
+    return;
+}
+
+Result<long> httpTlsNewContext(certificates : opt<byte[]>) {
     ERR_clear_error();
     let context : long = SSL_CTX_new(TLS_client_method());
     if (context == 0) {
@@ -682,7 +859,7 @@ Result<void> httpTlsExpect(session : HttpSsl, host : string) {
 
 // The context of a request: the one kept for all requests, or one of its own for `certificates`
 // (`SSL_CTX_free` after `SSL_new`: the session holds it).
-Result<long> httpTlsContext(certificates : opt<string>) {
+Result<long> httpTlsContext(certificates : opt<byte[]>) {
     if (certificates != null) {
         return httpTlsNewContext(certificates);
     }
@@ -699,7 +876,7 @@ Result<long> httpTlsContext(certificates : opt<string>) {
 }
 
 // A session over two memory buffers that expects `host`.
-Result<HttpSsl> httpTlsSession(host : string, certificates : opt<string>) {
+Result<HttpSsl> httpTlsSession(host : string, certificates : opt<byte[]>) {
     httpTlsLibrary.load()?;
     let context : long = httpTlsContext(certificates)?;
     ERR_clear_error();
@@ -999,7 +1176,7 @@ void httpAbandon(response : long) : rt_http_client_abandon from "runtime";
 // library and must not be among `headers`. `timeout` is in milliseconds (30000) and `maxRedirects`
 // (5) says how many redirects are followed; 0 gives the redirect back as it is. `maxBody` (16 MiB)
 // bounds the body that `httpFetch` collects. Over HTTPS the server's certificate is always
-// checked; `certificates` names a PEM file of further certificates to trust, for a server with a
+// checked; `certificates` is the PEM text of further certificates to trust, for a server with a
 // certificate of its own.
 export struct HttpFetch {
     url : string;
@@ -1009,7 +1186,7 @@ export struct HttpFetch {
     timeout : opt<int>;
     maxRedirects : opt<int>;
     maxBody : opt<int>;
-    certificates : opt<string>;
+    certificates : opt<byte[]>;
 }
 
 // A response whose body is still to be read; `url` is the address after the redirects.
@@ -1029,7 +1206,7 @@ struct HttpOutgoing {
     method : string;
     headers : HttpHeader[];
     body : byte[];
-    certificates : opt<string>;
+    certificates : opt<byte[]>;
 }
 
 bool httpIsToken(text : string) {

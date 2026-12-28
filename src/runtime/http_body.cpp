@@ -128,6 +128,7 @@ int64_t httpBodyClose(int64_t id, std::string &why) {
             why = failedBecause(kErrorArgument,
                                 "only " + std::to_string(body.written) + " of the declared " +
                                     std::to_string(body.framing) + " bytes were written");
+            netSpoil(exchange.connection);
             netCloseConnection(exchange.connection);
             return -1;
         }

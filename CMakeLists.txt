@@ -487,6 +487,9 @@ if(Python3_FOUND)
     # HTTPS of the client against TLS servers on 127.0.0.1; 77 without libssl or the openssl command
     add_test(NAME https COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/https.py" $<TARGET_FILE:saqut>)
     set_tests_properties(https PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+    # the HTTPS server, driven by Python's ssl; the same skip
+    add_test(NAME https-server COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/https_server.py" $<TARGET_FILE:saqut>)
+    set_tests_properties(https-server PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
     # raw mode and the terminal size over a pseudo-terminal, under run and ahead of time
     add_test(NAME terminal COMMAND ${Python3_EXECUTABLE} -I "${CMAKE_CURRENT_SOURCE_DIR}/tests/terminal.py" $<TARGET_FILE:saqut>)
     set_tests_properties(terminal PROPERTIES TIMEOUT 600)

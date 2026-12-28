@@ -601,6 +601,8 @@ MUTATIONS+=" $(seq 1331 1334) $(seq 1336 1343)"
 MUTATIONS+=" 1431 1432 1433 1434 1435 1436 1437 1438 1439 1453"
 MUTATIONS+=" $(seq 1440 1451)"
 MUTATIONS+=" $(seq 1376 1381)"
+# HTTPS server (tests/https_server.py, ctest https-server): 1382 ALPN, 1383 a cut off response
+MUTATIONS+=" 1382 1383"
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 [ -z "${ONLY:-}" ] || MUTATIONS=$ONLY # ONLY="0 2": just these

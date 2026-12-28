@@ -7,6 +7,7 @@
 #include "runtime/net.h"
 #include "runtime/resources.h"
 #include "runtime/scheduler.h"
+#include "runtime/tls_transport.h"
 #include "runtime/watcher.h"
 #include "support/CompilerMutation.h"
 
@@ -22,6 +23,11 @@ HttpTable &httpTable() {
 }
 
 int64_t httpDeadline(int milliseconds) { return nowNanos() + milliseconds * 1000000ll; }
+
+HttpServerState::~HttpServerState() {
+    if (tlsContext)
+        tlsReleaseContext(tlsContext); // the sessions of open connections hold it
+}
 
 void HttpConnection::closed() {
     std::lock_guard<std::mutex> lock(httpTable().lock);
@@ -71,6 +77,14 @@ bool adopt(const std::shared_ptr<HttpServerState> &server, int64_t id) {
     connection->server = server;
     connection->parser.setLimits(server->limits);
     connection->id = id;
+    if (server->tlsContext) { // nothing has been read yet
+        std::shared_ptr<Transport> transport = tlsServerTransport(server->tlsContext);
+        if (!transport) {
+            netCloseConnection(id);
+            return false;
+        }
+        netSetTransport(id, std::move(transport));
+    }
     if (!netAttach(id, connection))
         return true; // closed already: its reader finds nothing
     bool closed;
@@ -125,6 +139,18 @@ int httpPort(int64_t id) {
     std::lock_guard<std::mutex> lock(httpTable().lock);
     auto server = httpTable().server(id);
     return server ? server->port : 0;
+}
+
+bool httpServeTls(int64_t id, void *context) {
+    if (!tlsBind())
+        return false;
+    std::lock_guard<std::mutex> lock(httpTable().lock);
+    auto server = httpTable().server(id);
+    if (!server)
+        return false;
+    tlsPrepareServer(context);
+    server->tlsContext = context;
+    return true;
 }
 
 int64_t httpNextConnection(int64_t id) {

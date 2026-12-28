@@ -19,6 +19,9 @@ using HttpFields = std::vector<std::pair<std::string, std::string>>;
 int64_t httpOpen(const std::string &address, int port, const std::vector<int64_t> &settings,
                  std::string &why);
 int httpPort(int64_t server);
+// From here on the server speaks TLS with this `SSL_CTX`, which it frees when it is gone; false:
+// OpenSSL's functions cannot be found. Before the first connection is taken.
+bool httpServeTls(int64_t server, void *context);
 // Waits for the next connection, and for room below the connection limit; 0: the server closed.
 int64_t httpNextConnection(int64_t server);
 // Reads one request from the connection: queues it, or answers the error and closes.

@@ -762,7 +762,7 @@ def main():
         # a program that fetches may be given an https:// address: `build` says what that needs
         check("build of the client",
               (0, b"optional at run time: libssl.so.3 or libssl.so.4, with the libcrypto of the "
-                  b"same OpenSSL (only for https:// addresses)\n"),
+                  b"same OpenSSL (only for HTTPS)\n"),
               (built.returncode, built.stderr))
         stream = work / "stream.sqt"
         stream.write_text(http_stream.SERVER)

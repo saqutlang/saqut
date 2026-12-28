@@ -7,6 +7,7 @@
 #include "runtime/http_response.h"
 #include "runtime/http_state.h"
 #include "runtime/net.h"
+#include "runtime/net_table.h"
 #include "runtime/resources.h"
 #include "runtime/scheduler.h"
 #include "runtime/watcher.h"
@@ -63,6 +64,7 @@ bool httpReadUntil(int64_t connection, int64_t deadline, std::string &data) {
 
 void httpExpireExchange(int64_t exchange) {
     int64_t connection;
+    bool started = false;
     {
         std::lock_guard<std::mutex> lock(httpTable().lock);
         auto found = httpTable().exchanges.find(exchange);
@@ -75,9 +77,12 @@ void httpExpireExchange(int64_t exchange) {
                 return;
             connection = body->second.exchange.connection;
             httpTable().bodies.erase(body);
+            started = true;
         }
     }
     resourceForget(httpAbandon, exchange);
+    if (started)
+        netSpoil(connection);
     netCloseConnection(connection);
 }
 
