@@ -194,14 +194,27 @@ void checkMeasurements(const Run &run, TestReport &report) {
 #endif
 }
 
-bool sameOutput(const std::string &out, const SqtExpectations &expected, bool several) {
+// Empty when the output is the expected one, else where and how it first differs.
+std::string outputDifference(const std::string &out, const SqtExpectations &expected,
+                             bool several) {
     std::vector<std::string> got = splitLines(out), wanted = expected.output;
     bool sorted = expected.kernelOrder || (several && expected.anyOrder);
     if (sorted) {
         std::sort(got.begin(), got.end());
         std::sort(wanted.begin(), wanted.end());
     }
-    return got == wanted;
+    if (got == wanted)
+        return "";
+    size_t at = 0;
+    while (at < got.size() && at < wanted.size() && got[at] == wanted[at])
+        ++at;
+    auto line = [at](const std::vector<std::string> &lines) {
+        return at < lines.size() ? lines[at].substr(0, 300) : std::string("<no more lines>");
+    };
+    return std::string(sorted ? "lines compared sorted; " : "") + "first different line: " +
+           std::to_string(at + 1) + " (" + std::to_string(wanted.size()) + " expected, " +
+           std::to_string(got.size()) + " printed)\n         expected: " + line(wanted) +
+           "\n         got:      " + line(got);
 }
 
 void checkExitAndOutput(const Run &run, TestReport &report) {
@@ -215,9 +228,10 @@ void checkExitAndOutput(const Run &run, TestReport &report) {
                  "expected " + std::to_string(expectedCode) + ", got " +
                      std::to_string(result.code) + "; stderr: " + result.err.substr(0, 300));
     // a panic ends the program, but what it printed before must match too
-    if (expected.errors.empty())
-        report.check(sameOutput(result.out, expected, run.workers > 1), run.name + ": output",
-                     "got: " + result.out.substr(0, 300));
+    if (expected.errors.empty()) {
+        std::string difference = outputDifference(result.out, expected, run.workers > 1);
+        report.check(difference.empty(), run.name + ": output", difference);
+    }
 }
 
 void checkPanic(const Run &run, TestReport &report) {
@@ -290,6 +304,7 @@ void checkRun(const fs::path &path, const SqtExpectations &expected,
 // Every way one program runs.
 void testProgram(const fs::path &path, const backend::JitOptions &options, TestReport &report) {
     std::string name = path.filename().string(), text;
+    const int failedBefore = report.failures;
     readFile(path.string(), text);
     SqtExpectations expected = readSqtExpectations(text);
     rt::setPreemptDisabled(expected.preemptOff); // before any compilation of this program
@@ -320,6 +335,9 @@ void testProgram(const fs::path &path, const backend::JitOptions &options, TestR
 int sqtTests(const backend::JitOptions &options, size_t part, size_t parts, const char *only) {
     TestReport report{"sqt: "};
     registerProbePrimitive();
+    if (report.failures != failedBefore)
+        std::printf("         rerun: ./build/saqut-tests sqt %s\n",
+                    path.filename().string().c_str());
     std::vector<fs::path> files = listFiles(fs::path(SAQUT_SOURCE_DIR) / "tests" / "sqt", ".sqt");
     size_t programs = 0;
     // a name, or SAQUT_SQT_ONLY=text: only the programs whose file name has it (one feature, one
