@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.dont_write_bytecode = True
 from https import CA_CONFIG, make_ca, make_certificates, openssl  # noqa: E402,F401
 
 FAILURES = []
