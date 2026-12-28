@@ -348,6 +348,13 @@
 # 960 `atan2` swaps its arguments                    961 every run has the same seed (tests/sqt_cli.sh)
 # 962 the methods of a std class are not roots of what is compiled (a crash of the compiler)
 # 963 a large `secureBytes` answer is zeros
+# usage: scripts/compiler_mutation.sh explain N   what mutation N breaks and which test catches it
+explain=
+if [ "${1:-}" = explain ]; then
+  explain=${2:?usage: scripts/compiler_mutation.sh explain N}
+  [[ $explain =~ ^[1-9][0-9]*$ ]] || { echo "explain: '$explain' is not a mutation number" >&2; exit 2; }
+  set --
+fi
 SQ=${1:-build-mutation/saqut}
 SQ_ASAN=${2:-build-asan-mutation/saqut}
 SQ_TSAN=${3:-build-tsan-mutation/saqut}
@@ -610,6 +617,28 @@ MUTATIONS+=" $(seq 1454 1457)"
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 [ -z "${ONLY:-}" ] || MUTATIONS=$ONLY # ONLY="0 2": just these
+# explain N: print the description; the loop below then prints the test it would run, and stops
+if [ -n "$explain" ]; then
+  [ -z "${ONLY:-}" ] || { echo "explain: unset ONLY" >&2; exit 2; }
+  tsan_only=
+  if [[ " $(echo $MUTATIONS) " != *" $explain "* ]]; then
+    case $explain in
+      194|233|276) tsan_only=yes ;;
+      *) echo "explain: mutation $explain is not in the list of this script" >&2; exit 2 ;;
+    esac
+  fi
+  # the entry of the header list (and its indented continuation lines); two entries may share a line
+  awk -v n="$explain" '
+    !/^#/ { entry = 0; next }
+    $0 ~ ("(^# *|  |: )" n " ") { print; entry = 1; next }
+    entry && /^#     / { print; next }
+    { entry = 0 }' "$0"
+  if [ -n "$tsan_only" ]; then
+    echo "caught by: a ThreadSanitizer build only, see the TSan loop at the end of this script"
+    exit 0
+  fi
+  MUTATIONS=$explain SHARD=1/1
+fi
 # A process of a run that holds more than this is killed alone; the suite goes on and reports it.
 memory_limit_kb=$((${MUTATION_MEMORY_MB:-6144} * 1024))
 status=0
@@ -752,6 +781,13 @@ for n in $MUTATIONS; do
   # runtime has no mutations; these parts go through `run`.
   part=
   case $n in 98[6-9]|99[01]) part=client ;; 992|99[4-6]) part=stream ;; esac
+  if [ -n "$explain" ]; then
+    echo "caught by: SAQUT_COMPILER_MUTATE=$n $binary${suite:+ $suite}${part:+ $part}"
+    case $n in 228) echo "  and, if the suite stays green: tests/sqt/thread_move_cyclic_type.sqt with 2 workers, 20 times" ;; esac
+    case $n in 194|233|276) echo "  only a ThreadSanitizer build sees it: see the TSan loop at the end of this script" ;; esac
+    echo "run it:    ONLY=\"0 $n\" scripts/compiler_mutation.sh build-mutation/saqut build-asan-mutation/saqut"
+    exit 0
+  fi
   # a missing binary would look like a crash, and a crash counts as caught
   missing=
   for needed in "$saqut" "$binary"; do [ -x "$needed" ] || missing=$needed; done

@@ -2,6 +2,15 @@
 // compiler (scripts/compiler_mutation.sh). The sqt tests must catch every mutation. Exists only in
 // -DSAQUT_MUTATION_TESTS=ON builds; the normal binary has no code and no getenv (always 0).
 // The numbers are described in scripts/compiler_mutation.sh (same pattern as FrontendMutation.h).
+//
+// Reading the code: compilerMutation() is the constant 0 in a normal build. So `!= N` is always
+// true, and a branch behind `== N` does not exist. Only the rule around it is the program.
+//
+// What number N is and which test catches it:  scripts/compiler_mutation.sh explain N
+// Running one mutation (0 is the control, which must be clean):
+//   cmake -S . -B build-mutation -G Ninja -DCMAKE_BUILD_TYPE=Release -DSAQUT_MUTATION_TESTS=ON
+//   cmake --build build-mutation --target saqut saqut-tests
+//   ONLY="0 N" scripts/compiler_mutation.sh build-mutation/saqut
 #pragma once
 
 #ifdef SAQUT_MUTATION_TESTS
