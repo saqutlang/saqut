@@ -166,6 +166,7 @@ function activate(context) {
 }
 
 function deactivate() {
+  lab.deactivate();
   queue = queue.then(stopClient);
   return queue;
 }

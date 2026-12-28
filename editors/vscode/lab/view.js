@@ -297,7 +297,7 @@
       !waited ? make('p', { class: 'hint' }, 'No thread waited.')
         : track('Threads waiting (average)', { value: waiting, label: `top ${waiting}` },
         [...seen.map(([, kind, label]) => [kind, label]),
-          ...(otherSeen ? [['other', 'Other']] : [])],
+          ...(otherSeen ? [['other', 'Input and other']] : [])],
         list, end, (part) => [...WAITS.map(([name, kind]) => [kind, part.waits[name] || 0]),
           ['other', others(part)]]),
     ];

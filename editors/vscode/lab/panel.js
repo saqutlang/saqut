@@ -18,6 +18,8 @@ let sessions = 0;
 // Labels above the functions: fsPath -> [{line, calls, totalMs}]
 const labels = new Map();
 const labelsChanged = new vscode.EventEmitter();
+// Text reports shown read-only: nothing asks to save them. uri -> text
+const reports = new Map();
 
 function tooOld(command, directory) {
   return new Promise((resolve) => {
@@ -213,9 +215,11 @@ class Session {
     else if (message.type === 'again') await vscode.commands.executeCommand('saqut.measure',
       vscode.Uri.file(this.file), this.column);
     else if (message.type === 'report' && fs.existsSync(this.report)) {
-      const document = await vscode.workspace.openTextDocument(
-        { content: fs.readFileSync(this.report, 'utf8'), language: 'plaintext' });
-      await vscode.window.showTextDocument(document, { viewColumn: this.column });
+      const uri = vscode.Uri.from({ scheme: 'saqut-lab', query: this.id,
+        path: `/${path.basename(this.file)} report.txt` });
+      reports.set(uri.toString(), fs.readFileSync(this.report, 'utf8'));
+      await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri),
+        { viewColumn: this.column });
     }
   }
 
@@ -294,8 +298,8 @@ async function measure(context, executableOrExplain, uri, column) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'saqut-lab-view-'));
   if (await tooOld(command, directory)) {
     fs.rmSync(directory, { recursive: true, force: true });
-    vscode.window.showErrorMessage(`saQut: "${command}" is too old to measure in the laboratory ` +
-      '(it has no `lab --live`). Build a newer saqut or change "saqut.path".');
+    vscode.window.showErrorMessage('saQut: this saqut is too old to measure (it has no ' +
+      `\`lab --live\`). Build a newer one or change "saqut.path" (now "${command}").`);
     return;
   }
   if (session) await session.close();
@@ -324,6 +328,8 @@ function register(context, executableOrExplain) {
       labels.clear();
       labelsChanged.fire();
     }),
+    vscode.workspace.registerTextDocumentContentProvider('saqut-lab',
+      { provideTextDocumentContent: (uri) => reports.get(uri.toString()) || '' }),
     vscode.languages.registerCodeLensProvider({ scheme: 'file', language: 'saqut' }, lensProvider),
     // the numbers belong to the text that was measured
     vscode.workspace.onDidChangeTextDocument((event) => {
@@ -334,4 +340,11 @@ function register(context, executableOrExplain) {
     { dispose: () => session && session.dispose() });
 }
 
-module.exports = { register, labels };
+// The window is closing: there is no time to wait for the process to write its report.
+function deactivate() {
+  if (!session) return;
+  session.stop();
+  fs.rmSync(session.directory, { recursive: true, force: true });
+}
+
+module.exports = { register, deactivate };

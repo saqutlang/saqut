@@ -21,6 +21,14 @@ editors/vscode/build.sh --test      # önce testler
 
 ## Komutlar ve ayar
 - `saQut: Run File` (başlık çubuğundaki ▷): dosyayı kaydeder ve terminalde `saqut <dosya>` koşar.
+- `saQut: Measure in Laboratory` (başlık çubuğundaki deney şişesi): dosyayı kaydeder, `saqut lab
+  <dosya> --live` ile koşar ve yan sütunda paneli açar: süre, thread, bellek; zaman şeridi (bellek,
+  işçiler, bekleyen thread'ler); alev grafiği (tıklayınca yakınlaşır ve satırı açar; ok tuşları,
+  Enter, Escape); kanal, mutex ve C çağrısı tabloları. Programın çıktısı ve girdisi terminaldedir.
+  "Stop" ya da paneli kapatmak süreci durdurur. Ölçüm bitince fonksiyonların üstünde
+  "N calls, X ms" yazar; dosya değişince ya da `saQut: Clear Measurement Labels` ile gider.
+  Sınırlar: çağıranın içine gömülen (inline) fonksiyon grafikte ve satır üstünde görünmez
+  ("Text Report" sayar); mutex'ler tek tek değil, kilidi alan fonksiyona göre listelenir.
 - `saQut: Restart Language Server`: `saqut`'u yeniden derledikten sonra.
 - `saqut.path`: çalıştırılacak ikili: mutlak yol, açılan klasöre göre yol (`./build/saqut`; bu repoda
   `.vscode/settings.json` böyle ayarlı) ya da PATH'teki ad (varsayılan: `saqut`).
@@ -55,7 +63,7 @@ Standart kütüphane dosyaları diskte yoktur; `saqut-std:/array.sqt` gibi salt 
 Renkleri ezmek için kendi `editor.tokenColorCustomizations` ayarına aynı scope'lar yazılır.
 
 ## Test
-`cd test && npm install && node tokenize.js` (renklendirme), `node test/extension.js` (eklenti): seçili satırlarda scope doğrular, `pseudo/`, `std/`, `tests/sqt/` altındaki tüm `.sqt` dosyalarını tokenize eder.
+`cd test && npm install && node tokenize.js` (renklendirme), `node test/extension.js` (eklenti), `node test/lab.js` (laboratuvar verisi): seçili satırlarda scope doğrular, `pseudo/`, `std/`, `tests/sqt/` altındaki tüm `.sqt` dosyalarını tokenize eder.
 `node test/vscode.js` (`build.sh --test` de koşar): kurulu `code` ile penceresiz ve geçici profilde tanı, tanım, tamamlama, otomatik import, imza yardımı, Run File ve F5'i dener; `saqut` için `SAQUT_UNDER_TEST`, yoksa `build-release/saqut`.
 
 ## Bilinen eksikler

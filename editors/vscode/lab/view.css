@@ -1,5 +1,7 @@
 /* Every colour is a theme variable: light, dark and high contrast. */
 body {
+  /* charts.orange is see-through in some themes */
+  --orange: color-mix(in srgb, var(--vscode-charts-red) 55%, var(--vscode-charts-yellow));
   margin: 0;
   padding: 0 12px 24px;
   color: var(--vscode-foreground);
@@ -33,7 +35,7 @@ button:focus-visible, th:focus-visible, .frame:focus-visible, .chart:focus-visib
 .status.finished { border-color: var(--vscode-charts-green); }
 .status.stopped { border-color: var(--vscode-charts-yellow); }
 .status.error { border-color: var(--vscode-errorForeground); color: var(--vscode-errorForeground); }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
 .card { border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; min-width: 0; }
 .label, .more, .note, .hint, .empty { color: var(--vscode-descriptionForeground); }
 .value { font-size: 1.6em; font-variant-numeric: tabular-nums; }
@@ -59,7 +61,7 @@ button:focus-visible, th:focus-visible, .frame:focus-visible, .chart:focus-visib
 .frame:hover { border-color: var(--vscode-editor-foreground); }
 .frame.ancestor { opacity: 0.65; }
 .std { --c: var(--vscode-charts-green); }
-.c { --c: var(--vscode-charts-orange); }
+.c { --c: var(--orange); }
 .wait { --c: var(--vscode-charts-yellow); }
 .runtime { --c: var(--vscode-charts-purple); }
 .thread, .root { --c: var(--vscode-charts-lines); }
@@ -75,7 +77,7 @@ button:focus-visible, th:focus-visible, .frame:focus-visible, .chart:focus-visib
   border: 1px solid var(--line, transparent);
 }
 .swatch.std { --c: var(--vscode-charts-green); }
-.swatch.c { --c: var(--vscode-charts-orange); }
+.swatch.c { --c: var(--orange); }
 .swatch.wait { --c: var(--vscode-charts-yellow); }
 .swatch.runtime { --c: var(--vscode-charts-purple); }
 .swatch.thread { --c: var(--vscode-charts-lines); }
@@ -97,7 +99,7 @@ button:focus-visible, th:focus-visible, .frame:focus-visible, .chart:focus-visib
 }
 .tip-row { display: flex; justify-content: space-between; gap: 16px; }
 .tip-row span:first-child { color: var(--vscode-descriptionForeground); white-space: nowrap; }
-.tip-row span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.tip-row span:last-child { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
 
 .chart { position: relative; }
 .track { margin-top: 8px; }
@@ -113,7 +115,7 @@ button:focus-visible, th:focus-visible, .frame:focus-visible, .chart:focus-visib
 .starved, .swatch.starved { --c: var(--vscode-charts-red); }
 .idle, .swatch.idle { --c: var(--vscode-charts-lines); }
 .receive, .swatch.receive { --c: var(--vscode-charts-yellow); }
-.send, .swatch.send { --c: var(--vscode-charts-orange); }
+.send, .swatch.send { --c: var(--orange); }
 .lock, .swatch.lock { --c: var(--vscode-charts-red); }
 .sleeping, .swatch.sleeping { --c: var(--vscode-charts-purple); }
 .join, .swatch.join { --c: var(--vscode-charts-lines); }

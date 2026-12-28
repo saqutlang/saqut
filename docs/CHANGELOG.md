@@ -8,6 +8,7 @@
 
 | Özellik | Örnek | Durum | Site: güncellenecek yer |
 |---|---|---|---|
+| VS Code: laboratuvar paneli | "saQut: Measure in Laboratory": alev grafiği, zaman şeridi, kanal/mutex/C tabloları, fonksiyon üstünde "N calls, X ms" | birleşmedi (lab-gorsel dalı) | editor-setup: bekliyor |
 | Editör: hover tipin içini gösterir | değişken, alan, değer üstünde struct, class, interface, enum gövdesi; `channel`, `mutex`, `atomic`, kısıt adları | birleşti (yerel) | editor |
 | Editör: yazarken tamamlama ve imza yardımı | eksik argüman, `Map<`, sınıf gövdesi, `extends`, `extern`; enum beklenen yerde `Color.Red`; imzada gerçek tipler | birleşti (yerel) | editor |
 | Debugger: `lock (m as v)` içinde enum adıyla görünür | eskiden `22`, artık `Color.Green` | birleşti (yerel) | anlatılmaz |
