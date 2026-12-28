@@ -65,6 +65,18 @@ std::vector<std::string> repairedTexts(std::string_view text, size_t offset) {
     return result;
 }
 
+std::string bareStatementText(std::string_view text, size_t offset) {
+    frontend::DiagnosticSink sink;
+    frontend::SourceFile file("completion", std::string(text.substr(0, offset)));
+    size_t start = 0;
+    for (const Token &token : frontend::lexAll(file, sink))
+        if (!token.isTrivia() && (token.text == ";" || token.text == "{" || token.text == "}"))
+            start = token.span.end;
+    std::string result =
+        std::string(text.substr(0, start)) + " " + std::string(compiler::kProbeName) + ";";
+    return result + "\n" + closers(result, true);
+}
+
 compiler::CheckedProgram checkWith(const compiler::CheckedProgram &original,
                                    const std::string &path, const std::string &replacement) {
     std::unordered_map<std::string, std::string> texts;
