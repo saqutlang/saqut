@@ -8,27 +8,27 @@
 
 | Özellik | Örnek | Durum | Site: güncellenecek yer |
 |---|---|---|---|
-| VS Code eklentisi: `/* */` yorumları yorum renginde | çok satırlı yorumun içi kod gibi renkleniyordu | dalda, birleşmedi | anlatılmaz |
-| `opt<T>` yereli `null` denetiminden ya da dolu atamadan sonra `T` sayılır (K-194); iki yeni uyarı | `if (e != null) { e.reply(h); }` | dalda, birleşmedi | optional (bu depoda yazıldı; site deposuna işlenecek) |
-| `defer` (K-192) | `defer db.close();`, `defer { … }`: blok nasıl bitirilirse bitsin, panic'te de çalışır | dalda, birleşmedi | errors (bu depoda yazıldı; site deposuna işlenecek) |
-| `saqut fmt` `share [1, 2]` ve `defer (f)()` arasındaki boşluğu korur | eskiden `share[1, 2]` | dalda, birleşmedi | anlatılmaz |
-| `static` fonksiyon ve `static const` (K-188) | `Color.black()`, `Color.max`, `Box<int>.empty()`; `private` kurucu artık kullanılabilir | dalda, birleşmedi | classes, coming-from (bu depoda yazıldı; site deposuna işlenecek) |
-| Kod biçimlendirici (K-187) | `saqut fmt app.sqt`, `saqut fmt klasör`, `saqut fmt --check`; editörde Format Document | dalda, birleşmedi | cli (yazıldı) |
-| `check` ve `build`: kullanılmayan kod uyarıları (K-186) | okunmayan yerel, kullanılmayan `import`, erişilemeyen kod; editörde soluk | dalda, birleşmedi | cli (yazıldı) |
-| `check` LLVM iyileştirmesine kadar derler; döngü notu (K-186) | `note: \`totals.step\` is read from memory again on every turn of this loop` | dalda, birleşmedi | cli (yazıldı) |
-| `saqut lint` (K-186) | `saqut lint app.sqt`, `saqut lint klasör` | dalda, birleşmedi | cli (yazıldı) |
-| HTTPS istemcisi (K-188) | `httpGet("https://…")`, `HttpFetch.certificates` (PEM içeriği, `byte[]`); sertifika hep denetlenir; paket `libssl.so.3` de taşır | dalda, birleşmedi | http, openssl (bu depoda yazıldı; site deposuna işlenecek) |
-| HTTPS sunucusu (K-197) | `HttpServerOptions.certificate` / `.key` (PEM içeriği); `httpListen` aynı | dalda, birleşmedi | http (bu depoda yazıldı; site deposuna işlenecek) |
-| Sunucu sertifikasını kapatmadan yenileme (K-199) | `server.setCertificate(certificate, key)` | dalda, birleşmedi | http (bu depoda yazıldı; site deposuna işlenecek) |
-| Green thread sayısı (K-199) | `threadCount()` (`thread` modülü) | dalda, birleşmedi | thread-module (bu depoda yazıldı; site deposuna işlenecek) |
-| Editör `opt<T>` ve `Result<T>` değerinde `T`'nin üyelerini de önerir; `check`'in hatası ipucu verir | `e.` yazınca `HttpExchange` üyeleri; değer önce `const value : T = e else { … };` ile alınır | dalda, birleşmedi | anlatılmadı |
-| `saqut <dosya>`, `run` ve `exec` uyarı basmaz (K-195) | ekranda yalnız program çıktısı, panic ve hata; `check` ve `build` uyarır | dalda, birleşmedi | cli, errors (depodaki sayfalar yazıldı; site deposuna işlenecek) |
-| Dil sunucusu çökünce nedenini yazar; yarım `export` bildirimi artık çökertmez (eklenti 0.2.6) | Output penceresinde sürüm, sinyal, işlenen istek, belge, imleç ve yığın izi; yalnız duran `true` satırı yok | dalda, birleşmedi | editor-setup: anlatılmadı |
-| `math`: `floor`, `ceil`, `round` `long` döndürür (K-196). **Eski kodu bozar** | `let d : double = floor(x)` derlenmez: `floor(x) as double`; `int` için `floor(x) as int` | dalda, birleşmedi | math (bu depoda yazıldı; site deposuna işlenecek) |
-| Editör gömülü üyelerde parametre adını ve tipini gösterir, altında bir satır açıklama | `byte[] create(length : int, value : byte)`, `void push(value : T)` | dalda, birleşmedi | anlatılmadı |
-| Hata ayıklayıcı: program çalışırken adım isteği hata kutusu çıkarmaz; `x.length` değerini gösterir, üstüne gelmek kutu çıkarmaz | `accept()` beklerken F10; `bitmap.length` | dalda, birleşmedi | anlatılmaz |
-| Değer atanmadan okunan değişkende ve alanda üyeler yine önerilir | `let h : HttpResponse; h.` (hata aynen kalır) | dalda, birleşmedi | anlatılmadı |
-| `buffer` yeniden yazıldı (K-198). **Eski kodu bozar** | `createBuffer(data)` verilen `byte[]` üstüne oturur; `b.writeInt(0, 7, true)`, `b.readInt(0, true)`; karşılıklar aşağıda | dalda, birleşmedi | buffer (bu depoda yazıldı; site deposuna işlenecek) |
+| VS Code eklentisi: `/* */` yorumları yorum renginde | çok satırlı yorumun içi kod gibi renkleniyordu | birleşti (yerel) | anlatılmaz |
+| `opt<T>` yereli `null` denetiminden ya da dolu atamadan sonra `T` sayılır (K-194); iki yeni uyarı | `if (e != null) { e.reply(h); }` | birleşti (yerel) | optional (yayında) |
+| `defer` (K-192) | `defer db.close();`, `defer { … }`: blok nasıl bitirilirse bitsin, panic'te de çalışır | birleşti (yerel) | errors (yayında) |
+| `saqut fmt` `share [1, 2]` ve `defer (f)()` arasındaki boşluğu korur | eskiden `share[1, 2]` | birleşti (yerel) | anlatılmaz |
+| `static` fonksiyon ve `static const` (K-188) | `Color.black()`, `Color.max`, `Box<int>.empty()`; `private` kurucu artık kullanılabilir | birleşti (yerel) | classes, coming-from (yayında) |
+| Kod biçimlendirici (K-187) | `saqut fmt app.sqt`, `saqut fmt klasör`, `saqut fmt --check`; editörde Format Document | birleşti (yerel) | cli (yayında) |
+| `check` ve `build`: kullanılmayan kod uyarıları (K-186) | okunmayan yerel, kullanılmayan `import`, erişilemeyen kod; editörde soluk | birleşti (yerel) | cli (yayında) |
+| `check` LLVM iyileştirmesine kadar derler; döngü notu (K-186) | `note: \`totals.step\` is read from memory again on every turn of this loop` | birleşti (yerel) | cli (yayında) |
+| `saqut lint` (K-186) | `saqut lint app.sqt`, `saqut lint klasör` | birleşti (yerel) | cli (yayında) |
+| HTTPS istemcisi (K-188) | `httpGet("https://…")`, `HttpFetch.certificates` (PEM içeriği, `byte[]`); sertifika hep denetlenir; paket `libssl.so.3` de taşır | birleşti (yerel) | http, openssl (yayında) |
+| HTTPS sunucusu (K-197) | `HttpServerOptions.certificate` / `.key` (PEM içeriği); `httpListen` aynı | birleşti (yerel) | http (yayında) |
+| Sunucu sertifikasını kapatmadan yenileme (K-199) | `server.setCertificate(certificate, key)` | birleşti (yerel) | http (yayında) |
+| Green thread sayısı (K-199) | `threadCount()` (`thread` modülü) | birleşti (yerel) | thread-module (yayında) |
+| Editör `opt<T>` ve `Result<T>` değerinde `T`'nin üyelerini de önerir; `check`'in hatası ipucu verir | `e.` yazınca `HttpExchange` üyeleri; değer önce `const value : T = e else { … };` ile alınır | birleşti (yerel) | anlatılmadı |
+| `saqut <dosya>`, `run` ve `exec` uyarı basmaz (K-195) | ekranda yalnız program çıktısı, panic ve hata; `check` ve `build` uyarır | birleşti (yerel) | cli, errors (yayında) |
+| Dil sunucusu çökünce nedenini yazar; yarım `export` bildirimi artık çökertmez (eklenti 0.2.6) | Output penceresinde sürüm, sinyal, işlenen istek, belge, imleç ve yığın izi; yalnız duran `true` satırı yok | birleşti (yerel) | editor-setup: anlatılmadı |
+| `math`: `floor`, `ceil`, `round` `long` döndürür (K-196). **Eski kodu bozar** | `let d : double = floor(x)` derlenmez: `floor(x) as double`; `int` için `floor(x) as int` | birleşti (yerel) | math (yayında) |
+| Editör gömülü üyelerde parametre adını ve tipini gösterir, altında bir satır açıklama | `byte[] create(length : int, value : byte)`, `void push(value : T)` | birleşti (yerel) | anlatılmadı |
+| Hata ayıklayıcı: program çalışırken adım isteği hata kutusu çıkarmaz; `x.length` değerini gösterir, üstüne gelmek kutu çıkarmaz | `accept()` beklerken F10; `bitmap.length` | birleşti (yerel) | anlatılmaz |
+| Değer atanmadan okunan değişkende ve alanda üyeler yine önerilir | `let h : HttpResponse; h.` (hata aynen kalır) | birleşti (yerel) | anlatılmadı |
+| `buffer` yeniden yazıldı (K-198). **Eski kodu bozar** | `createBuffer(data)` verilen `byte[]` üstüne oturur; `b.writeInt(0, 7, true)`, `b.readInt(0, true)`; karşılıklar aşağıda | birleşti (yerel) | buffer (yayında) |
 
 ### `buffer`: eski ve yeni
 
@@ -53,6 +53,8 @@
 | `input.readString()?` | `b.readString(at + 4, b.readInt(at, true))` |
 | `input.remaining()` | `b.bytes.length - at` |
 | (yoktu) | `readUint`, `readUlong`, `writeFloat`, `readFloat`, `a.copy(hedef, at)`, `clone`, `concat([a, b])` |
+| `bench --runs <n>`: program toplam n kez koşar; `bench --profile` kaç kez koşturduğunu, örnek sayısını ve açılış/kapanış payını ayrı yazar | `saqut bench app.sqt --profile --runs 1000` | birleşti (yerel) | cli (yayında) |
+| Laboratuvar: program bir kez ölçülerek koşar (çağrı ağacı, beklemeler, C çağrıları, ayırmalar; çalıştırmadan bulunan kullanılmayan fonksiyonlar ve en büyük dosyalar). Ölçüm programı yavaşlatır, `run` ve `build` etkilenmez | `saqut lab app.sqt -o report.txt` | birleşti (yerel) | lab (yayında) |
 
 ## 2.0.0 (2026-12-27)
 
@@ -142,8 +144,6 @@
 | Rastgele sayılar: hızlı ve güvenli olan ayrı | `randomInt(1, 6)`, `new Random(2026)`, `secureBytes(32)`, `uuid()` | birleşti | yazıldı ve yayında (saqut.com, 2026-12-25): yeni `random` sayfası, `examples/dice.sqt` örneğiyle (parola için yalnız `secure…`) |
 | Terminalden tuş tuş okuma, terminal boyutu | `import { read } from "stdin";`, `import { setRaw, size, Size } from "terminal";` | birleşti, denetlendi | yazıldı ve yayında (saqut.com, 2026-12-25): yeni `terminal` sayfası, `examples/keys.sqt` örneğiyle (Ctrl+C'nin bayt 3 geldiği yazsın) |
 | `bench --profile` derlemeyi aşama aşama gösterir | `saqut bench app.sqt --profile` | birleşti, denetlendi | yazıldı ve yayında (saqut.com, 2026-12-25): komut satırı sayfasındaki örnek çıktı ve açıklaması (site beta.1'i anlatıyor) |
-| `bench --runs <n>`: program toplam n kez koşar; `bench --profile` kaç kez koşturduğunu, örnek sayısını ve açılış/kapanış payını ayrı yazar | `saqut bench app.sqt --profile --runs 1000` | `tui` dalında (2.1) | komut satırı sayfasına yazıldı, yayında değil |
-| Laboratuvar: program bir kez ölçülerek koşar (çağrı ağacı, beklemeler, C çağrıları, ayırmalar; çalıştırmadan bulunan kullanılmayan fonksiyonlar ve en büyük dosyalar). Ölçüm programı yavaşlatır, `run` ve `build` etkilenmez | `saqut lab app.sqt -o report.txt` | `tui` dalında (2.1) | `docs/site/lab.md` yazıldı; site reposuna taşınacak, yayında değil |
 | JSON: `json` modülü (katı okuma, kurma, yazma; hata satır, sütun ve alan adı söyler) | `let user : Json = parseJson(text)?;`, `user.getString("name")?`, `user.toString()?` | birleşti, denetlendi | yazıldı ve yayında (saqut.com, 2026-12-25): yeni `json` sayfası, `examples/json.sqt` örneğiyle (yazılınca `tests/docs.sh`'teki adlar silinir) |
 | XML: `xml` modülü (DTD'siz, katı okuma, kurma, yazma) | `let root : XmlNode = parseXml(text)?;`, `root.child("title")?.text()` | birleşti, denetlendi | yazıldı ve yayında (saqut.com, 2026-12-25): yeni `xml` sayfası, `examples/xml.sqt` örneğiyle (yazılınca `tests/docs.sh`'teki adlar silinir) |
 | CSV: `csv` modülü (katı okuma, sütun adıyla değer, yazma; hata satır ve sütun söyler) | `let table : Csv = parseCsv(text)?;`, `row.get("city")?` | birleşti, denetlendi | yazıldı ve yayında (saqut.com, 2026-12-25): yeni `csv` sayfası, `examples/csv.sqt` örneğiyle (yazılınca `tests/docs.sh`'teki csv adları silinir) |
