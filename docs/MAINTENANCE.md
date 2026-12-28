@@ -33,7 +33,7 @@ Okuma sırası: `README.md` → `docs/LANGUAGE-SUMMARY.md` (dil) → `docs/ARCHI
 | `tools/` | `GenerateForeign.cpp`: std bildirimlerinden C prototipi üretir; `tui` |
 | `tests/` | bütün testler (bölüm 3) |
 | `scripts/` | paketleme, mutasyon taramaları, ölçüm ve üretici betikler |
-| `editors/vscode/` | VS Code eklentisi |
+| `editors/vscode/` | VS Code eklentisi (0.2.9); laboratuvar paneli `editors/vscode/lab/` altında |
 | `docs/` | belgeler; `docs/site/` sitenin kopyasıdır, **elle değiştirilmez** |
 | `third_party/llhttp` | HTTP ayrıştırıcı (değiştirilmez) |
 
@@ -89,7 +89,7 @@ Ayrı derleme klasörleri: `-DSAQUT_ASAN=ON` (bellek hataları), `-DSAQUT_TSAN=O
 | `tests/*.sh` (cli, check, lint, lab, profile, ffi...) | komutlar | `bash tests/lint.sh build/saqut` **[denendi]**, `bash tests/check.sh build/saqut` **[denendi]**; içinde süzgeç yok |
 | `tests/aot_compare.py` | `run` ile `build` aynı mı | `python3 -I tests/aot_compare.py build/saqut <ad>` |
 
-`ctest --test-dir build -N` 46 testi listeler; `ctest --test-dir build -R '^lint$'` birini koşar **[denendi]**;
+`ctest --test-dir build -N` 60 test takımını listeler; `ctest --test-dir build -R '^lint$'` birini koşar **[denendi]**;
 `ctest --test-dir build --output-on-failure` hepsini (uzun).
 
 ### Yeni bir sqt testi
