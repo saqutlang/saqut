@@ -157,6 +157,8 @@ void LanguageServer::handleNotification(llvm::StringRef method, const json::Obje
         didClose(params);
     else if (method == "textDocument/didSave" || method == "workspace/didChangeWatchedFiles")
         documents_.markAll(); // the disk changed
+    else if (method == "workspace/didChangeWorkspaceFolders")
+        didChangeFolders(params);
 }
 
 json::Value LanguageServer::initialize(const json::Object &params) {
@@ -178,6 +180,8 @@ json::Value LanguageServer::initialize(const json::Object &params) {
                                                {"retriggerCharacters", json::Array{")"}}}},
         {"codeActionProvider", json::Object{{"codeActionKinds", json::Array{"quickfix"}}}},
         {"completionProvider", json::Object{{"triggerCharacters", json::Array{".", "\"", "/"}}}}};
+    capabilities["workspace"] = json::Object{
+        {"workspaceFolders", json::Object{{"supported", true}, {"changeNotifications", true}}}};
     return json::Object{
         {"capabilities", std::move(capabilities)},
         {"serverInfo", json::Object{{"name", "saqut"}, {"version", SAQUT_VERSION}}}};
@@ -196,8 +200,32 @@ void LanguageServer::readRoots(const json::Object &params) {
                 add(object->getString("uri"));
     if (roots.empty())
         add(params.getString("rootUri"));
+    roots_ = std::move(roots);
     if (compilerMutation() != 547) // mutation 547: the workspace is ignored
-        project_.setRoots(std::move(roots));
+        project_.setRoots(roots_);
+}
+
+// Folders added to or removed from the window after `initialize`.
+void LanguageServer::didChangeFolders(const json::Object &params) {
+    const json::Object *event = params.getObject("event");
+    if (!event)
+        return;
+    for (const char *kind : {"removed", "added"}) {
+        const json::Array *folders = event->getArray(kind);
+        if (!folders)
+            continue;
+        for (const json::Value &folder : *folders) {
+            const json::Object *object = folder.getAsObject();
+            std::optional<std::string> path =
+                object ? pathFromUri(object->getString("uri").value_or("")) : std::nullopt;
+            if (!path)
+                continue;
+            std::erase(roots_, *path);
+            if (llvm::StringRef(kind) == "added")
+                roots_.push_back(*path);
+        }
+    }
+    project_.setRoots(roots_);
 }
 
 void LanguageServer::didOpen(const json::Object &params) {

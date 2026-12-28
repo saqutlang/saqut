@@ -40,6 +40,7 @@ class LanguageServer {
     void didOpen(const llvm::json::Object &params);
     void didChange(const llvm::json::Object &params);
     void didClose(const llvm::json::Object &params);
+    void didChangeFolders(const llvm::json::Object &params);
     void flush();
 
     void reply(const llvm::json::Value &id, llvm::json::Value result);
@@ -50,6 +51,7 @@ class LanguageServer {
     DocumentStore documents_;
     ProjectIndex project_;
     DiagnosticPublisher publisher_;
+    std::vector<std::string> roots_; // the workspace folders
     bool initialized_ = false;
     bool shutdown_ = false;
     bool linkSupport_ = false;
