@@ -265,6 +265,7 @@ class Walker {
     std::vector<Loop> loops_;
     std::vector<ValueExpression> values_;
     size_t lambdaBase_ = 0; // variables below this index belong to the functions around a lambda
+    bool inDefer_ = false; // ... and the innermost of them is the body of a `defer`
     int quiet_ = 0;
     // locals the earlier arguments of the open `spawn`s moved
     std::vector<int> movedArguments_;

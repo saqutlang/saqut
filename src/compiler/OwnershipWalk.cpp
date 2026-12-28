@@ -2,6 +2,8 @@
 // (DECISIONS.md K-120/18).
 #include "compiler/OwnershipWalker.h"
 
+#include <utility>
+
 namespace saqut::compiler::ownership {
 
 void Walker::scoped(const SyntaxNode &node) {
@@ -295,11 +297,13 @@ void Walker::lambda(const SyntaxNode &node) {
     auto found = program_.lambdaInfos.find(&node);
     if (found != program_.lambdaInfos.end()) {
         const FunctionInfo &lambda = *found->second;
+        bool outer = std::exchange(inDefer_, lambda.isDefer);
         // the value a callback gets was received from the channel: the callback owns it (K-125/4)
         for (size_t i = 0; i < lambda.parameters.size(); ++i)
             declare(lambda.parameterNames[i],
                     lambda.isCallback || !isMovableTy(lambda.parameters[i]), true);
         walk(*node.children[2]);
+        inDefer_ = outer;
     }
     lambdaBase_ = base;
     state_ = before;
