@@ -7,9 +7,13 @@ namespace saqut::driver {
 
 // Each returns the number of failed checks.
 int lirFileTests();                               // examples/*.lir, tests/neg/*.lir
-int hirTests(const backend::JitOptions &options); // tests/hir, tests/neg-hir, tests/rcopt
+// `only`: the programs whose file name has it; `directory`: that one of the three.
+// -1 when `only` matches no program, in sqtTests too.
+int hirTests(const backend::JitOptions &options, const char *only = nullptr,
+             const char *directory = nullptr);
 // tests/sqt; every `parts`th program from number `part` (0 ..< parts) on
-int sqtTests(const backend::JitOptions &options, size_t part = 0, size_t parts = 1);
+int sqtTests(const backend::JitOptions &options, size_t part = 0, size_t parts = 1,
+             const char *only = nullptr); // null: SAQUT_SQT_ONLY
 int httpParserTests();                            // runtime/http_request_parser.h
 
 // Every suite and the built-in LightIR programs; the exit code of `saqut-tests all`.

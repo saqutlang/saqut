@@ -5,6 +5,7 @@
 #include "runner/TestRunner.h"
 
 #include <filesystem>
+#include <vector>
 
 namespace saqut::driver {
 
@@ -12,7 +13,7 @@ namespace saqut::driver {
 void runRuntimeContractTests(const backend::JitOptions &options, const std::filesystem::path &root,
                              TestReport &report);
 // tests/rcopt/*.hir: removed pair counts and remaining retain/release counts.
-void runRcOptTests(const backend::JitOptions &options, const std::filesystem::path &root,
-                   TestReport &report);
+void runRcOptTests(const backend::JitOptions &options,
+                   const std::vector<std::filesystem::path> &files, TestReport &report);
 
 } // namespace saqut::driver

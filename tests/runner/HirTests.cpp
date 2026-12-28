@@ -281,22 +281,42 @@ void testNegative(const fs::path &path, TestReport &report) {
 
 } // namespace
 
-int hirTests(const backend::JitOptions &options) {
+int hirTests(const backend::JitOptions &options, const char *only, const char *directory) {
     TestReport report;
     Totals totals;
     fs::path root(SAQUT_SOURCE_DIR);
-    for (auto &path : listFiles(root / "tests" / "hir", ".hir"))
+    std::vector<fs::path> programs = chosenFiles("hir", only, directory),
+                          rcOpts = chosenFiles("rcopt", only, directory),
+                          negatives = chosenFiles("neg-hir", only, directory);
+    const char *suite = directory != nullptr ? directory : "hir";
+    if (only != nullptr && programs.empty() && rcOpts.empty() && negatives.empty()) {
+        std::printf("%s tests: no program matches '%s'\n", suite, only);
+        return -1;
+    }
+    for (auto &path : programs)
         testProgram(path, options, report, totals);
-    runRuntimeContractTests(options, root, report);
-    runRcOptTests(options, root, report);
-    for (auto &path : listFiles(root / "tests" / "neg-hir", ".hir")) {
+    if (only == nullptr && directory == nullptr) // built in: no file name to choose them by
+        runRuntimeContractTests(options, root, report);
+    runRcOptTests(options, rcOpts, report);
+    for (auto &path : negatives) {
         ++totals.negatives;
+// The .hir files of tests/<name> that are asked for.
+std::vector<fs::path> chosenFiles(const char *name, const char *only, const char *directory) {
+    std::vector<fs::path> files;
+    if (directory != nullptr && std::string(directory) != name)
+        return files;
+    for (auto &path : listFiles(fs::path(SAQUT_SOURCE_DIR) / "tests" / name, ".hir"))
+        if (only == nullptr || path.filename().string().find(only) != std::string::npos)
+            files.push_back(path);
+    return files;
+}
+
         testNegative(path, report);
     }
-    std::printf("hir tests: %d/%d passed (%d programs run, %d negative; %lld heap objects had "
+    std::printf("%s tests: %d/%d passed (%d programs run, %d negative; %lld heap objects had "
                 "their desc header validated at birth+death; "
                 "rc-opt equivalence removed %u pairs)\n",
-                report.checks - report.failures, report.checks, totals.runs, totals.negatives,
+                suite, report.checks - report.failures, report.checks, totals.runs, totals.negatives,
                 totals.descriptorObjects, totals.rcPairs);
     return report.failures;
 }

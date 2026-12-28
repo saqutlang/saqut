@@ -196,7 +196,8 @@ void checkMeasurements(const Run &run, TestReport &report) {
 
 bool sameOutput(const std::string &out, const SqtExpectations &expected, bool several) {
     std::vector<std::string> got = splitLines(out), wanted = expected.output;
-    if (expected.kernelOrder || (several && expected.anyOrder)) {
+    bool sorted = expected.kernelOrder || (several && expected.anyOrder);
+    if (sorted) {
         std::sort(got.begin(), got.end());
         std::sort(wanted.begin(), wanted.end());
     }
@@ -316,15 +317,25 @@ void testProgram(const fs::path &path, const backend::JitOptions &options, TestR
 
 } // namespace
 
-int sqtTests(const backend::JitOptions &options, size_t part, size_t parts) {
+int sqtTests(const backend::JitOptions &options, size_t part, size_t parts, const char *only) {
     TestReport report{"sqt: "};
     registerProbePrimitive();
     std::vector<fs::path> files = listFiles(fs::path(SAQUT_SOURCE_DIR) / "tests" / "sqt", ".sqt");
     size_t programs = 0;
-    // SAQUT_SQT_ONLY=text: only the programs whose file name has it (one feature, one mutation)
-    const char *only = std::getenv("SAQUT_SQT_ONLY");
+    // a name, or SAQUT_SQT_ONLY=text: only the programs whose file name has it (one feature, one
+    // mutation)
+    if (only == nullptr)
+        only = std::getenv("SAQUT_SQT_ONLY");
+    auto chosen = [only](const fs::path &file) {
+        return only == nullptr || file.filename().string().find(only) != std::string::npos;
+    };
+    // asked of all programs: one part of several may rightly run none
+    if (only != nullptr && std::none_of(files.begin(), files.end(), chosen)) {
+        std::printf("sqt tests: no program in tests/sqt matches '%s'\n", only);
+        return -1;
+    }
     for (size_t i = part; i < files.size(); i += parts)
-        if (only == nullptr || files[i].filename().string().find(only) != std::string::npos) {
+        if (chosen(files[i])) {
             ++programs;
             testProgram(files[i], options, report);
         }

@@ -88,9 +88,9 @@ void testFile(const std::string &path, const std::string &name, const backend::J
 
 } // namespace
 
-void runRcOptTests(const backend::JitOptions &options, const std::filesystem::path &root,
-                   TestReport &report) {
-    for (auto &path : listFiles(root / "tests" / "rcopt", ".hir"))
+void runRcOptTests(const backend::JitOptions &options,
+                   const std::vector<std::filesystem::path> &files, TestReport &report) {
+    for (auto &path : files)
         testFile(path.string(), path.filename().string(), options, report);
 }
 
