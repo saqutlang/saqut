@@ -112,7 +112,8 @@ void crossed(request : HttpFetch) {
 void one(url : string, certificates : opt<byte[]>, done : channel<bool>) {
     let request : HttpFetch = {url = url};
     if (certificates != null) {
-        request.certificates = certificates;
+        let own : opt<byte[]> = copy certificates;
+        request.certificates = own;
     }
     let response : HttpResponse = httpFetch(request) catch e {
         print(e.message);
@@ -125,7 +126,7 @@ void one(url : string, certificates : opt<byte[]>, done : channel<bool>) {
 void many(url : string, certificates : opt<byte[]>, count : int) {
     let done : channel<bool> = channel<bool>(count);
     for (let i : int = 0; i < count; i += 1) {
-        spawn one(url, certificates, done);
+        spawn one(url, copy certificates, done);
     }
     let good : int = 0;
     for (let i : int = 0; i < count; i += 1) {

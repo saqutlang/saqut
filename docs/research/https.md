@@ -1,4 +1,4 @@
-# HTTPS (istemci) — tasarım (K-188)
+# HTTPS — tasarım (K-188, K-197)
 
 ## TLS nereye girer?
 
@@ -23,7 +23,7 @@ BIO'larını görür. Çözülen baytlar runtime'daki aynı llhttp ayrıştırı
   "IP mi" sorusunu kütüphane kendisi sorar, çünkü OpenSSL `10.0.0.1.example.com` yazısını da adres sayar.
   Ada SNI gönderilir, kısmi joker (`w*.`) kabul edilmez. En az TLS 1.2, yeniden anlaşma kapalı.
 - Kökler: `SSL_CERT_FILE` / `SSL_CERT_DIR` (biri varsa yalnız onlar), yoksa dağıtımların bilinen
-  dosyaları. `HttpFetch.certificates` ek PEM dosyasıdır.
+  dosyaları. `HttpFetch.certificates` ek sertifikaların PEM içeriğidir (yol değil).
 - `close_notify`'sız biten akış hatadır; gövde `Content-Length` ya da chunked ile bittiyse okuma zaten
   durmuştur.
 - `https` → `http` yönlendirmesi hatadır. Şema, ad ya da port değişince gizli başlıklar düşer.
@@ -40,15 +40,26 @@ BIO'larını görür. Çözülen baytlar runtime'daki aynı llhttp ayrıştırı
 `libssl`'in RUNPATH'i `$ORIGIN`'dir). İstemciye hiç ulaşmayan programda (yalnız sunucu) blok programa
 girmez: yükleme kodu yok, `build` satırı yok, `main` ana thread'e bağlanmaz.
 
-## HTTPS sunucusu (yazılmadı; öneri)
+## HTTPS sunucusu (K-197)
+
+- `HttpServerOptions.certificate` / `.key` PEM içeriğidir. `SSL_CTX` `std/http.sqt`'te kurulur; hatalar
+  `httpListen`'den döner. Parolalı anahtarda OpenSSL'e boş parola verilir, terminalden sormaz.
+- Taşıma `tls_transport.cpp`: `net_transport.h`'nin ikinci gerçeklemesi. OpenSSL yalnız bellek BIO'larını
+  görür; soket `recv`/`send` ile (`MSG_NOSIGNAL`) okunur. Runtime OpenSSL'e bağlanmaz: adresler yüklü
+  `extern` bloğundan adla alınır (`foreignOptionalSymbols`).
+- OpenSSL çağrıları OS yığınında koşar (K-170), kayıt kilidi altında; hata kuyruğu her çağrıda boşaltılır
+  (K-171).
+- El sıkışma ilk okumanın içindedir: istek süre sınırı ve `maxConnections` kendiliğinden kapsar,
+  `accept` haberdar olmaz.
+- Yarım yanıtta `close_notify` gönderilmez (`netSpoil`), böylece kesik gövde tam sanılmaz.
+- ALPN yalnız `http/1.1`; başka protokol isteyen istemci reddedilir. SNI'ye bakılmaz (tek sertifika).
+
+## Sertifika yenileme (yazılmadı; öneri)
 
 ```
-let options : HttpServerOptions = {certificate = "site.pem", key = "site.key"};
-let server : HttpServer = httpListen("0.0.0.0", 443, options)?;
+server.setCertificate(certificate, key)?;   // self : HttpServer, ikisi de byte[]
 ```
 
-İki alan yeter; `accept` ve `reply` aynı kalır. Sunucuda soketi okuyan C++'ın kendi thread döngüleridir,
-bu yüzden istemcideki yol kullanılamaz. Önerilen: `net`'in taşıma katmanı (`net_transport.h`, zaten var)
-için ikinci bir gerçekleme; TLS C++'ta, işlev adresleri saQut'taki `extern` bloğundan verilir. El sıkışma
-süre sınırı, SNI ile tek sertifika, `upgrade` sonrası bağlantının `net` ile kullanımı ve sertifikayı
-yeniden okuma kararı gerekir. Büyüklük: istemcinin yaklaşık iki katı; ayrı iş ve kullanıcı kararı.
+Yeni bağlantılar yenisini, açık olanlar eskisini kullanır (`SSL_CTX` başvuru sayılıdır). Bedel: std'de bir
+işlev (bağlamı kurma kodu var), runtime'da bağlamı sunucu kilidi altında değiştirip eskisini bırakmak ve
+`adopt`'ta kilitle okumak; düz http sunucusunda hata. Küçük iş; yeni yazım olduğu için kullanıcı kararı.
