@@ -159,7 +159,7 @@ const SyntaxNode *Parser::parsePrimary() {
                       "for a conversion write `value as " + std::string(current().text) +
                           "`; for a lambda write "
                           "`" +
-                          std::string(current().text) + "(isim : tip) { ... }`");
+                          std::string(current().text) + "(name : type) { ... }`");
             } else {
                 return parsePrimaryError();
             }

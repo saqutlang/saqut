@@ -156,7 +156,7 @@ const SyntaxNode *Parser::parseExternHandle() {
     size_t begin = advance().span.begin; // `handle`
     if (!at(TokenKind::Identifier)) {
         error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
-              "the name of the handle was expected, found: " + describe(current()), "`handle Ad;`");
+              "the name of the handle was expected, found: " + describe(current()), "`handle Name;`");
         skipExternRest();
         return nullptr;
     }

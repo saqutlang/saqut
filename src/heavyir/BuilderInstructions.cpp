@@ -144,7 +144,7 @@ Instruction *Builder::fieldGet(Type *container, Value *object, int field, const 
     if (!container || !container->def || field < 0 ||
         (size_t)field >= container->def->fields.size())
         throw std::logic_error("Builder::fieldGet: field " + std::to_string(field) + ": type " +
-                               (container ? container->str() : std::string("(yok)")) +
+                               (container ? container->str() : std::string("(none)")) +
                                " has no field definition");
     Instruction *instruction =
         emit(Op::FieldGet, container->def->fields[builderMutation() == 8 ? 0 : field].type,
