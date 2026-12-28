@@ -30,6 +30,8 @@
 | Değer atanmadan okunan değişkende ve alanda üyeler yine önerilir | `let h : HttpResponse; h.` (hata aynen kalır) | birleşti (yerel) | anlatılmadı |
 | `buffer` yeniden yazıldı (K-198). **Eski kodu bozar** | `createBuffer(data)` verilen `byte[]` üstüne oturur; `b.writeInt(0, 7, true)`, `b.readInt(0, true)`; karşılıklar aşağıda | birleşti (yerel) | buffer (yayında) |
 | `saqut help` `lab`'ın `--live` bayrağını ve rapor dosyasını (`-o`) yazar | `saqut lab app.sqt --live now.json` | birleşti (yerel) | anlatılmadı |
+| Başka dilden gelen yazımlarda ne yazılacağını söyleyen tanılar; kalmış Türkçe ipuçları İngilizce | `int x = 5;`, `main() {`, `int f(int n)`, `println`, `len`, `and`, `elif`, `0..10`, `1.toString()`, `"a".toBytes()` | birleşti (yerel) | anlatılmadı |
+| `int.parse` ailesinin hatası okunamayan metni gösterir | `the text is not a valid number: "12a"` | birleşti (yerel) | anlatılmadı |
 
 ### `buffer`: eski ve yeni
 

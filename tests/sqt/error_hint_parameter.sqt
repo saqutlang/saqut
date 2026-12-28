@@ -1,0 +1,22 @@
+// A parameter written `type name`, as in C or Java: one error each, which says how to write it.
+int f(int n) {
+    return n;
+}
+
+struct Point {
+    x : int;
+}
+
+int g(a : int, Point p, int[] rest) {
+    return a;
+}
+
+int main() {
+    return 0;
+}
+// ERROR: 2:7: error: the parameter name comes before its type [ExpectedIdentifier]
+// STDERR: write `n : int`
+// ERROR: 10:16: error: the parameter name comes before its type [ExpectedIdentifier]
+// STDERR: write `p : Point`
+// ERROR: 10:25: error: the parameter name comes before its type [ExpectedIdentifier]
+// STDERR: write `rest : int[]`

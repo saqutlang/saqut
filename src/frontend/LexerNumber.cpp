@@ -54,7 +54,22 @@ std::string trailingMessage(int first) {
     return "a letter directly follows the number";
 }
 
+// The hint of `1.toString()`: the point after a number belongs to the number.
+std::string methodOfNumberHint(const std::string &number, std::string_view method) {
+    return "to call a method of a number write `(" + number + ")." + std::string(method) + "()`";
+}
+
 } // namespace
+
+// The name of `name(` standing here, behind the point of a number; empty otherwise.
+std::string_view Lexer::methodAfterPoint() const {
+    size_t length = 0;
+    while (isWordCharacter(peek(length)))
+        ++length;
+    if (length == 0 || isDigit(peek()) || peek(length) != '(')
+        return {};
+    return text_.substr(position_, length);
+}
 
 Token Lexer::lexNumber() {
     size_t begin = position_;
@@ -91,8 +106,12 @@ Token Lexer::lexNumber() {
                        "at least one hexadecimal digit is required after `0x`",
                        "write it as `0xFF`");
         if (peek() == '.' && isWordCharacter(peek(1))) {
+            std::string number(text_.substr(begin, position_ - begin));
             ++position_;
-            error.fail(DiagnosticCode::InvalidNumber, "hexadecimal numbers cannot have a fraction");
+            error.fail(DiagnosticCode::InvalidNumber, "hexadecimal numbers cannot have a fraction",
+                       methodAfterPoint().empty()
+                           ? std::string()
+                           : methodOfNumberHint(number, methodAfterPoint()));
         }
     } else if (peek() == '0' && (peek(1) == 'X' || peek(1) == 'b' || peek(1) == 'B' ||
                                  peek(1) == 'o' || peek(1) == 'O')) {
@@ -113,16 +132,34 @@ Token Lexer::lexNumber() {
         if (text_[integerBegin] == '0' && position_ - integerBegin > 1 && frontendMutation() != 11)
             error.fail(DiagnosticCode::InvalidNumber, "a number cannot start with zero (`007`)",
                        "remove the leading zeros");
-        if (peek() == '.') {
+        if (peek() == '.' && peek(1) == '.') {
+            // `0..10`, the range of other languages: one diagnostic for the whole of it
+            std::string first(text_.substr(integerBegin, position_ - integerBegin));
+            position_ += 2;
+            bool inclusive = peek() == '=';
+            if (inclusive)
+                ++position_;
+            size_t endBegin = position_;
+            while (isWordCharacter(peek()))
+                ++position_;
+            std::string last(text_.substr(endBegin, position_ - endBegin));
+            error.fail(DiagnosticCode::InvalidNumber, "there is no `..` range",
+                       "count with `for (let i : int = " + first + "; i " + (inclusive ? "<= " : "< ") +
+                           (last.empty() ? std::string("end") : last) + "; i += 1)`");
+        } else if (peek() == '.') {
             if (isDigit(peek(1))) {
                 ++position_;
                 while (isDigit(peek()))
                     ++position_;
                 isDouble = true;
             } else {
+                std::string number(text_.substr(integerBegin, position_ - integerBegin));
                 ++position_;
                 error.fail(DiagnosticCode::InvalidNumber,
-                           "a decimal number needs a digit after the point", "write `5.0`");
+                           "a decimal number needs a digit after the point",
+                           methodAfterPoint().empty()
+                               ? "write `5.0`"
+                               : methodOfNumberHint(number, methodAfterPoint()));
             }
         }
         if (peek() == 'e' || peek() == 'E') {

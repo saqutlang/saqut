@@ -1,0 +1,20 @@
+// `int x = 5;` as in C or Java: one error each, on its own line.
+int main() {
+    int x = 5;
+    String s = "a";
+    int[] a = [1, 2];
+    int y;
+    for (int i = 0; i < 3; i += 1) {
+    }
+    return 0;
+}
+// ERROR: 3:5: error: a type cannot come before the variable name
+// STDERR: write `let x : int = 5;`
+// ERROR: 4:5: error: a type cannot come before the variable name
+// STDERR: write `let s : string = "a";`
+// ERROR: 5:5: error: a type cannot come before the variable name
+// STDERR: write `let a : int[] = [1, 2];`
+// ERROR: 6:5: error: a type cannot come before the variable name
+// STDERR: write `let y : int;`
+// ERROR: 7:10: error: a type cannot come before the variable name
+// STDERR: write `let i : int = 0;`

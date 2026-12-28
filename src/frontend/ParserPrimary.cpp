@@ -1,6 +1,7 @@
 // Expression parser: primary expressions (literals, names, parentheses, `new`, lambdas, struct
 // literals, if/while/for expressions). The lambda/call distinction and struct literal rules are
 // DECIDED in issue #311 step 3.
+#include "frontend/ForeignWordHints.h"
 #include "frontend/FrontendMutation.h"
 #include "frontend/Parser.h"
 #include "support/CompilerMutation.h"
@@ -330,6 +331,9 @@ bool Parser::isLambdaStart() const {
         return false; // mutation 57: untyped-parameter lambdas are not recognized
     if (creation && compilerMutation() != 633) // mutation 633: a creation may be a lambda
         return false;
+    // `elif (ready) {` of another language is not a lambda whose parameter lacks its type
+    if (current().text == "elif" && !declaresWord(tokens_, "elif"))
+        return false;
     size_t index = 1;
     while (after(index).kind == TokenKind::Identifier &&
            (after(index + 1).kind == TokenKind::Comma ||
@@ -362,6 +366,25 @@ const SyntaxNode *Parser::parseParameterList(bool isLambda) {
             std::optional<Token> spread;
             if (at(TokenKind::Ellipsis))
                 spread = advance();
+            size_t typeTokens = 0; // `int n`: the type written before the name, as in C
+            if (skipTypeTokens(typeTokens) &&
+                lookahead(typeTokens).kind == TokenKind::Identifier) {
+                SourceSpan typeSpan = spanOf(current());
+                const Token &name = lookahead(typeTokens);
+                typeSpan.end = lookahead(typeTokens - 1).span.end;
+                std::string written(
+                    file_.text().substr(typeSpan.begin, typeSpan.end - typeSpan.begin));
+                error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
+                      "the parameter name comes before its type",
+                      "write `" + std::string(name.text) + " : " + written + "`");
+                const SyntaxNode *type = parseType();
+                Token parameterName = advance();
+                SyntaxNode *parameter =
+                    makeNode(NodeKind::Parameter, parameterName.span.begin, parameterName.text);
+                parameter->children = {type};
+                list->children.push_back(parameter);
+                continue;
+            }
             if (!at(TokenKind::Identifier)) {
                 error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
                       "a parameter name was expected, found: " + describe(current()));

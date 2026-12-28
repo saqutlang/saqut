@@ -101,6 +101,7 @@ class Parser {
     }
     void error(DiagnosticCode code, SourceSpan span, std::string message,
                std::string suggestion = {}, SourceSpan fixSpan = {}, std::string_view fixText = {});
+    bool isForeignOperator(size_t index) const;
     void warning(DiagnosticCode code, SourceSpan span, std::string message);
     std::string describe(const Token &token) const;
     // The hint of the reserved word at the current token.
@@ -194,6 +195,16 @@ class Parser {
     void skipConstruct();
     // True for `Type name<...>(`: a generic function declaration (unsupported).
     bool looksLikeGenericFunction() const;
+
+    // ---- ParserForeignForms.cpp ----
+    // `for (... 0..3 ...)`: the lexer has reported the range, the rest of the header is skipped
+    bool headerHasRange() const;
+    const SyntaxNode *parseRangeLoop(const Token &keyword, bool isExpression);
+    bool looksLikeTypedVariable() const;
+    std::string letWrittenFor() const;
+    SyntaxNode *parseTypedVariable(bool requireSemicolon);
+    bool looksLikeFunctionWithoutType() const;
+    SyntaxNode *parseFunctionWithoutType();
 
     // ---- ParserDeclaration.cpp ----
     const SyntaxNode *parseTopLevelItem();

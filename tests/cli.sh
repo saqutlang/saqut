@@ -520,6 +520,8 @@ run exec 'if (false) { return 3; } print("after"); 5'; [ "$code" = 0 ] && [ "$ou
 run exec 'return;'; [ "$code" = 0 ] && [ -z "$out$err" ]; check "exec: a bare return" $? "$code $err"
 run exec 'let x : int = int.parse("4")?; return x;'; [ "$code" = 4 ]; check "exec: ? beside return" $? "$code $err"
 run exec 'let x : int = int.parse("y")?; return x;'; expect "exec: a failed ? beside return" 1 "not a valid number"
+run exec 'int x = 1; print(x);'; expect "exec: a type before the name" 1 "write \`let x : int = 1;\`"
+run exec 'main() { print(1); }'; expect "exec: a function without its type" 1 "has no return type"
 run exec 'int.parse("x")'; expect "exec: a failed last call" 1 "the text is not a valid number"
 [ -z "$out" ]; check "exec: a failed call prints no value" $? "$out"
 run exec 'print("a"); let x : int = int.parse("y")?; print("no");'; expect "exec: a failed ?" 1 "not a valid number"

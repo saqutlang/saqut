@@ -1,0 +1,22 @@
+// `and`, `or` and `elif` of other languages: the hint says what saQut writes.
+int main() {
+    let a : bool = true;
+    let b : bool = false;
+    if (a and b) {
+        print(1);
+    }
+    let c : bool = a or b;
+    if (c) {
+        print(2);
+    } elif (a) {
+        print(3);
+    }
+    return 0;
+}
+// ERROR: 5:11: error: `)` expected (`if` condition closing), found: `and` [ExpectedToken]
+// STDERR: `and` is not a saQut keyword: write `&&`
+// ERROR: 5:14: error: `;` expected (end of statement), found: `b` [ExpectedSemicolon]
+// ERROR: 8:21: error: `;` expected (end of statement), found: `or` [ExpectedSemicolon]
+// STDERR: `or` is not a saQut keyword: write `||`
+// ERROR: 11:15: error: `;` expected (end of statement), found: `{` [ExpectedSemicolon]
+// STDERR: `elif` is not a saQut keyword: write `else if`

@@ -33,6 +33,8 @@ const SyntaxNode *Parser::parseTopLevelItem() {
               "`" + std::string(modifier.text) + "` is only used inside a class",
               "module-level visibility is given with `export`");
     }
+    if (looksLikeFunctionWithoutType())
+        return parseFunctionWithoutType();
     if (SyntaxNode *declaration = parseDeclaration(true))
         return declaration;
     return parseStatement();
