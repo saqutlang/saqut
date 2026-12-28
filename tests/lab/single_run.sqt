@@ -1,0 +1,10 @@
+// One thread, so nothing interrupts it: a single run, that ends in `main` and was `work` nearly all of the time.
+int work(n : int) {
+    let s : int = 0;
+    for (let i : int = 0; i < n; i += 1) { s = (s * 31 + i) % 1000003; }
+    return s;
+}
+int main() {
+    print(work(3000000));
+    return 0;
+}
