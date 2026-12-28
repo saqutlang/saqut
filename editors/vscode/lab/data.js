@@ -30,12 +30,9 @@ function parsePlace(text) {
   return match ? { module: match[1], line: Number(match[2]) } : null;
 }
 
-function kindOf(name, place, depth) {
+function kindOf(name, place, depth, waitedMs) {
   if (depth === 0) return 'thread';
-  if (place === 'runtime') {
-    return /^(sleep|wait for threads|channel\.(send|receive)|mutex\.lock)$/.test(name)
-      ? 'wait' : 'runtime';
-  }
+  if (place === 'runtime') return waitedMs > 0 ? 'wait' : 'runtime';
   if (place === 'C') return 'c';
   const where = parsePlace(place);
   if (where && where.file) return 'user';
@@ -61,7 +58,7 @@ function buildTree(entries) {
     const spawned = depth === 0 && /^(?:(\d+) threads|thread) spawned at .*:(\d+):\d+$/.exec(entry.name);
     const label = spawned
       ? `${spawned[1] ? `${spawned[1]} threads` : 'thread'} :${spawned[2]}` : entry.name;
-    const node = { key, name: entry.name, label, place, kind: kindOf(entry.name, entry.place, depth),
+    const node = { key, name: entry.name, label, place, kind: kindOf(entry.name, entry.place, depth, entry.waitedMs),
       calls: entry.calls, totalMs: entry.totalMs, selfMs: entry.selfMs,
       waitedMs: entry.waitedMs, children: [] };
     parent.children.push(node);
@@ -114,6 +111,11 @@ class History {
   add(snapshot) {
     if (this.latest && snapshot.sequence <= this.latest.sequence) return false;
     this.latest = snapshot;
+    // a short run overwrites the picture of the start before it is read: the sums start at zero
+    if (!this.samples.length && snapshot.ms > 0) {
+      this.samples.push({ ms: 0, resident: (snapshot.memory || {}).residentBytes || 0, bytes: 0,
+        workers: 0, running: 0, idle: 0, idleReady: 0, waits: {} });
+    }
     this.samples.push(sampleOf(snapshot, this.samples[this.samples.length - 1]));
     this.peakResident = Math.max(this.peakResident, (snapshot.memory || {}).residentBytes || 0);
     // a long run: every other old picture goes; the numbers are sums, so differences stay right

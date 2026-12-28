@@ -179,8 +179,8 @@
       let at = left;
       for (const child of node.children) {
         const part = whole > 0 ? share * child.totalMs / whole : 0;
-        // under a pixel: nothing to see or to point at
-        if (part * width >= 1) walk(child, depth + 1, at, part, frame);
+        // under two pixels: nothing to see or to point at
+        if (part * width >= 2) walk(child, depth + 1, at, part, frame);
         at += part;
       }
     };
@@ -280,11 +280,13 @@
     const others = (part) => Object.entries(part.waits)
       .reduce((total, [name, value]) => (known.includes(name) ? total : total + value), 0);
     const memory = most((p) => p.resident) || 1;
-    const waiting = Math.max(1, Math.ceil(most(waitOf)));
+    // the clock and the sums are read a moment apart: a hair over a whole number is that number
+    const waiting = Math.max(1, Math.ceil(most(waitOf) - 0.1));
     const seen = WAITS.filter(([name]) => list.some((part) => part.waits[name]));
     const otherSeen = list.some((part) => others(part) > 0);
     const workers = list[list.length - 1].workers;
 
+    const waited = seen.length || otherSeen;
     const tracks = [
       track('Memory', { value: memory, label: `top ${bytes(memory)}` }, [], list, end,
         (part) => [['mem', part.resident]]),
@@ -292,7 +294,8 @@
         [['busy', 'Running'], ['starved', 'Idle while a thread was ready'], ['idle', 'Idle']],
         list, end, (part) => [['busy', part.running], ['starved', part.idleReady],
           ['idle', part.idle]]),
-      track('Threads waiting', { value: waiting, label: `top ${waiting}` },
+      !waited ? make('p', { class: 'hint' }, 'No thread waited.')
+        : track('Threads waiting (average)', { value: waiting, label: `top ${waiting}` },
         [...seen.map(([, kind, label]) => [kind, label]),
           ...(otherSeen ? [['other', 'Other']] : [])],
         list, end, (part) => [...WAITS.map(([name, kind]) => [kind, part.waits[name] || 0]),
@@ -354,20 +357,112 @@
 
     return make('section', {},
       make('h2', {}, 'Over time'),
-      list.length < 3 && make('p', { class: 'hint' }, 'A picture is taken four times a second: ' +
+      list.length < 2 && make('p', { class: 'hint' }, 'A picture is taken four times a second: ' +
         'a run this short shows little more than its average.'),
       plot,
       make('div', { class: 'axis' }, make('span', {}, '0 ms'), make('span', {}, ms(end / 2)),
         make('span', {}, ms(end))));
   }
 
+  // ---- tables --------------------------------------------------------------------------------
+
+  // table id -> {column, down}
+  const orders = {};
+
+  function link(place, id) {
+    if (!place) return '';
+    if (!/(\.sqt:\d+|(^|\s)[A-Za-z_][\w/]*:\d+)/.test(place)) return place;
+    return make('button', { class: 'link', 'data-focus': id,
+      onclick: () => host.postMessage({ type: 'open', place }) }, place);
+  }
+
+  // columns: [title, value of a row (sorted by), cell of a row (shown; optional), is a number]
+  function table(id, caption, hint, rows, columns) {
+    const order = orders[id] || (orders[id] = { column: -1, down: true });
+    const sorted = [...rows];
+    if (order.column >= 0) {
+      const value = columns[order.column][1];
+      sorted.sort((a, b) => {
+        const x = value(a);
+        const y = value(b);
+        const by = typeof x === 'number' ? x - y : String(x).localeCompare(String(y));
+        return order.down ? -by : by;
+      });
+    }
+    const head = make('tr', {}, ...columns.map(([title, , , number], column) => make('th',
+      { scope: 'col', class: number ? 'number' : undefined,
+        'aria-sort': order.column !== column ? 'none' : order.down ? 'descending' : 'ascending' },
+      make('button', { class: 'sort', 'data-focus': `s${id}${column}`, onclick: () => {
+        order.down = order.column === column ? !order.down : Boolean(number);
+        order.column = column;
+        render();
+      } }, title, order.column === column ? (order.down ? ' ▾' : ' ▴') : ''))));
+    const body = sorted.map((row, index) => make('tr', {}, ...columns.map(
+      ([, value, cell, number], column) => make('td', { class: number ? 'number' : undefined },
+        cell ? cell(row, `l${id}${column}:${index}`) : String(value(row))))));
+    return make('section', {}, make('h2', {}, caption), hint && make('p', { class: 'hint' }, hint),
+      make('div', { class: 'scroll' },
+        make('table', {}, make('thead', {}, head), make('tbody', {}, ...body))));
+  }
+
+  const number = (title, of, show) => [title, of, (row) => show(of(row)), true];
+  const place = (title, of) => [title, of, (row, id) => link(of(row), id), false];
+
+  function tables() {
+    const { channels, otherChannels, locks, externs } = state.model;
+    const worst = (row) => [...(row.senderPlaces || []), ...(row.receiverPlaces || [])]
+      .sort((a, b) => b.ms - a.ms)[0];
+    return [
+      channels.length && table('ch', 'Channels', otherChannels && otherChannels.count
+        ? `${count(otherChannels.count)} more channels are not listed.` : '', channels, [
+        number('#', (c) => c.number, String),
+        place('Created', (c) => c.created),
+        number('Capacity', (c) => c.capacity, count),
+        number('Sends', (c) => c.sends, count),
+        number('Receives', (c) => c.receives, count),
+        number('Max held', (c) => c.mostHeld, count),
+        number('Send wait', (c) => c.senderMs, ms),
+        number('Recv wait', (c) => c.receiverMs, ms),
+        number('Blocked', (c) => c.sendersWaiting + c.receiversWaiting, count),
+        place('Slowest at', (c) => (worst(c) || {}).place || ''),
+      ]),
+      locks.length && table('mx', 'Mutex locks', 'By the function that takes the lock.', locks, [
+        ['Function', (l) => l.name],
+        place('Place', (l) => l.place),
+        number('Locks', (l) => l.calls, count),
+        number('Waited', (l) => l.waitedMs, ms),
+      ]),
+      externs.length && table('c', 'C calls', '', externs, [
+        ['Function', (e) => e.name.replace(/^extern /, '')],
+        number('Calls', (e) => e.calls, count),
+        number('Total', (e) => e.ms, ms),
+        number('Longest', (e) => e.longestMs, ms),
+      ]),
+    ];
+  }
+
   // ---- everything ----------------------------------------------------------------------------
+
+  // a button replaced between press and release gets no click: nothing moves while one is down
+  let held = false;
+  let late = false;
+  const release = () => {
+    held = false;
+    // the click comes right after the release
+    setTimeout(() => { if (late && !held) render(); }, 0);
+  };
+  document.addEventListener('pointerdown', () => { held = true; }, true);
+  document.addEventListener('pointerup', release, true);
+  document.addEventListener('pointercancel', release, true);
+  window.addEventListener('blur', release);
 
   function render() {
     if (!state) return;
+    late = held;
+    if (held) return;
     const focus = document.activeElement && document.activeElement.getAttribute('data-focus');
     const parts = [header()];
-    if (state.model) parts.push(summary(), timeline(), flame());
+    if (state.model) parts.push(summary(), timeline(), flame(), ...tables());
     else parts.push(make('p', { class: 'empty' }, state.running
       ? 'The numbers appear when the program starts. Its output and input are in the terminal.'
       : 'There is nothing to show: the program did not run.'));

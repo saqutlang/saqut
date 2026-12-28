@@ -119,3 +119,12 @@ button:focus-visible, th:focus-visible, .frame:focus-visible, .chart:focus-visib
 .join, .swatch.join { --c: var(--vscode-charts-lines); }
 .other, .swatch.other { --c: var(--vscode-charts-blue); }
 .bar.idle { opacity: 0.45; }
+
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
+th, td { border-bottom: 1px solid var(--line); padding: 3px 6px; text-align: left; white-space: nowrap; }
+td { max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+th { vertical-align: bottom; }
+.number { text-align: right; font-variant-numeric: tabular-nums; }
+.sort { border: 0; padding: 0; background: none; color: inherit; font-weight: 600; }
+tbody tr:hover { background: var(--vscode-list-hoverBackground); }
