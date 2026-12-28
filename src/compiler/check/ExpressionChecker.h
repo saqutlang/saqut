@@ -32,6 +32,9 @@ class ExpressionChecker : private CheckerPart {
     Ty checkIndex(const frontend::SyntaxNode &node);
 
   private:
+    // The expression the recursion started at, and whether it was reported as too deep.
+    const frontend::SyntaxNode *outermost_ = nullptr;
+    bool tooDeepReported_ = false;
     bool checkFieldInitializer(const frontend::SyntaxNode &initializer, Ty hint,
                                std::vector<bool> &given);
     Ty checkShareKeyword(const frontend::SyntaxNode &node, Ty hint);

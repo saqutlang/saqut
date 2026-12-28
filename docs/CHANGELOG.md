@@ -33,6 +33,7 @@
 | Düzeltme: `lock` içinde panic olunca aynı kilidi isteyen `defer` 2 saniye beklemez, "mutex is poisoned" panic'i verir; öteki `defer`'ler çalışır | `defer { lock (m as x) { … } }` | birleşti (yerel) | errors: anlatılmadı |
 | Düzeltme: `defer` içinde yerel taşıma ya da paylaşma hatası "lambda" değil `defer` der | `defer c.send(a);` | birleşti (yerel) | anlatılmaz |
 | Çok uzun `else if` zinciri tek hata verir ve `switch` önerir | 255'ten uzun zincir | birleşti (yerel) | anlatılmaz |
+| Çok uzun ifade zinciri derleyiciyi çökertmez, tek hata verir | on binden fazla parçalı `x + x + …` | birleşti (yerel) | anlatılmaz |
 
 ### `buffer`: eski ve yeni
 

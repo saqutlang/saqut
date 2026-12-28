@@ -4,6 +4,7 @@
 #include "compiler/check/CallChecker.h"
 #include "compiler/check/NumericRules.h"
 #include "support/CompilerMutation.h"
+#include "support/StackHeadroom.h"
 #include <cstdint>
 #include <utility>
 
@@ -18,6 +19,23 @@ ExpressionChecker::ExpressionChecker(BodyChecker &check)
       standard_(check.standard) {}
 
 Ty ExpressionChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
+    struct Outermost { // cleared again by the call that set it
+        const SyntaxNode *&slot;
+        bool owns;
+        ~Outermost() {
+            if (owns)
+                slot = nullptr;
+        }
+    } outermost{outermost_, outermost_ == nullptr};
+    if (outermost.owns)
+        outermost_ = &node;
+    if (stackNearlyExhausted()) {
+        if (!std::exchange(tooDeepReported_, true))
+            report(DiagnosticCode::NestingTooDeep, *outermost_,
+                   "this expression is too long for the compiler: its parts are nested too deeply",
+                   "split it into several statements");
+        return record(node, Ty::Error);
+    }
     // A literal or an arithmetic result written where an opt<T> is expected is a T (`null` and the
     // value-producing forms keep the opt hint).
     Ty hint = outerHint.is(TyKind::Result) ? outerHint.element() : outerHint;
