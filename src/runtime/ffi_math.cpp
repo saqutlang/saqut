@@ -170,6 +170,8 @@ uint32_t rt_float_bits(double value) {
 
 double rt_float_from_bits(uint32_t bits) {
     stackHeadroom();
+    if (saqut::compilerMutation() == 1457) // mutation 1457: the bits read as a number
+        return bits;
     float narrow = 0;
     std::memcpy(&narrow, &bits, sizeof narrow);
     return narrow;

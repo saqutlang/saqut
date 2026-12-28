@@ -586,6 +586,8 @@ SQ_TSAN=${3:-build-tsan-mutation/saqut}
 # 1444 a `break` is forgotten  1445 a lambda keeps every fact  1446 a lambda's writes are ignored
 # 1447 an initializer does not narrow  1448 an unwrapped read is not retained
 # 1449 hover shows the opt (tests/lsp/test_lsp.py)
+# buffer (K-198): 1454 `.copy` is refused after a dot  1455 std cannot declare `copy`
+# 1456 a byte copy ignores its target offset  1457 a float is read as the number of its bits
 # 1450 `x += 1` forgets the fact in a loop  1451 a call does not try the narrowed value
 # `saqut fmt` (tests/format): 1231 every one-line body keeps its line   1232 no space before `:`
 # 1233 no alignment behind `=`   1234 blank lines are dropped   1235 long lines stay
@@ -601,6 +603,7 @@ MUTATIONS+=" $(seq 1331 1334) $(seq 1336 1343)"
 MUTATIONS+=" 1431 1432 1433 1434 1435 1436 1437 1438 1439 1453"
 MUTATIONS+=" $(seq 1440 1451)"
 MUTATIONS+=" $(seq 1376 1381)"
+MUTATIONS+=" $(seq 1454 1457)"
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 [ -z "${ONLY:-}" ] || MUTATIONS=$ONLY # ONLY="0 2": just these

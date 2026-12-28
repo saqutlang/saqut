@@ -6,6 +6,7 @@
 #include "runtime/heap.h"
 #include "runtime/isolate.h"
 #include "runtime/rt.h"
+#include "support/CompilerMutation.h"
 
 #include <cerrno>
 #include <cstring>
@@ -69,10 +70,13 @@ extern "C" {
 // checked both ranges.
 void rt_bytes_move(void *to, int32_t toAt, void *from, int32_t fromAt, int32_t count) {
     stackHeadroom();
-    if (count > 0)
-        std::memmove(static_cast<uint8_t *>(static_cast<ArrayHeader *>(to)->data) + toAt,
-                     static_cast<uint8_t *>(static_cast<ArrayHeader *>(from)->data) + fromAt,
-                     static_cast<size_t>(count));
+    if (count <= 0)
+        return;
+    if (compilerMutation() == 1456) // mutation 1456: the target offset is ignored
+        toAt = 0;
+    auto *target = static_cast<uint8_t *>(static_cast<ArrayHeader *>(to)->data) + toAt;
+    auto *source = static_cast<uint8_t *>(static_cast<ArrayHeader *>(from)->data) + fromAt;
+    std::memmove(target, source, static_cast<size_t>(count));
 }
 
 void *rt_ffi_error_reason() {

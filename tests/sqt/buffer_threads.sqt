@@ -1,5 +1,6 @@
-// The array under a buffer is shared, not copied; `clone` copies; a later `push` is seen;
-// overlapping copies go both ways; buffers cross threads, moved or copied.
+// The array under a buffer is shared, not copied; `clone` copies; a later `push` is seen; an
+// array is copied into itself; buffers cross threads, moved or copied. (Without views into a part
+// of an array, two ranges of one array that differ in place cannot be handed to `set` or `copy`.)
 // OUTPUT: shared [9, 2, 3] 7
 // OUTPUT: clone [9, 2, 3] [5, 2, 3]
 // OUTPUT: grown 513
@@ -32,7 +33,7 @@ void sharing() {
 }
 
 void overlapping() {
-    // the same array under two buffers, the ranges one over the other
+    // a part taken with `slice` goes back into its own array, further on and further back
     let right : byte[] = [1, 2, 3, 4, 5, 6, 7];
     createBuffer(right).set(2, right.slice(0, 4));
     let whole : Buffer = createBuffer(right);
