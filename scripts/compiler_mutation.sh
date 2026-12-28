@@ -609,6 +609,11 @@ MUTATIONS+=" 1382 1383 1384 1385"
 MUTATIONS+=" $(seq 1454 1457)"
 # 1386 a thread with nobody ready keeps its worker while a sleeper is due (tests/sqt)
 MUTATIONS+=" 1386"
+# 1387 a `defer` leaves the null facts of the block standing   1388 ... at a `break`
+# 1389 a `defer` waits for the lock its own panicking thread holds (all three: tests/sqt)
+MUTATIONS+=" 1387 1388 1389"
+# 1390 an idle program keeps its output in the buffer (tests/cli.sh)
+MUTATIONS+=" 1390"
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 [ -z "${ONLY:-}" ] || MUTATIONS=$ONLY # ONLY="0 2": just these
@@ -716,7 +721,7 @@ for n in $MUTATIONS; do
     92[0-9]|93[0-6]|1112) binary="$(dirname "$0")/../tests/llvm_tools.sh"; suite=$saqut; label='llvm tools: ' ;;
     102[01]|1436) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
     1016) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
-    620) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
+    620|1390) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
     64[0-356]) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
     644) binary="$(dirname "$0")/../tests/lsp/test_auto_import.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
     57[0-2]) binary="$(dirname "$0")/../tests/cli.sh"; suite=$saqut; label='cli tests' ;;
