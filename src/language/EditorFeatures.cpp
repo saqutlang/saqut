@@ -23,6 +23,7 @@ constexpr Feature kFeatures[] = {
     {"textDocument/selectionRange", selectionRanges},
     {"textDocument/semanticTokens/full", semanticTokensFull},
     {"textDocument/semanticTokens/range", semanticTokensRange},
+    {"textDocument/rangeFormatting", rangeFormatting},
 };
 
 } // namespace
@@ -42,6 +43,7 @@ void addFeatureCapabilities(json::Object &capabilities) {
     capabilities["foldingRangeProvider"] = true;
     capabilities["selectionRangeProvider"] = true;
     capabilities["semanticTokensProvider"] = semanticTokensCapability();
+    capabilities["documentRangeFormattingProvider"] = true;
 }
 
 } // namespace saqut::language

@@ -26,4 +26,7 @@ llvm::json::Value semanticTokensFull(FeatureContext &context, const llvm::json::
 llvm::json::Value semanticTokensRange(FeatureContext &context, const llvm::json::Object &params);
 llvm::json::Object semanticTokensCapability();
 
+// RangeFormatting.cpp
+llvm::json::Value rangeFormatting(FeatureContext &context, const llvm::json::Object &params);
+
 } // namespace saqut::language
