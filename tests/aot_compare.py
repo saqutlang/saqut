@@ -115,6 +115,13 @@ def comparable(result, several, any_order):
             sorted(err.splitlines()) if several or several_panics else err)
 
 
+def shortened(part):
+    """Both ends of a long output: a sanitizer reports at the end."""
+    if not isinstance(part, bytes) or len(part) <= 1200:
+        return part
+    return part[:300] + b" ... " + part[-900:]
+
+
 def without_warnings(err):
     """`build` shows a parser warning beside the errors, `run` shows the errors alone (K-195)."""
     kept, warned = [], False
@@ -161,6 +168,8 @@ def compare(saqut, program, scratch):
             return problems, False
         for count in workers:
             environment = dict(os.environ, SAQUT_WORKERS=str(count))
+            if flag_line(text, "LEAK_EXPECTED"):  # a dead thread leaves its memory: a report of ASan builds
+                environment["ASAN_OPTIONS"] = "detect_leaks=0"
             # an executable checks its descriptors on request, `run --debug` always does
             compiled = dict(environment, **({"SAQUT_RT_CHECKS": "1"} if debug else {}))
             for attempt in range(3 if count > 1 else 1):
@@ -175,8 +184,7 @@ def compare(saqut, program, scratch):
             else:
                 problems.append("%d worker(s)%s: run %r\n      executable %r" % (
                     count, " --debug" if debug else "",
-                    tuple(s[:300] if isinstance(s, bytes) else s for s in jit),
-                    tuple(s[:300] if isinstance(s, bytes) else s for s in aot)))
+                    tuple(shortened(s) for s in jit), tuple(shortened(s) for s in aot)))
         output.unlink()
     return problems, True
 

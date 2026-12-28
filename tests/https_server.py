@@ -235,7 +235,9 @@ def trusting(authority):
 class Server:
     def __init__(self, command, folder, leaf="good", connections=1000, timeout=30000,
                  stream=False, workers=None, plain=False):
-        environment = dict(os.environ)
+        # an ASan build keeps freed memory back, which `busy` would take for growth
+        environment = dict(os.environ,
+                           ASAN_OPTIONS="quarantine_size_mb=1:thread_local_quarantine_size_kb=64")
         if workers:
             environment["SAQUT_WORKERS"] = str(workers)
         files = ["-", "-"] if plain else [str(Path(folder, leaf + ".pem")),

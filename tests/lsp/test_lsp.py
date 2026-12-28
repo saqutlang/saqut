@@ -484,7 +484,7 @@ class LspTest(unittest.TestCase):
                 "textDocument": {"uri": uri},
                 "position": {"line": line, "character": max(0, column - 1)}})
         self.server.alive()
-        self.assertLess(time.time() - started, 60)
+        self.assertLess(time.time() - started, 60 * SLOWDOWN)
 
     def test_a_crash_says_where_it_was(self):
         uri = self.open("c.sqt", GOOD)
@@ -739,6 +739,9 @@ class LspTest(unittest.TestCase):
         found = [i for i in items if i["label"] == "Command"]
         self.assertEqual(found[0]["detail"], "enum Command")
 
+
+# how many times slower than a normal build this one may be (CMakeLists.txt: sanitizers)
+SLOWDOWN = int(os.environ.get("SAQUT_TEST_SLOWDOWN", "1"))
 
 if __name__ == "__main__":
     SAQUT = os.path.abspath(sys.argv.pop(1))

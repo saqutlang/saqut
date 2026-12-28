@@ -97,7 +97,9 @@ is "threads" "$(sed -n 's/^run time .*, \([0-9]*\) threads$/\1/p' report.txt)" 1
 is "one group for one spawn" "$(tree | grep -cE 'threads? spawned at ')" 2
 grep -q '|16 threads spawned at threads.sqt:' <(tree)
 check "the threads of one spawn are counted" $? "$report"
-at_least "sleeping is waiting" "$(column 4 slow)" 60
+# the wake-up time is fixed before the thread stops running: the wait alone is a little shorter
+at_least "a sleep takes its whole time" "$(column 2 slow)" 60
+at_least "sleeping is waiting" "$(column 4 slow)" 59
 at_least "waiting on a channel is waiting" "$(column 4 main)" 60
 at_least "sleeps of sixteen threads" "$(column 4 work)" 320
 awk -v s="$(column 3 slow)" 'BEGIN { exit !(s < 30) }'

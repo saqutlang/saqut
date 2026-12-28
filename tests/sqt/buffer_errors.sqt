@@ -1,6 +1,6 @@
-// An operation that does not fit panics at the caller's line before it writes a byte. Each one
-// runs in its own thread, which the panic ends; its `defer` shows the bytes. Text that is not
-// UTF-8 is an Error.
+// An operation that does not fit panics at the caller's line before it writes a byte. Each runs in
+// its own thread, whose `defer` shows the bytes. Text that is not UTF-8 is an Error.
+// LEAK_EXPECTED
 // OUTPUT: case 0 [1, 2, 3, 4, 5]
 // OUTPUT: case 1 [1, 2, 3, 4, 5]
 // OUTPUT: case 2 [1, 2, 3, 4, 5]
