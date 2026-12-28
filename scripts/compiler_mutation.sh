@@ -609,6 +609,9 @@ MUTATIONS+=" 1382 1383 1384 1385"
 MUTATIONS+=" $(seq 1454 1457)"
 # 1386 a thread with nobody ready keeps its worker while a sleeper is due (tests/sqt)
 MUTATIONS+=" 1386"
+# 1387 a `defer` leaves the null facts of the block standing   1388 ... at a `break`
+# 1389 a `defer` waits for the lock its own panicking thread holds (all three: tests/sqt)
+MUTATIONS+=" 1387 1388 1389"
 # 1390 an idle program keeps its output in the buffer (tests/cli.sh)
 MUTATIONS+=" 1390"
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.

@@ -443,6 +443,8 @@ Hepsi `2.0.1` dalına birleşir (K-193).
 
 **`http`, elle yazılan `Content-Length` (kullanıcı takıldı, 2026-12-28; öneri, kullanıcıya söylendi):** gövdenin boyuyla aynıysa kabul edilsin, farklıysa bugünkü hata kalsın.
 
+**Büyük dizi sabiti yavaş derlenir (2026-12-28, bilinen eksik):** 4.000 elemanlı `int[]` sabiti `-O3` ile yaklaşık 6 sn, `-O0` ile 0,4 sn; süre eleman sayısından hızlı büyür. Neden: eleman başına bir `store`, LLVM'in vektörleştirmesi bunda boğuluyor. Çözüm: yalnız sabitlerden oluşan dizi salt okunur veriden kopyalansın; yeni bir HeavyIR komutu ister. O zamana kadar veriyi dosyadan okumak ya da `-O0`. **Küçük:** 255'ten uzun `else if` zinciri reddedilir (`switch` önerilir).
+
 **2.2, güncellik denetimi (kullanıcının fikri, 2026-12-28; şimdi yapılmaz):** paket yöneticisi geldikten sonra, derleyicinin güncel olup olmadığına GitHub'daki sürümlere bakarak o söyler. Arada sırada ya da istenince bakar, otomatik güncelleme yapmaz. saQut ile yazılır. Açık soru: ağa kendiliğinden mi bakar, yalnız komutla mı.
 
 **2.0.1 yayınından önce, bilgisayar boşken bir kez:** tam `ctest`; mutasyonlar 1376–1384, 1431–1457; `scripts/package.sh` ve `tests/package.sh` (paketteki `libssl` hiç denenmedi); düz `http` hızının 2.0.0 ile karşılaştırması (kullanıcı çalışırken ölçüm gürültülüydü, belirgin yavaşlama görülmedi); GitHub'da ASan.
