@@ -49,8 +49,6 @@ int main() {
 
 ## New in 2.0.1
 
-If you use 2.0.0, please update: 2.0.1 also fixes a bug that could leave a thread sleeping forever.
-
 - HTTPS, both client and server.
 - `defer` runs cleanup when a block ends, also after a panic.
 - `static` functions and `static const` in classes.
