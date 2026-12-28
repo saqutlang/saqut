@@ -107,6 +107,8 @@ class Parser {
     std::string hintOfCurrent() const;
     bool enterDepth();
     void leaveDepth() { --depth_; }
+    size_t elseIfDepth_ = 0;      // the `else if`s the current position is inside
+    bool stoppedByDepth_ = false; // the limit was reported: nothing after it is an error of its own
     void jumpToEnd() { position_ = tokens_.size() - 1; }
     // Loop guard: take the position at the start of a round; if it did not advance, force progress
     // and count it.

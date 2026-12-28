@@ -467,8 +467,10 @@ const SyntaxNode *Parser::parseIf(bool isExpression) {
         DepthScope depth(*this); // long `else if` chains recurse
         if (!depth.ok())
             return node;
-        const SyntaxNode *otherwise =
-            at(TokenKind::If) ? parseIf(isExpression) : parseBlockOrRecover();
+        bool chained = at(TokenKind::If);
+        elseIfDepth_ += chained;
+        const SyntaxNode *otherwise = chained ? parseIf(isExpression) : parseBlockOrRecover();
+        elseIfDepth_ -= chained;
         if (!(isExpression && frontendMutation() == 34)) // mutation 34: a value if loses its else
             node->children.push_back(otherwise);
     }
