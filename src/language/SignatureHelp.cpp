@@ -80,7 +80,9 @@ Signatures builtinFunction(const std::string &name) {
     if (name == "print")
         return {composedSignature("void print", {"value : any"})};
     if (name == "Error")
-        return {composedSignature("Error Error", {"message : string"})};
+        return {composedSignature("Error Error",
+                                  {"message : string", "type : ErrorType", "code : string"}),
+                composedSignature("Error Error", {"message : string", "cause : Error"})};
     if (name == "weak")
         return {composedSignature("weak<T> weak", {"object : T"})};
     if (name == "channel")
@@ -158,6 +160,23 @@ Signatures superCall(const compiler::CheckedProgram &original, const frontend::S
     return {};
 }
 
+// What the receiver's type says about the type parameters of a member (`T[]` against `Point[]`).
+void bind(Ty declared, Ty actual, compiler::TypeBindings &bindings) {
+    if (declared.is(TyKind::TypeParameter)) {
+        bindings.emplace_back(declared.typeParameter(), actual);
+        return;
+    }
+    if (declared.kind() != actual.kind())
+        return;
+    if (declared.is(TyKind::Array) || declared.is(TyKind::Optional)) {
+        bind(declared.element(), actual.element(), bindings);
+        return;
+    }
+    std::vector<Ty> from = declared.parameters(), to = actual.parameters();
+    for (size_t i = 0; i < from.size() && i < to.size(); ++i)
+        bind(from[i], to[i], bindings);
+}
+
 // The std/ functions written as `value.name()` (or `type.name()`), for this receiver.
 Signatures standardMembers(const compiler::CheckedProgram &checked, Ty receiver,
                            const std::string &name, bool typeForm) {
@@ -170,9 +189,14 @@ Signatures standardMembers(const compiler::CheckedProgram &checked, Ty receiver,
             continue;
         Ty self = function->parameters[0];
         bool generic = compiler::containsTypeParameter(self);
-        if (self == receiver || (generic && self.kind() == receiver.kind()))
+        if (self == receiver || (generic && self.kind() == receiver.kind())) {
+            compiler::TypeBindings bindings;
+            if (!typeForm)
+                bind(self, receiver, bindings);
             result.push_back(declaredSignature(checked, *function,
-                                               compilerMutation() != 552)); // mutation 552: self
+                                               compilerMutation() != 552, // mutation 552: self
+                                               bindings));
+        }
     }
     return result;
 }
@@ -201,7 +225,7 @@ Signatures valueMethod(const compiler::CheckedProgram &checked, Ty base, const s
             return compilerMutation() == 824
                        ? Signatures{}
                        : standardMembers(checked, base.unshared(), name, false);
-        return {declaredSignature(checked, *method->function)};
+        return {declaredSignature(checked, *method->function, false, compiler::bindingsOf(base))};
     }
     Signatures result = builtinMember(name, compiler::valueMember(base, name));
     Signatures standard = standardMembers(checked, base.unshared(), name, false);
@@ -288,7 +312,8 @@ std::optional<SignatureHelp> Analysis::signaturesAt(const frontend::SourceFile &
     if (compilerMutation() == 554) // mutation 554: the outermost call
         std::reverse(calls.begin(), calls.end());
     for (const CallSite &call : calls) {
-        if (call.kind == CallSite::Kind::Name && isStructName(checked_, file.id(), call.name))
+        if (call.kind == CallSite::Kind::Name && call.name != "Error" &&
+            isStructName(checked_, file.id(), call.name))
             continue;
         SignatureHelp help;
         help.signatures = signaturesOf(checked_, file, call);

@@ -15,8 +15,10 @@ CallSignature composedSignature(const std::string &head, const std::vector<std::
                                 const std::string &tail = {});
 
 // A function, method or constructor of the program as its source writes it; `skipFirst`: the
-// `self` or `type` parameter of a std member is not an argument. `name` empty: the declared one.
+// `self` or `type` parameter of a std member is not an argument. `bindings`: what the receiver says
+// about the type parameters; a type that names one is written with the argument instead.
 CallSignature declaredSignature(const compiler::CheckedProgram &checked,
-                                const compiler::FunctionInfo &function, bool skipFirst = false);
+                                const compiler::FunctionInfo &function, bool skipFirst = false,
+                                const compiler::TypeBindings &bindings = {});
 
 } // namespace saqut::language
