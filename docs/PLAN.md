@@ -445,6 +445,8 @@ Hepsi `2.0.1` dalına birleşir (K-193).
 
 **Büyük dizi sabiti yavaş derlenir (2026-12-28, bilinen eksik):** 4.000 elemanlı `int[]` sabiti `-O3` ile yaklaşık 6 sn, `-O0` ile 0,4 sn; süre eleman sayısından hızlı büyür. Neden: eleman başına bir `store`, LLVM'in vektörleştirmesi bunda boğuluyor. Çözüm: yalnız sabitlerden oluşan dizi salt okunur veriden kopyalansın; yeni bir HeavyIR komutu ister. O zamana kadar veriyi dosyadan okumak ya da `-O0`. **Küçük:** 255'ten uzun `else if` zinciri reddedilir (`switch` önerilir).
 
+**Çok uzun ifade, kalan (2026-12-28):** yaklaşık 10.000 terimden uzun tek ifade tanı verir (8 MB yığında); 60.000 terimde `check` yine çöker (`run` çökmez), yani yalnız `check`'te koşan bir ağaç gezisi daha `StackHeadroom.h`'ye bakmalı.
+
 **Laboratuvar paneli, kalanlar (2026-12-28):** `--live` görüntüsünde içe katılan (inline) fonksiyonların çağrı sayısı ve ayrı bir mutex listesi yok; panel bu yüzden onları göstermez ya da ağaçtan çıkarır. Dosya yeri yalnız dosya adıyla yazılır: aynı adlı iki dosyada sayı ilk bulunana yazılır. **F2, kalanlar:** 201 dosyalık projede bir alanın adını değiştirmek 6 sn (tek ölçüm); aşırı yüklü fonksiyonda "find references" yalnız imleçteki imzayı listeler. **İleti:** `if (a and b)` doğru ipucundan sonra gereksiz ikinci bir tanı verir.
 
 **2.2, güncellik denetimi (kullanıcının fikri, 2026-12-28; şimdi yapılmaz):** paket yöneticisi geldikten sonra, derleyicinin güncel olup olmadığına GitHub'daki sürümlere bakarak o söyler. Arada sırada ya da istenince bakar, otomatik güncelleme yapmaz. saQut ile yazılır. Açık soru: ağa kendiliğinden mi bakar, yalnız komutla mı.
