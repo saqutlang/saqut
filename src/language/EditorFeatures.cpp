@@ -16,6 +16,8 @@ struct Feature {
 
 constexpr Feature kFeatures[] = {
     {"textDocument/documentHighlight", documentHighlights},
+    {"textDocument/typeDefinition", typeDefinition},
+    {"textDocument/implementation", implementations},
 };
 
 } // namespace
@@ -29,6 +31,8 @@ FeatureHandler findFeature(llvm::StringRef method) {
 
 void addFeatureCapabilities(json::Object &capabilities) {
     capabilities["documentHighlightProvider"] = true;
+    capabilities["typeDefinitionProvider"] = true;
+    capabilities["implementationProvider"] = true;
 }
 
 } // namespace saqut::language

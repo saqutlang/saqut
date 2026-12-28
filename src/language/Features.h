@@ -8,4 +8,8 @@ namespace saqut::language {
 // DocumentHighlight.cpp
 llvm::json::Value documentHighlights(FeatureContext &context, const llvm::json::Object &params);
 
+// TypeTargets.cpp
+llvm::json::Value typeDefinition(FeatureContext &context, const llvm::json::Object &params);
+llvm::json::Value implementations(FeatureContext &context, const llvm::json::Object &params);
+
 } // namespace saqut::language
