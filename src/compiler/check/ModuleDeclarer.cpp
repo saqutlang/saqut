@@ -8,6 +8,17 @@
 
 namespace saqut::compiler {
 
+namespace {
+
+// Names a std module had in 2.0.0 and no longer has (K-198): the way to what replaced them.
+std::string removedNameHint(const std::string &name) {
+    if (name == "newBuffer" || name == "newBufferReader" || name == "BufferReader")
+        return "removed in 2.0.1: wrap a byte array with `createBuffer(byte.create(n))`";
+    return {};
+}
+
+} // namespace
+
 using frontend::DiagnosticCode;
 using frontend::NodeKind;
 using frontend::SyntaxNode;
@@ -205,7 +216,8 @@ void ModuleDeclarer::importValue(const SyntaxNode &specifier, const ModuleScope 
                    "mark it with `export` in that file");
         else
             report(DiagnosticCode::InvalidImport, specifier,
-                   "`" + name + "` is not declared in " + from.file->name());
+                   "`" + name + "` is not declared in " + from.file->name(),
+                   from.isStandard ? removedNameHint(name) : std::string());
         return;
     }
     if (module_->functions.count(alias) != 0 || module_->values.count(alias) != 0) {

@@ -7,6 +7,7 @@
 #include "support/CompilerMutation.h"
 
 #include <cmath>
+#include <cstring>
 
 namespace saqut::rt {
 
@@ -156,6 +157,24 @@ uint64_t rt_math_bits_of(double value) {
 double rt_math_from_bits(uint64_t bits) {
     stackHeadroom();
     return rt_f64_of_bits(static_cast<int64_t>(bits));
+}
+
+// IEEE 754 single precision (std/buffer.sqt): the nearest float, and back without loss.
+uint32_t rt_float_bits(double value) {
+    stackHeadroom();
+    float narrow = static_cast<float>(value);
+    uint32_t bits = 0;
+    std::memcpy(&bits, &narrow, sizeof bits);
+    return bits;
+}
+
+double rt_float_from_bits(uint32_t bits) {
+    stackHeadroom();
+    if (saqut::compilerMutation() == 1457) // mutation 1457: the bits read as a number
+        return bits;
+    float narrow = 0;
+    std::memcpy(&narrow, &bits, sizeof narrow);
+    return narrow;
 }
 
 // The two limits of the range panic that follows (std/math.sqt, std/random.sqt).

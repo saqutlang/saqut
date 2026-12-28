@@ -1,67 +1,101 @@
-// Buffers and readers cross threads like any value, many messages one after the other; a
-// position outside the data (set by hand) is an Error, not a panic. Nothing leaks.
-// OUTPUT: received 500 sum 124750 text message 499
-// OUTPUT: copy 5 5
-// OUTPUT: readByte: 1 bytes wanted at byte -1, 0 left
-// OUTPUT: readByte: 1 bytes wanted at byte 9, 0 left
+// The array under a buffer is shared, not copied; `clone` copies; a later `push` is seen; an
+// array is copied into itself; buffers cross threads, moved or copied. (Without views into a part
+// of an array, two ranges of one array that differ in place cannot be handed to `set` or `copy`.)
+// OUTPUT: shared [9, 2, 3] 7
+// OUTPUT: clone [9, 2, 3] [5, 2, 3]
+// OUTPUT: grown 513
+// OUTPUT: right [1, 2, 1, 2, 3, 4, 7] left [3, 4, 5, 6, 5, 6, 7] self [1, 2, 3]
+// OUTPUT: set [1, 1, 2, 3, 5] [2, 3, 4, 4, 5]
+// OUTPUT: concat [1, 2, 1, 2, 3] [8, 2]
+// OUTPUT: copy 6 1
+// OUTPUT: moved 6
+// OUTPUT: received 500 sum 124750
 // NO_LEAK
-import { newBuffer, newBufferReader, Buffer, BufferReader } from "buffer";
+import { createBuffer, concat, Buffer } from "buffer";
 
-void produce(out : channel<byte[]>) {
+void sharing() {
+    let data : byte[] = [1, 2, 3];
+    let b : Buffer = createBuffer(data);
+    b.writeByte(0, 9);
+    data.push(7);
+    print("shared " + data.slice(0, 3).toString() + " " + b.readByte(3).toString());
+    let c : Buffer = createBuffer([9, 2, 3]);
+    let d : Buffer = c.clone();
+    d.writeByte(0, 5);
+    print("clone " + c.bytes.toString() + " " + d.bytes.toString());
+    let grown : byte[] = [];
+    let e : Buffer = createBuffer(grown);
+    for (let i : int = 0; i < 100; i += 1) {
+        grown.push(0);
+    }
+    e.writeShort(98, 513, true);
+    print("grown " + e.readShort(98, true).toString());
+}
+
+void overlapping() {
+    // a part taken with `slice` goes back into its own array, further on and further back
+    let right : byte[] = [1, 2, 3, 4, 5, 6, 7];
+    createBuffer(right).set(2, right.slice(0, 4));
+    let whole : Buffer = createBuffer(right);
+    let left : byte[] = [1, 2, 3, 4, 5, 6, 7];
+    createBuffer(left).set(0, left.slice(2, 6));
+    let own : Buffer = createBuffer([1, 2, 3]);
+    own.copy(own, 0);
+    own.set(0, own.bytes);
+    print("right " + whole.bytes.toString() + " left " + left.toString() + " self " +
+          own.bytes.toString());
+    let forward : Buffer = createBuffer([1, 2, 3, 4, 5]);
+    createBuffer(forward.bytes.slice(0, 3)).copy(forward, 1);
+    let backward : Buffer = createBuffer([1, 2, 3, 4, 5]);
+    backward.set(0, backward.bytes.slice(1, 4));
+    print("set " + forward.bytes.toString() + " " + backward.bytes.toString());
+    let a : Buffer = createBuffer([1, 2]);
+    let empty : Buffer = createBuffer([]);
+    let joined : Buffer = concat([a, empty, a, createBuffer([3])]);
+    a.writeByte(0, 8);
+    print("concat " + joined.bytes.toString() + " " + a.bytes.toString());
+}
+
+void add(b : Buffer, done : channel<int>) {
+    b.writeByte(0, (b.readByte(0) as int + 1) as byte);
+    done.send(b.readByte(0) as int);
+}
+
+void crossing() {
+    let done : channel<int> = channel<int>(1);
+    let mine : Buffer = createBuffer([5]);
+    spawn add(copy mine, done);
+    let there : int = done.receive() ?? 0;
+    print("copy " + there.toString() + " " + (mine.readByte(0) as int - 4).toString());
+    spawn add(mine, done);
+    print("moved " + (done.receive() ?? 0).toString());
+}
+
+void produce(out : channel<Buffer>) {
     for (let i : int = 0; i < 500; i += 1) {
-        let message : Buffer = newBuffer(true);
-        message.writeInt(i);
-        message.writeString("message " + i.toString());
-        out.send(message.toBytes());
+        let message : Buffer = createBuffer(byte.create(4));
+        message.writeInt(0, i, false);
+        out.send(message);
     }
     out.close();
 }
 
-void add(buffer : Buffer, done : channel<int>) {
-    buffer.writeByte(1);
-    done.send(buffer.data.length);
-}
-
-Result<void> run() {
-    let messages : channel<byte[]> = channel<byte[]>(4);
+void stream() {
+    let messages : channel<Buffer> = channel<Buffer>(4);
     spawn produce(messages);
     let count : int = 0;
     let sum : long = 0;
-    let text : string = "";
-    for (const data : byte[] in messages) {
-        let in_ : BufferReader = newBufferReader(data, true);
-        sum += in_.readInt()? as long;
-        text = in_.readString()?;
+    for (const message : Buffer in messages) {
+        sum += message.readInt(0, false) as long;
         count += 1;
     }
-    print("received " + count.toString() + " sum " + sum.toString() + " text " + text);
-
-    let shared : Buffer = newBuffer();
-    shared.writeInt(7);
-    let done : channel<int> = channel<int>(1);
-    spawn add(copy shared, done);
-    let there : int = done.receive() ?? 0;
-    spawn add(shared, done);
-    let here : int = done.receive() ?? 0;
-    print("copy " + there.toString() + " " + here.toString());
-    return;
-}
-
-void outside(at : int) {
-    let in_ : BufferReader = newBufferReader([1, 2]);
-    in_.at = at;
-    in_.readByte() catch e {
-        print(e.message);
-        return;
-    };
-    print("no error");
+    print("received " + count.toString() + " sum " + sum.toString());
 }
 
 int main() {
-    run() catch e {
-        print(e.message);
-    };
-    outside(-1);
-    outside(9);
+    sharing();
+    overlapping();
+    crossing();
+    stream();
     return 0;
 }

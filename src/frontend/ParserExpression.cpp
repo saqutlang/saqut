@@ -187,6 +187,7 @@ const SyntaxNode *Parser::parsePostfix() {
             // (DECISIONS.md L-7.8)
             // The words of K-150 are free after a dot (mutation 882: a member name is refused)
             bool member = at(TokenKind::Identifier) || at(TokenKind::From) ||
+                          (at(TokenKind::Copy) && compilerMutation() != 1454) || // `.copy` (K-198)
                           (isLaterWord(current().kind) && compilerMutation() != 882);
             if (!member) {
                 error(DiagnosticCode::ExpectedIdentifier, spanOf(current()),
