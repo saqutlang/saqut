@@ -101,6 +101,7 @@ int main() {
 - After `if (b == null) { return 1; }`, `b` is an `int` for the rest of the block, because the empty case has left.
 - The same holds in the `else` of `== null`, in a `while` or `for` whose condition tests it, and on the right of `&&` and `||`: `x != null && x > 0`.
 - Giving the variable a value that cannot be `null` does the same: after `a = 3;`, `a` is an `int`.
+- `a += 1` works where `a` is known to hold a value, and it stays an `int`.
 - It ends when the variable is assigned something that may be `null`, and inside a loop that assigns it.
 - It works for local variables and parameters only. A field, an array element or a module variable stays an `opt`: copy it into a local first.
 - A lambda or `defer` block gets the fact only if the variable is never assigned again.

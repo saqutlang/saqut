@@ -435,6 +435,12 @@ Hepsi `2.0.1` dalına birleşir (K-193).
 6. **OpenSSL ile HTTPS:** OpenSSL bizimle gelir, `extern` ile bağlanır; sistemde varsa sistemdeki, yoksa bizdeki kullanılır (K-188).
 7. **Derlenmiş std önbelleği:** o işlemci için bir kez derlenir, diskte saklanır (K-188).
 
+**Hata ayıklayıcı (kullanıcı bildirdi, 2026-12-28; 2.0.1):** program çalışırken (`accept()` beklerken) gelen adım isteği `the program is not stopped` kutusu çıkarır (`DebugAdapter::resume`). `continue` gibi sessizce başarılı dönmeli.
+
+**Hata ayıklayıcı, `length` (kullanıcı bildirdi, 2026-12-28; 2.0.1):** durmuşken `bitmap.length` üstüne gelince `no member 'length'` kutusu çıkar (`Engine::evaluateNow` yalnız struct alanı ve `[i]` bilir). Dizi ve `string` `length`'i değerini göstermeli; hesaplanamayan ifadenin üstüne gelmek kutu çıkarmamalı.
+
+**`http`, elle yazılan `Content-Length` (kullanıcı takıldı, 2026-12-28; öneri, kullanıcıya söylendi):** gövdenin boyuyla aynıysa kabul edilsin, farklıysa bugünkü hata kalsın.
+
 **Editörde yeniden adlandırma (kullanıcı bildirdi, 2026-12-28; acil değil):** F2 çalışmıyor, dil sunucusunda hiç yazılmadı. 2.1'de ya da araya sığarsa daha önce. Önce "kullanımları bul" açık dosyayı import eden dosyaları da görmeli; yoksa ad öteki dosyalarda eski kalır ve program bozulur.
 
 **2.2'ye:** `is` ve birleşik tipler (`string | int | null`; yazımı konuşulacak). **Yapılmayacak:** struct'ın `Map` anahtarı olması.
