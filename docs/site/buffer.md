@@ -5,6 +5,8 @@ tableOfContents:
   maxHeadingLevel: 4
 ---
 
+*New in 2.0.1.* This page describes `buffer` as it is in saQut 2.0.1. The module in 2.0.0 is different; see [Moving from 2.0.0](#moving-from-200).
+
 A file format or a network message is often a sequence of bytes with numbers at fixed places. A `Buffer` reads and writes such numbers in a `byte[]` of yours.
 
 ```saqut title="first.sqt"
@@ -504,3 +506,22 @@ int main() {
 ```
 
 </details>
+
+## Moving from 2.0.0
+
+*New in 2.0.1.*
+
+In 2.0.0 a `Buffer` grew as you wrote into it, and a separate `BufferReader` read the bytes. In 2.0.1 one `Buffer` does both over an array that you make, and every operation takes an offset.
+
+| In 2.0.0 | In 2.0.1 |
+|---|---|
+| `newBuffer()` | `createBuffer(byte.create(n))`, with `n` large enough |
+| `newBuffer(true)` for big endian | pass `false` as `littleEndian` in each operation |
+| `newBufferReader(data)` | `createBuffer(data)` |
+| the type `BufferReader` | the type `Buffer` |
+| `out.toBytes()` | `out.bytes` (the same array), or `out.clone().bytes` for a copy |
+| `input.remaining()` | keep your own `offset`: `input.bytes.length - offset` |
+| `out.writeBytes(data)` | `out.set(offset, data)` |
+| `input.readBytes(count)` | `input.bytes.slice(offset, offset + count)` |
+
+Two things behave differently. Reading past the end is now a panic, not an `Error`, so check the length first. `writeString` no longer writes the length before the text: write it yourself.

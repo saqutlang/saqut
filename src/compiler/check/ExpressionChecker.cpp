@@ -4,6 +4,7 @@
 #include "compiler/check/CallChecker.h"
 #include "compiler/check/NumericRules.h"
 #include "support/CompilerMutation.h"
+#include "support/StackHeadroom.h"
 #include <cstdint>
 #include <utility>
 
@@ -18,6 +19,23 @@ ExpressionChecker::ExpressionChecker(BodyChecker &check)
       standard_(check.standard) {}
 
 Ty ExpressionChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
+    struct Outermost { // cleared again by the call that set it
+        const SyntaxNode *&slot;
+        bool owns;
+        ~Outermost() {
+            if (owns)
+                slot = nullptr;
+        }
+    } outermost{outermost_, outermost_ == nullptr};
+    if (outermost.owns)
+        outermost_ = &node;
+    if (stackNearlyExhausted()) {
+        if (!std::exchange(tooDeepReported_, true))
+            report(DiagnosticCode::NestingTooDeep, *outermost_,
+                   "this expression is too long for the compiler: its parts are nested too deeply",
+                   "split it into several statements");
+        return record(node, Ty::Error);
+    }
     // A literal or an arithmetic result written where an opt<T> is expected is a T (`null` and the
     // value-producing forms keep the opt hint).
     Ty hint = outerHint.is(TyKind::Result) ? outerHint.element() : outerHint;
@@ -25,6 +43,9 @@ Ty ExpressionChecker::checkExpression(const SyntaxNode &node, Ty outerHint) {
     // a lambda or a function-typed name is a value only as a direct call argument (DECISIONS.md
     // L-5.3)
     bool functionAllowed = std::exchange(body_.functionValueAllowed, false);
+    if (node.kind == NodeKind::Name && context_.isProbe(node.text) &&
+        context_.program.record.probe.kind == Probe::Kind::None)
+        context_.program.record.probe.expected = outerHint;
     switch (node.kind) {
     case NodeKind::Integer:
         return record(node, checkIntegerLiteral(node, hint, false));
@@ -268,8 +289,8 @@ Ty ExpressionChecker::checkValue(const SyntaxNode &node, Ty hint, bool narrow) {
     Ty type = checkExpression(node, hint);
     Ty wanted = hint.is(TyKind::Result) ? hint.element() : hint;
     // a place for a value, or for the layer below an opt of an opt
-    bool oneLayer = wanted.is(TyKind::Optional) && type.is(TyKind::Optional) &&
-                    wanted == type.element();
+    bool oneLayer =
+        wanted.is(TyKind::Optional) && type.is(TyKind::Optional) && wanted == type.element();
     if (narrow && wanted != Ty::Error && wanted != Ty::Void &&
         (!wanted.is(TyKind::Optional) || oneLayer))
         type = demand(node, type);
@@ -288,6 +309,15 @@ void ExpressionChecker::checkCondition(const SyntaxNode &node) {
                "write the comparison explicitly, for example `x != 0`");
 }
 
+// An operator works on the value, not on the `Result` around it.
+std::string ExpressionChecker::resultOperandHint() const {
+    std::string others = "`(x ?? value)` or `(x catch e { yield value; })`";
+    if (check_.canPropagate())
+        return "this can fail: open the Result first, with `x?`, " + others;
+    return "this can fail: open the Result first, with " + others +
+           " (`?` needs a function that returns a Result)";
+}
+
 // The result type of `left op right` once both operand types are known and equal.
 Ty ExpressionChecker::binaryResult(const SyntaxNode &node, const std::string &op, Ty left,
                                    Ty right) {
@@ -297,12 +327,15 @@ Ty ExpressionChecker::binaryResult(const SyntaxNode &node, const std::string &op
         report(DiagnosticCode::TypeMismatch, node,
                "operator `" + op + "` needs operands of the same type, found " + tyName(left) +
                    " and " + tyName(right),
-               "convert one side explicitly with `as`");
+               left.is(TyKind::Result) || right.is(TyKind::Result)
+                   ? resultOperandHint()
+                   : std::string("convert one side explicitly with `as`"));
         return Ty::Error;
     }
     auto invalid = [&]() {
         report(DiagnosticCode::InvalidOperandType, node,
-               "operator `" + op + "` cannot be applied to " + std::string(tyName(left)));
+               "operator `" + op + "` cannot be applied to " + std::string(tyName(left)),
+               left.is(TyKind::Result) ? resultOperandHint() : std::string());
         return Ty::Error;
     };
     if (left.is(TyKind::TypeParameter)) { // DECISIONS.md L-7.10: only what the constraint allows

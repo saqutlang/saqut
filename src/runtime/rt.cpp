@@ -630,10 +630,11 @@ int32_t rt_aot_finish(int64_t ret) {
         return 3;
     }
     if (gDebugChecks) {
-        std::fprintf(stderr, "saqut-desc: created=%lld validated=%lld\n", (long long)gStats.created,
-                     (long long)gStats.validated);
-        if (gStats.created != gStats.validated && !anyThreadPanicked())
+        if (gStats.created != gStats.validated && !anyThreadPanicked()) {
+            std::fprintf(stderr, "saqut-desc: created=%lld validated=%lld\n",
+                         (long long)gStats.created, (long long)gStats.validated);
             return 4;
+        }
     }
     return (int32_t)ret;
 }

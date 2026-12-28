@@ -7,6 +7,59 @@ tableOfContents:
 
 The `time` module has two clocks, a date type, text formats and time zones.
 
+## Quick answers
+
+| I want to… | Use |
+|---|---|
+| know the date and time now | [`now`](/time/#now), [`utcNow`](/time/#utcnow) |
+| measure how long something takes | [`monotonicNanos`](/time/#monotonicnanos) |
+| make a date | [`newDate`](/time/#newdate) |
+| write a date as text | [`DateTime.format`](/time/#datetimeformat) |
+| read a date from text | [`parseIsoDate`](/time/#parseisodate), [`parseDateTime`](/time/#parsedatetime) |
+| add days | [`DateTime.addDays`](/time/#datetimeadddays) |
+
+## Dates
+
+```saqut title="date.sqt"
+import { newDate, newDateTime, DateTime, Weekday } from "time";
+
+Result<void> work() {
+    let day : DateTime = newDate(2026, 12, 25)?;
+    print(day.year);
+    print(day.month);
+    print(day.day);
+    print(day.weekday() == Weekday.Friday);
+    print(day.dayOfYear());
+    let meeting : DateTime = newDateTime(2026, 12, 25, 13, 30, 0)?;
+    print(meeting.toString());
+    let precise : DateTime = newDateTime(2026, 12, 25, 13, 30, 5, 250)?;
+    print(precise.toIsoString());
+    let abroad : DateTime = newDateTime(2026, 12, 25, 13, 30, 0, 0, 180)?;
+    print(abroad.toIsoString());
+    newDate(2026, 2, 30)?;
+    return;
+}
+
+int main() {
+    work() catch e {
+        print(e.message);
+    };
+    return 0;
+}
+```
+
+```text output
+2026
+12
+25
+true
+359
+2026-12-25T13:30:00.000Z
+2026-12-25T13:30:05.250Z
+2026-12-25T13:30:00.000+03:00
+expected a day from 1 to 28 for month 2 of 2026, found 30
+```
+
 ## Reference
 
 Every name needs an import from `"time"`; methods need none. The calendar is the Gregorian one and there are no leap seconds.
@@ -568,48 +621,6 @@ true
 ```
 
 The times themselves differ on every run.
-
-## Dates
-
-```saqut title="date.sqt"
-import { newDate, newDateTime, DateTime, Weekday } from "time";
-
-Result<void> work() {
-    let day : DateTime = newDate(2026, 12, 25)?;
-    print(day.year);
-    print(day.month);
-    print(day.day);
-    print(day.weekday() == Weekday.Friday);
-    print(day.dayOfYear());
-    let meeting : DateTime = newDateTime(2026, 12, 25, 13, 30, 0)?;
-    print(meeting.toString());
-    let precise : DateTime = newDateTime(2026, 12, 25, 13, 30, 5, 250)?;
-    print(precise.toIsoString());
-    let abroad : DateTime = newDateTime(2026, 12, 25, 13, 30, 0, 0, 180)?;
-    print(abroad.toIsoString());
-    newDate(2026, 2, 30)?;
-    return;
-}
-
-int main() {
-    work() catch e {
-        print(e.message);
-    };
-    return 0;
-}
-```
-
-```text output
-2026
-12
-25
-true
-359
-2026-12-25T13:30:00.000Z
-2026-12-25T13:30:05.250Z
-2026-12-25T13:30:00.000+03:00
-expected a day from 1 to 28 for month 2 of 2026, found 30
-```
 
 ## Writing a date as text
 

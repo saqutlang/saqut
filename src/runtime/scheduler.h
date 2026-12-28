@@ -112,10 +112,22 @@ inline bool keptApart(const Scheduler &scheduler, const GreenThread *thread, con
 }
 
 int64_t nowNanos();
+// A sleeping thread's time has come. It is in no run queue until a worker takes the lock, so who
+// decides without the lock whether to give up the processor has to ask. The clock is read only
+// while somebody sleeps.
+inline bool sleeperDue(const Scheduler &scheduler) {
+    int64_t due = scheduler.earliestWake.load(std::memory_order_relaxed);
+    return due != INT64_MAX && due <= nowNanos();
+}
 // The worker whose loop runs on the calling OS thread (null: none). Not to be kept across a switch.
 void setWorkerOfThisOsThread(Worker *worker);
 Worker *workerOfThisOsThread();
 void startSysmon();
+// What `print` left in the buffer of standard output (ffi_output.cpp): a worker that is about to
+// wait sends it, or a program killed while it waits would lose it. Neither call blocks on a lock or
+// a full pipe; the second writes, so not under the scheduler lock.
+bool idleOutputPending();
+void flushIdleOutput();
 
 // Context switch (context.cpp): saves the registers on the running stack and its pointer in
 // `*save`, then continues on the stack `*load` points to.

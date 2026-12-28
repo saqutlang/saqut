@@ -1,0 +1,25 @@
+// A panic inside `lock` poisons the mutex before the `defer`s run: a `defer` that locks it again
+// panics at once instead of waiting for its own thread, and the rest of the `defer`s run.
+const m : mutex<int> = mutex<int>(1);
+
+void work() {
+    defer print("first");
+    defer {
+        lock (m as x) { print("cleanup " + x.toString()); }
+        print("not reached");
+    }
+    defer print("second");
+    let a : int[] = [];
+    lock (m as x) { x = a[0]; }
+}
+
+int main() {
+    defer print("main cleanup");
+    work();
+    return 0;
+}
+// OUTPUT: second
+// OUTPUT: first
+// OUTPUT: main cleanup
+// PANIC: array index out of bounds
+// STDERR: mutex is poisoned

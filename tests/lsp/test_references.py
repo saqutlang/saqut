@@ -91,6 +91,30 @@ class ReferencesTest(Case):
         without = self.references(uri, SHAPES, SHAPES.index("area"), declaration=False)
         self.assertEqual(without, found[1:])
 
+    def test_a_folder_added_later_is_searched(self):
+        self.assertTrue(self.server.capabilities["workspace"]["workspaceFolders"]
+                        ["changeNotifications"])
+        extra = tempfile.TemporaryDirectory(prefix="saqut ikinci ş ")
+        self.addCleanup(extra.cleanup)
+        other = pathlib.Path(extra.name).resolve() / "far.sqt"
+        uri = self.open("shapes.sqt", SHAPES)
+        other.write_text('import { unit } from "%s";\nint f() { return unit().side; }\n'
+                         % os.path.relpath(self.root / "shapes.sqt", other.parent), "utf-8")
+
+        def files():
+            return {name for name, _ in self.references(uri, SHAPES, SHAPES.index("unit"))}
+
+        def folders(added, removed):
+            entry = [{"uri": uri_of(other.parent), "name": "x"}]
+            self.server.notify("workspace/didChangeWorkspaceFolders", {"event": {
+                "added": entry if added else [], "removed": entry if removed else []}})
+
+        self.assertEqual(files(), {"shapes.sqt"})
+        folders(True, False)
+        self.assertIn(uri_of(other), files())
+        folders(False, True)
+        self.assertEqual(files(), {"shapes.sqt"})
+
     def test_from_a_use_in_one_importer_the_others_are_found(self):
         self.write("shapes.sqt", SHAPES)
         main = 'import { area, unit } from "shapes.sqt";\nint main() { return area(unit()); }\n'

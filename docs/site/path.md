@@ -7,7 +7,7 @@ tableOfContents:
 
 The `path` module works on the **text** of paths. It does not look at the disk.
 
-None of them returns a `Result`.
+Only `relative` returns a `Result`.
 
 ## Reference
 

@@ -41,13 +41,17 @@ std::optional<Hover> conversionHoverAt(const compiler::CheckedProgram &checked,
     frontend::SourceSpan span = cast->span;
     span.begin = file.text().find_first_not_of(" \t\r\n", cast->children[0]->span.end);
     if (from == Ty::arrayOf(Ty::Byte) && to == Ty::String)
-        return Hover{span, "byte[] as string",
+        return Hover{span,
+                     "byte[] as string",
                      "The bytes are taken as UTF-8 and are not checked: invalid bytes stay in the "
-                     "string. `utf8.decode` checks them."};
+                     "string. `utf8.decode` checks them.",
+                     {}};
     if (from == Ty::String && to == Ty::arrayOf(Ty::Byte))
-        return Hover{span, "string as byte[]",
+        return Hover{span,
+                     "string as byte[]",
                      "A copy of the UTF-8 bytes of the string. `as string` takes bytes back "
-                     "without checking them; `utf8.decode` checks them."};
+                     "without checking them; `utf8.decode` checks them.",
+                     {}};
     return std::nullopt;
 }
 

@@ -1,10 +1,11 @@
-// The saQut extension: starts `saqut lsp`, serves the embedded standard sources, runs files and
+// The saQut extension: starts `saqut lsp`, serves the embedded standard sources, runs and measures files and
 // hands debugging to `saqut dap`.
 'use strict';
 const path = require('path');
 const vscode = require('vscode');
 const { CloseAction, LanguageClient } = require('vscode-languageclient/node');
 const { findExecutable } = require('./executable');
+const lab = require('./lab/panel');
 
 let client = null;
 let output = null;
@@ -35,6 +36,14 @@ function explainClosed(result) {
   };
 }
 
+// The `saqut.inlayHints.*` settings; kind 1 is a type, 2 a parameter name.
+async function filteredInlayHints(document, range, token, next) {
+  const settings = vscode.workspace.getConfiguration('saqut.inlayHints', document.uri);
+  const hints = await next(document, range, token);
+  return hints && hints.filter((hint) => settings.get(
+    hint.kind === vscode.InlayHintKind.Type ? 'types' : 'parameterNames', true));
+}
+
 async function startClient() {
   const command = executableOrExplain();
   if (!command) return;
@@ -49,6 +58,7 @@ async function startClient() {
       ],
       synchronize: { fileEvents: watcher },
       outputChannel: output,
+      middleware: { provideInlayHints: filteredInlayHints },
       errorHandler: {
         error: (...failure) => standardHandling.error(...failure),
         closed: async () => explainClosed(await standardHandling.closed()),
@@ -151,10 +161,12 @@ function activate(context) {
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration('saqut.path')) restart();
     }));
+  lab.register(context, executableOrExplain);
   return restart();
 }
 
 function deactivate() {
+  lab.deactivate();
   queue = queue.then(stopClient);
   return queue;
 }

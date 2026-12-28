@@ -1,0 +1,12 @@
+// A `defer` body cannot give away a local of the function; the message names the `defer`.
+int main() {
+    let c : channel<int[]> = channel<int[]>(4);
+    let a : int[] = [1];
+    let b : int[] = [2];
+    let d : channel<shared<int[]>> = channel<shared<int[]>>(4);
+    defer c.send(a);
+    defer { d.send(share b); }
+    return 0;
+}
+// ERROR: error_defer_move_inside.sqt:7:18: error: a `defer` cannot move `a`, a variable of the enclosing function [MoveNotOwned]
+// ERROR: error_defer_move_inside.sqt:8:20: error: a `defer` cannot share `b`, a variable of the enclosing function [MoveNotOwned]

@@ -12,7 +12,7 @@ Nothing is converted behind your back: you choose the encoding and call it.
 ## Reference
 
 Import `encode` and `decode` from `"utf8"` or `"latin1"`; both have the same names.
-These names need an import from `"encoding"`.
+The other names in this list need an import from `"encoding"`.
 
 **Error types**: an entry names the `type` of its [error](/errors/).
 
@@ -209,7 +209,7 @@ kuş
 abc
 ```
 
-The conversions `text as byte[]` and `bytes as string` exist today. `bytes as string` checks nothing; `utf8` `decode` reports invalid input.
+The conversions `text as byte[]` and `bytes as string` also convert between the two. `bytes as string` checks nothing; `utf8` `decode` reports invalid input.
 
 ## When the bytes are wrong
 

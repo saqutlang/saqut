@@ -173,7 +173,8 @@ bool looksLikeFlag(const char *argument) {
            (argument[1] == '-' || std::isalpha(static_cast<unsigned char>(argument[1])));
 }
 
-// The first word is a command, or the file of `saqut main.sqt`, short for `saqut run main.sqt`.
+// The first word that is no flag is a command, or the file of `saqut main.sqt`, short for `saqut
+// run main.sqt`.
 void takeFirstWord(const char *word, CommandLine &line) {
     std::string_view name = word;
     if (name.size() > 4 && name.ends_with(".sqt")) {
@@ -219,7 +220,7 @@ std::optional<int> parseCommandLine(int argc, char **argv, CommandLine &line) {
         else if (argv[i][0] == '-') {
             line.flag = line.flag ? line.flag : argv[i];
             code = parseFlag(argv[i], line);
-        } else if (i == 1)
+        } else if (line.command.empty() && !line.file) // flags may stand before it
             takeFirstWord(argv[i], line);
         else if (!line.file)
             line.file = argv[i];

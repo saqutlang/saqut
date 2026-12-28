@@ -8,7 +8,7 @@
 #include <condition_variable>
 #include <deque>
 #include <mutex>
-#include <set>
+#include <string>
 #include <string>
 #include <thread>
 
@@ -35,7 +35,7 @@ class Inbox {
     std::mutex lock_;
     std::condition_variable arrived_;
     std::deque<llvm::json::Value> messages_;
-    std::set<std::string> cancelled_;
+    std::deque<std::string> cancelled_;
     bool ended_ = false;
     std::thread reader_;
 };

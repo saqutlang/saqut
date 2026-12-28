@@ -629,6 +629,29 @@ int main() {
     assert adapter.output["stdout"] == "closed\n", adapter.output
 
 
+LOCKED = """enum Color { Red, Green = 22 }
+
+int main() {
+    let box : mutex<Color> = mutex<Color>(Color.Green);
+    lock (box as held) {
+        print("in");
+    }
+    return 0;
+}
+"""
+
+
+def test_the_enum_a_lock_names_shows_its_name(directory):
+    adapter = start(directory, LOCKED, [6])
+    stop = adapter.event("stopped")
+    top = frames(adapter, stop["threadId"])["stackFrames"][0]
+    local = scope(adapter, top["id"])
+    assert named(local, "held")["value"] == "Color.Green", local
+    breakpoints(adapter, [])
+    adapter.ok("continue", {"threadId": stop["threadId"]})
+    finish(adapter)
+
+
 def main(namespace):
     wanted = sys.argv[2:]
     tests = [(n, f) for n, f in sorted(namespace.items())

@@ -1,0 +1,18 @@
+// The same in a spawned thread: its later `defer`s still send, so `main` is not left waiting.
+const m : mutex<int> = mutex<int>(1);
+
+void work(done : channel<string>) {
+    defer done.send("done");
+    defer { lock (m as x) { print("not reached"); } }
+    let a : int[] = [];
+    lock (m as x) { x = a[0]; }
+}
+
+int main() {
+    let done : channel<string> = channel<string>(1);
+    spawn work(done);
+    print(done.receive() ?? "closed");
+    return 0;
+}
+// OUTPUT: done
+// STDERR: mutex is poisoned

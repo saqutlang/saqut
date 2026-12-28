@@ -24,7 +24,7 @@ void checkConstruction(InstructionCheck &check) {
         if (++count[fi] > 1)
             check.error(check.name + ": field '" + T->def->fields[fi].name + "' given twice");
         check.operandType(k, T->def->fields[fi].type,
-                          ("alan '" + T->def->fields[fi].name + "'").c_str());
+                          ("field '" + T->def->fields[fi].name + "'").c_str());
     }
     for (size_t k = 0; k < count.size(); ++k)
         if (!count[k])

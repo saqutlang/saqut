@@ -111,6 +111,7 @@ GreenThread *steal(Scheduler &scheduler, std::unique_lock<std::mutex> &lock, Wor
 // The next thread to run; waits for one. Null: the program is over.
 GreenThread *pick(Scheduler &scheduler, std::unique_lock<std::mutex> &lock, Worker &worker) {
     bool spun = false;
+    bool flushed = false; // once per wait: another worker may go on printing
     for (;;) {
         if (scheduler.stop)
             return nullptr;
@@ -156,6 +157,14 @@ GreenThread *pick(Scheduler &scheduler, std::unique_lock<std::mutex> &lock, Work
             spun = false; // a filled slot or queue needs a watcher
             continue;
         }
+        if (!flushed && idleOutputPending()) {
+            lock.unlock();
+            flushIdleOutput();
+            lock.lock();
+            flushed = true;
+            continue; // the lock was released: look again
+        }
+        flushed = false;
         if (reserved)
             sleepReserved(scheduler, lock);
         else

@@ -1,0 +1,132 @@
+/* Every colour is a theme variable: light, dark and high contrast. */
+body {
+  /* charts.orange is see-through in some themes */
+  --orange: color-mix(in srgb, var(--vscode-charts-red) 55%, var(--vscode-charts-yellow));
+  margin: 0;
+  padding: 0 12px 24px;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  --line: var(--vscode-contrastBorder, var(--vscode-widget-border, var(--vscode-panel-border)));
+}
+h1 { font-size: 1.25em; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+h2 { font-size: 1.05em; margin: 22px 0 4px; }
+header { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 0; }
+.actions { margin-left: auto; display: flex; gap: 6px; }
+button { font: inherit; cursor: pointer; }
+button:focus-visible, th:focus-visible, .frame:focus-visible, .chart:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder);
+  outline-offset: -2px;
+}
+.action {
+  padding: 3px 12px;
+  border: 1px solid var(--vscode-button-border, var(--vscode-contrastBorder, transparent));
+  border-radius: 2px;
+  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground);
+}
+.action:hover { background: var(--vscode-button-secondaryHoverBackground); }
+.action.primary { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+.action.primary:hover { background: var(--vscode-button-hoverBackground); }
+.link { border: 0; padding: 0; background: none; color: var(--vscode-textLink-foreground); text-align: left; }
+.status { padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line); }
+.status.running { border-color: var(--vscode-charts-blue); }
+.status.finished { border-color: var(--vscode-charts-green); }
+.status.stopped { border-color: var(--vscode-charts-yellow); }
+.status.error { border-color: var(--vscode-errorForeground); color: var(--vscode-errorForeground); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.card { border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; min-width: 0; }
+.label, .more, .note, .hint, .empty { color: var(--vscode-descriptionForeground); }
+.value { font-size: 1.6em; font-variant-numeric: tabular-nums; }
+.note, .hint { margin: 6px 0; font-size: 0.92em; }
+
+.flame { position: relative; overflow: hidden; margin-top: 4px; }
+.frame {
+  --c: var(--vscode-charts-blue);
+  position: absolute;
+  height: 19px;
+  box-sizing: border-box;
+  border: 1px solid var(--vscode-editor-background);
+  background: color-mix(in srgb, var(--c) 42%, var(--vscode-editor-background));
+  color: var(--vscode-editor-foreground);
+  overflow: hidden;
+  white-space: nowrap;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 17px;
+}
+.frame span { display: block; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; }
+.frame.slim span { visibility: hidden; }
+.frame:hover { border-color: var(--vscode-editor-foreground); }
+.frame.ancestor { opacity: 0.65; }
+.std { --c: var(--vscode-charts-green); }
+.c { --c: var(--orange); }
+.wait { --c: var(--vscode-charts-yellow); }
+.runtime { --c: var(--vscode-charts-purple); }
+.thread, .root { --c: var(--vscode-charts-lines); }
+.user { --c: var(--vscode-charts-blue); }
+.vscode-high-contrast .frame { background: var(--vscode-editor-background); border: 1px solid var(--c); border-left-width: 4px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.9em; margin: 4px 0; }
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  background: color-mix(in srgb, var(--c, var(--vscode-charts-blue)) 70%, var(--vscode-editor-background));
+  border: 1px solid var(--line, transparent);
+}
+.swatch.std { --c: var(--vscode-charts-green); }
+.swatch.c { --c: var(--orange); }
+.swatch.wait { --c: var(--vscode-charts-yellow); }
+.swatch.runtime { --c: var(--vscode-charts-purple); }
+.swatch.thread { --c: var(--vscode-charts-lines); }
+.crumbs { display: flex; flex-wrap: wrap; gap: 2px 0; margin: 4px 0; overflow-wrap: anywhere; }
+.crumbs > * + *::before { content: "›"; padding: 0 6px; color: var(--vscode-descriptionForeground); }
+
+#tip {
+  position: fixed;
+  z-index: 5;
+  pointer-events: none;
+  max-width: min(420px, calc(100vw - 8px));
+  box-sizing: border-box;
+  padding: 6px 9px;
+  border: 1px solid var(--vscode-editorHoverWidget-border);
+  background: var(--vscode-editorHoverWidget-background);
+  color: var(--vscode-editorHoverWidget-foreground);
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.tip-row { display: flex; justify-content: space-between; gap: 16px; }
+.tip-row span:first-child { color: var(--vscode-descriptionForeground); white-space: nowrap; }
+.tip-row span:last-child { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+
+.chart { position: relative; }
+.track { margin-top: 8px; }
+.track-head { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; font-size: 0.92em; }
+.track-head .legend { margin: 0; font-size: 1em; }
+.track-head .top { margin-left: auto; color: var(--vscode-descriptionForeground); }
+.track svg { display: block; width: 100%; height: 56px; border: 1px solid var(--line); box-sizing: border-box; }
+.cursor { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--vscode-editor-foreground); pointer-events: none; }
+.axis { display: flex; justify-content: space-between; font-size: 0.85em; color: var(--vscode-descriptionForeground); }
+.bar { fill: color-mix(in srgb, var(--c) 70%, var(--vscode-editor-background)); --c: var(--vscode-charts-blue); }
+.mem, .swatch.mem { --c: var(--vscode-charts-blue); }
+.busy, .swatch.busy { --c: var(--vscode-charts-green); }
+.starved, .swatch.starved { --c: var(--vscode-charts-red); }
+.idle, .swatch.idle { --c: var(--vscode-charts-lines); }
+.receive, .swatch.receive { --c: var(--vscode-charts-yellow); }
+.send, .swatch.send { --c: var(--orange); }
+.lock, .swatch.lock { --c: var(--vscode-charts-red); }
+.sleeping, .swatch.sleeping { --c: var(--vscode-charts-purple); }
+.join, .swatch.join { --c: var(--vscode-charts-lines); }
+.other, .swatch.other { --c: var(--vscode-charts-blue); }
+.bar.idle { opacity: 0.45; }
+
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
+th, td { border-bottom: 1px solid var(--line); padding: 3px 6px; text-align: left; white-space: nowrap; }
+td { max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+th { vertical-align: bottom; }
+.number { text-align: right; font-variant-numeric: tabular-nums; }
+.sort { border: 0; padding: 0; background: none; color: inherit; font-weight: 600; }
+tbody tr:hover { background: var(--vscode-list-hoverBackground); }

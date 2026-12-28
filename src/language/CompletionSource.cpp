@@ -3,8 +3,10 @@
 #include "compiler/ProgramInfo.h"
 #include "language/Completion.h"
 #include "language/CompletionItems.h"
+#include "language/ContextCompletion.h"
 #include "language/CursorContext.h"
 #include "language/RepairedText.h"
+#include "language/TypingSlot.h"
 #include "support/CompilerMutation.h"
 
 #include <algorithm>
@@ -35,6 +37,24 @@ CompletionSlot slotOf(compiler::Probe::Kind kind) {
     return CompletionSlot::None;
 }
 
+// The `<T>` of the functions and types written around `offset`.
+void addTypeParameters(std::vector<Completion> &result, const frontend::SyntaxNode &node,
+                       size_t offset) {
+    bool around = offset >= node.span.begin && offset <= node.span.end;
+    for (const frontend::SyntaxNode *child : node.children) {
+        if (child == nullptr)
+            continue;
+        if (around && child->kind == frontend::NodeKind::TypeParameters)
+            for (const frontend::SyntaxNode *parameter : child->children)
+                if (!parameter->text.empty())
+                    result.push_back({std::string(parameter->text),
+                                      "type parameter",
+                                      {},
+                                      SymbolKind::TypeParameter});
+        addTypeParameters(result, *child, offset);
+    }
+}
+
 } // namespace
 
 std::vector<Completion> Analysis::completionsAt(const frontend::SourceFile &file, size_t offset,
@@ -58,11 +78,29 @@ std::vector<Completion> Analysis::completionsAt(const frontend::SourceFile &file
         return {};
     if (place == ImportPlace::From)
         return {{"from", "keyword", {}, SymbolKind::Keyword, {}, false}};
+    if (place == ImportPlace::None && !afterDot(file.text(), offset))
+        if (auto listed = contextCompletions(checked_, file, offset))
+            return std::move(*listed);
+    // `new Map<|`: no repaired text reads this as a type
+    if (opensTypeArguments(file, offset) && file.id() < checked_.program().modules.size()) {
+        found = CompletionSlot::Type;
+        std::vector<Completion> types = typeCompletions(checked_, file.id());
+        addTypeParameters(types, *checked_.sources().modules[file.id()].unit, offset);
+        return types;
+    }
     std::vector<std::string> candidates = repairedTexts(file.text(), offset);
-    for (const std::string &candidate : candidates) {
+    bool valueOnly = beginsArgument(file, offset);
+    bool member = afterDot(file.text(), offset);
+    if (!member && place == ImportPlace::None)
+        candidates.push_back(bareStatementText(file.text(), offset));
+    for (size_t i = 0; i < candidates.size(); ++i) {
+        const std::string &candidate = candidates[i];
         compiler::CheckedProgram patched = checkWith(checked_, file.name(), candidate);
         std::vector<Completion> result = listCompletions(patched);
-        CompletionSlot here = slotOf(patched.program().record.probe.kind);
+        compiler::Probe::Kind kind = patched.program().record.probe.kind;
+        if (valueOnly && kind == compiler::Probe::Kind::Type)
+            continue;
+        CompletionSlot here = slotOf(kind);
         if (afterNew(file, offset) && here != CompletionSlot::None)
             here = CompletionSlot::NewType;
         if (here != CompletionSlot::None)
@@ -75,8 +113,12 @@ std::vector<Completion> Analysis::completionsAt(const frontend::SourceFile &file
                     return !canConstruct(*probe.module, item.name, probe.currentClass);
                 return item.kind != SymbolKind::Class && item.name != "channel";
             });
-        if (!result.empty())
+        if (!result.empty()) {
+            if (here == CompletionSlot::Type)
+                addTypeParameters(result, *patched.sources().modules[file.id()].unit, offset);
+            addEnumValues(result, patched, file, offset);
             return result;
+        }
     }
     // no list of names is better than a wrong one
     if (place == ImportPlace::Names || afterDot(file.text(), offset)) {

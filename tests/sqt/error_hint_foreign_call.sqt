@@ -1,0 +1,14 @@
+// `println` and `len` of other languages: the hint says what saQut writes.
+int main() {
+    let numbers : int[] = [1, 2];
+    println("a");
+    print(len(numbers));
+    print(len(numbers.slice(0, 1)));
+    return 0;
+}
+// ERROR: 4:5: error: unknown function `println` [UndefinedFunction]
+// STDERR: write `print(...)`: it ends the line itself
+// ERROR: 5:11: error: unknown function `len` [UndefinedFunction]
+// STDERR: write `numbers.length`
+// ERROR: 6:11: error: unknown function `len` [UndefinedFunction]
+// STDERR: write `value.length`

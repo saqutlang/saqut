@@ -46,11 +46,15 @@ void *buildEntry(CompiledProgram &program, const backend::JitOptions &options, s
     return ok ? program.jit->lookup("main", error) : nullptr;
 }
 
-int checkDescriptors() {
+// Silent when the counts agree: the line is the compiler's own check, not the program's output.
+int checkDescriptors(bool report) {
     auto stats = rt::debugStats();
-    std::fprintf(stderr, "saqut-desc: created=%lld validated=%lld\n",
-                 static_cast<long long>(stats.created), static_cast<long long>(stats.validated));
-    if (stats.created == stats.validated || rt::anyThreadPanicked())
+    bool failed = stats.created != stats.validated && !rt::anyThreadPanicked();
+    if (report || failed)
+        std::fprintf(stderr, "saqut-desc: created=%lld validated=%lld\n",
+                     static_cast<long long>(stats.created),
+                     static_cast<long long>(stats.validated));
+    if (!failed)
         return 0;
     std::fprintf(stderr,
                  "DESC: %lld objects were created but only %lld had their header validated at "
@@ -98,14 +102,14 @@ RunOutcome runCompiled(const CompiledProgram &program, const ExecuteOptions &exe
     return outcome;
 }
 
-int checkOutcome(const RunOutcome &outcome, bool runtimeChecks) {
+int checkOutcome(const RunOutcome &outcome, bool runtimeChecks, bool reportDescriptors) {
     if (outcome.liveAllocations != 0 && (rt::strictLeaks() || !rt::anyThreadPanicked())) {
         std::fprintf(stderr, "LEAK: %lld live allocations when @main finished\n",
                      static_cast<long long>(outcome.liveAllocations));
         return 3;
     }
     if (runtimeChecks)
-        if (int code = checkDescriptors())
+        if (int code = checkDescriptors(reportDescriptors))
             return code;
     return static_cast<int>(outcome.returned);
 }
@@ -126,7 +130,7 @@ int executeModule(const hir::Module &module, const backend::JitOptions &options,
         std::fprintf(stderr, "[saqut] lower+compile: %.1f ms, run: %.1f ms\n",
                      milliseconds(begin, compiled), milliseconds(compiled, outcome.finished));
     }
-    return checkOutcome(outcome, execute.runtimeChecks);
+    return checkOutcome(outcome, execute.runtimeChecks, execute.reportDescriptors);
 }
 
 } // namespace saqut::driver

@@ -56,6 +56,14 @@ const gpath = path.resolve(__dirname, '../syntaxes/saqut.tmLanguage.json');
   expect('class W extends Actor {', 'Actor', 'support.type.builtin');
   expect('    let s : string = "a\\tb";', '\\t', 'constant.character.escape');
 
+  expect('    let jobs : channel<int> = channel<int>(8);', 'channel', 'support.type.builtin');
+  expect('    handle Database;', 'handle', 'keyword.other.declaration');
+  expect('    borrowed Database current() frees release;', 'borrowed', 'storage.modifier');
+  expect('    borrowed Database current() frees release;', 'frees', 'storage.modifier');
+  expect('    void close(closes database : Database, out rows : int);', 'closes', 'storage.modifier');
+  expect('    void close(closes database : Database, out rows : int);', 'out', 'storage.modifier');
+  expect('extern optional "libz.so.1" as zlib {', 'optional', 'storage.modifier');
+
   for (const w of ['is', 'match', 'try', 'await', 'constructor'])
     expect(`    ${w} x;`, w, 'keyword.other.reserved');
   expect('    x.match(1);', 'match', 'entity.name.function');

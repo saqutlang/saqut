@@ -36,13 +36,17 @@ and are tested too, but their details may still change.
 | Structs, classes, interfaces, enums, generics, lambdas, modules | Stable |
 | `opt<T>`, `Result<T>`, bounds and arithmetic checks | Stable |
 | Reference counting with cycle collection, `weak<T>` | Stable |
+| `static` members, `defer` (new in 2.0.1) | Stable |
 | Standard library: strings, arrays, `decimal`, math | Stable |
 | Green threads, channels, `mutex`, `atomic` | Beta |
 | VS Code extension, language server (`saqut lsp`), debugger (`saqut dap`) | Beta |
-| Standalone executables | Experimental |
+| Standalone executables (`saqut build`) | Beta |
 | Debug information for gdb and lldb | Experimental |
 | Files, paths, standard input and output, encodings, system information, time, other programs and signals | Beta |
 | `Map`, `Set`, JSON, CSV, XML, regular expressions, TCP and HTTP | Beta |
+| HTTPS client and server (new in 2.0.1) | Beta |
+| SQLite, zlib and OpenSSL modules | Beta |
+| `saqut fmt`, `saqut lint`, `saqut lab` (new in 2.0.1) | Beta |
 | [Calling C libraries](/c-libraries/) from saQut | Beta |
 | Single-file installation | Planned |
 

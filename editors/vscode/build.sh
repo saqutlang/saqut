@@ -14,6 +14,7 @@ done
 if [ "$test" = 1 ]; then
   (cd test && { [ -d node_modules ] || npm install --no-audit --no-fund; } && node tokenize.js)
   node test/extension.js
+  node test/lab.js
 fi
 npm ci --no-audit --no-fund
 # inside the installed VS Code, headless; needs the dependencies above

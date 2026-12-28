@@ -7,6 +7,46 @@ tableOfContents:
 
 **JSON** is a text format that many programs use to exchange data. It has numbers, texts, `true`, `false`, `null`, lists `[...]` and objects `{...}`, which are lists of named values. The `json` module reads it into a `Json` value and writes it back.
 
+## Quick answers
+
+| I want to… | Use |
+|---|---|
+| read JSON text | [`parseJson`](/json/#parsejson) |
+| get one field | [`Json.getString`](/json/#jsongetstring), [`Json.getInt`](/json/#jsongetint) |
+| walk through a list | [`Json.items`](/json/#jsonitems) |
+| build JSON | [`newJsonObject`](/json/#newjsonobject), [`Json.set`](/json/#jsonset) |
+| write it as text | [`Json.toString`](/json/#jsontostring) |
+
+## First example
+
+```saqut title="first.sqt"
+import { parseJson, Json } from "json";
+
+Result<void> work() {
+    // in a saQut string `{` and `}` are written twice
+    let city : Json = parseJson("{{\"name\": \"London\", \"people\": 8800000}}")?;
+    print(city.getString("name")?);
+    print(city.getInt("people")?);
+    return;
+}
+
+int main() {
+    work() catch e {
+        print(e.message);
+    };
+    return 0;
+}
+```
+
+```text output
+London
+8800000
+```
+
+`parseJson` returns a [`Result`](/errors/), because the text may be wrong. `getString` and `getInt` read one field of an object and fail when it is missing or of another kind.
+
+In a saQut [string](/strings/), `{` and `}` are written twice. A text that comes from a file or the network is used as it is.
+
 ## Reference
 
 Every name the `json` module exports. Methods need no import.
@@ -454,61 +494,23 @@ Like [`Json.toString`](/json/#jsontostring), with one field or item per line, in
 
 **Error type**: `InvalidArgument` for a text that is not UTF-8 or a number that cannot be written, `LimitReached` for more than 512 levels.
 
-## First example
-
-```saqut title="first.sqt"
-import { parseJson, Json } from "json";
-
-Result<void> work() {
-    // in a saQut string `{` and `}` are written twice
-    let city : Json = parseJson("{{\"name\": \"London\", \"people\": 8800000}}")?;
-    print(city.getString("name")?);
-    print(city.getInt("people")?);
-    return;
-}
-
-int main() {
-    work() catch e {
-        print(e.message);
-    };
-    return 0;
-}
-```
-
-```text output
-London
-8800000
-```
-
-`parseJson` returns a [`Result`](/errors/), because the text may be wrong. `getString` and `getInt` read one field of an object and fail when it is missing or of another kind.
-
-In a saQut [string](/strings/), `{` and `}` are written twice. A text that comes from a file or the network is used as it is.
-
 ## Reading
+
+There is no automatic mapping between JSON and a `struct`: you read and write the fields one by one.
 
 In the reference: [`parseJson`](/json/#parsejson).
 
 The text must follow the JSON standard: no comments, no comma after the last item, no name twice in an object, no byte order mark, at most 512 levels of nesting.
 
-`Json` is the type of every value. These members ask what a value is, and none of them fails:
+`Json` is the type of every value. These members ask what a value is, and none of them fails: [`Json.isNull`](/json/#jsonisnull), [`Json.isBool`](/json/#jsonisbool), [`Json.isNumber`](/json/#jsonisnumber), [`Json.isString`](/json/#jsonisstring), [`Json.isArray`](/json/#jsonisarray), [`Json.isObject`](/json/#jsonisobject).
 
-In the reference: [`Json.isNull`](/json/#jsonisnull), [`Json.isBool`](/json/#jsonisbool), [`Json.isNumber`](/json/#jsonisnumber), [`Json.isString`](/json/#jsonisstring), [`Json.isArray`](/json/#jsonisarray), [`Json.isObject`](/json/#jsonisobject).
-
-These give the value itself and fail when it is another kind:
-
-In the reference: [`Json.asString`](/json/#jsonasstring), [`Json.asBool`](/json/#jsonasbool), [`Json.asInt`](/json/#jsonasint), [`Json.asLong`](/json/#jsonaslong), [`Json.asDouble`](/json/#jsonasdouble).
+These give the value itself and fail when it is another kind: [`Json.asString`](/json/#jsonasstring), [`Json.asBool`](/json/#jsonasbool), [`Json.asInt`](/json/#jsonasint), [`Json.asLong`](/json/#jsonaslong), [`Json.asDouble`](/json/#jsonasdouble).
 
 `asInt` and `asLong` accept only a number written without a point or an exponent that fits the type. A number keeps its text until you ask for a type, so nothing is rounded on the way.
 
-For an object:
+For an object: [`Json.has`](/json/#jsonhas), [`Json.get`](/json/#jsonget), [`Json.getString`](/json/#jsongetstring), [`Json.getBool`](/json/#jsongetbool), [`Json.getInt`](/json/#jsongetint), [`Json.getLong`](/json/#jsongetlong), [`Json.getDouble`](/json/#jsongetdouble), [`Json.keys`](/json/#jsonkeys).
 
-In the reference: [`Json.has`](/json/#jsonhas), [`Json.get`](/json/#jsonget).
-In the reference: [`Json.getString`](/json/#jsongetstring), [`Json.getBool`](/json/#jsongetbool), [`Json.getInt`](/json/#jsongetint), [`Json.getLong`](/json/#jsongetlong), [`Json.getDouble`](/json/#jsongetdouble).
-In the reference: [`Json.keys`](/json/#jsonkeys).
-
-For a list or an object:
-
-In the reference: [`Json.items`](/json/#jsonitems), [`Json.count`](/json/#jsoncount).
+For a list or an object: [`Json.items`](/json/#jsonitems), [`Json.count`](/json/#jsoncount).
 
 ```saqut title="read.sqt"
 import { parseJson, Json } from "json";

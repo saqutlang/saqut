@@ -62,6 +62,9 @@ struct FunctionFrame {
     std::vector<bool> eachLoops{}; // the for-each loops around the code: true = over an array
     std::vector<YieldContext> yields{};
     std::vector<std::vector<FlowState>> breaks{}; // per loop around: the state at each `break`
+    // the `defer`s reached in the open blocks, and how many there were when each loop began
+    std::vector<const frontend::SyntaxNode *> defers{};
+    std::vector<size_t> loopDefers{};
 };
 
 struct BodyState {

@@ -29,11 +29,13 @@ draft
 
 ## Reference counting
 
-Each object keeps a count of the **references** to it, the names, fields and array elements that point at it. When the count reaches 0 the object is freed at once. There is no garbage collector that pauses the program to search all memory.
+Each object keeps a count of the **references** to it, the names, fields and array elements that point at it. When the count reaches 0 the object is freed at once. Nothing has to search the memory for it.
 
 ## Cycles
 
 Two objects that point at each other never reach 0, even when nothing else uses them. Such a ring is called a **cycle**. saQut has a **cycle collector** that finds and frees them on its own. You do not need to do anything.
+
+The collector is a small **garbage collector**, and it costs a pause. To find a ring it has to search the objects that may belong to one and everything they point at. While it searches, the thread that owns them waits; other threads go on. The more data it has to walk, the longer the pause. A program with one thread pauses as a whole. Data whose types can never form a ring does not start the collector.
 
 The `memory` module lets you run it by hand (`collectCycles`), read what it did (`cycleStats`) or change its mode (`setCycleMode`: 0 automatic, 1 manual, 2 off; with 2, cycles leak).
 

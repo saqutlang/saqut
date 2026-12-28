@@ -1,5 +1,6 @@
 // Parser helpers: token access, node creation, diagnostics, depth and progress guards
 // (issue #311 steps 3, 5). The file entry points (parseSourceUnit/parseSingleExpression) live here.
+#include "frontend/ForeignWordHints.h"
 #include "frontend/FrontendMutation.h"
 #include "frontend/Parser.h"
 #include "frontend/ReservedNames.h"
@@ -94,14 +95,35 @@ SyntaxNode *Parser::makeError(NodeKind kind, size_t begin) { return makeNode(kin
 // No second diagnostic at the same position: cuts the flood a single mistake would cause (step 5).
 void Parser::error(DiagnosticCode code, SourceSpan span, std::string message,
                    std::string suggestion, SourceSpan fixSpan, std::string_view fixText) {
+    if (stoppedByDepth_) // the jump to the end leaves every open construct unfinished
+        return;
     // The lexer reports into the same sink, so its last diagnostic counts as well.
     bool sinkHasSameOffset =
         !sink_->diagnostics().empty() && sink_->diagnostics().back().span.begin == span.begin;
     if ((span.begin == lastDiagnosticOffset_ || sinkHasSameOffset) && frontendMutation() != 40)
         return;
     lastDiagnosticOffset_ = span.begin;
+    if (code == DiagnosticCode::ExpectedToken || code == DiagnosticCode::ExpectedSemicolon) {
+        // `a and b`: the word stands where the expression before it should have ended
+        if (isForeignOperator(position_)) {
+            suggestion = foreignOperatorHint(current().text);
+            fixSpan = current().span;
+            fixText = operatorOrBranchFor(current().text);
+        } else if (position_ > 0 && isForeignOperator(position_ - 1)) {
+            suggestion.clear(); // what follows the word is not a missing `;`
+            fixSpan = {};
+            fixText = {};
+        }
+    }
     sink_->report({Severity::Error, code, span, std::move(message), std::move(suggestion), fixSpan,
                    std::string(fixText)});
+}
+
+// `and` or `or` of another language, behind an expression on the same line.
+bool Parser::isForeignOperator(size_t index) const {
+    const Token &token = tokens_[index];
+    return index > 0 && token.kind == TokenKind::Identifier && !token.newlineBefore &&
+           (token.text == "and" || token.text == "or") && !declaresWord(tokens_, token.text);
 }
 
 void Parser::warning(DiagnosticCode code, SourceSpan span, std::string message) {
@@ -117,11 +139,17 @@ bool Parser::enterDepth() {
     size_t limit = frontendMutation() == 41 ? static_cast<size_t>(1) << 40 : kMaxNestingDepth;
     if (depth_ <= limit)
         return true;
+    if (stoppedByDepth_)
+        return false;
+    stoppedByDepth_ = true;
+    bool chain = elseIfDepth_ > kMaxNestingDepth / 2;
     // Reported directly: the same-offset dedup must never swallow this diagnostic.
     sink_->error(DiagnosticCode::NestingTooDeep, spanOf(current()),
                  "nesting is too deep (limit " + std::to_string(kMaxNestingDepth) +
                      " levels); parsing stops here",
-                 "split the expression or block into smaller parts");
+                 chain ? "every `else if` is one level deeper: use `switch`, or a function "
+                         "that returns from each `if`"
+                       : "split the expression or block into smaller parts");
     jumpToEnd();
     return false;
 }

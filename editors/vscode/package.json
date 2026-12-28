@@ -2,7 +2,7 @@
   "name": "saqut-lang",
   "displayName": "saQut",
   "description": "saQut v2 (.sqt): highlighting, language server, debugging",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "publisher": "saqut",
   "license": "MIT",
   "icon": "icons/saqut.png",
@@ -22,18 +22,44 @@
           "default": "saqut",
           "scope": "machine-overridable",
           "description": "The saqut executable: an absolute path, a path relative to the opened folder (./build/saqut), or a name looked up in PATH."
+        },
+        "saqut.inlayHints.parameterNames": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show parameter names before the arguments of a call."
+        },
+        "saqut.inlayHints.types": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the types that are not written (let x = 1, catch e)."
         }
       }
     },
     "commands": [
       { "command": "saqut.runFile", "title": "Run File", "category": "saQut", "icon": "$(play)" },
+      { "command": "saqut.measure", "title": "Measure in Laboratory", "category": "saQut", "icon": "$(beaker)" },
+      { "command": "saqut.clearMeasurement", "title": "Clear Measurement Labels", "category": "saQut" },
       { "command": "saqut.restartServer", "title": "Restart Language Server", "category": "saQut" }
     ],
     "menus": {
+      "editor/title": [
+        { "command": "saqut.measure", "when": "resourceLangId == saqut && resourceScheme == file", "group": "navigation@1" }
+      ],
       "editor/title/run": [
         { "command": "saqut.runFile", "when": "resourceLangId == saqut && resourceScheme == file", "group": "navigation" }
       ]
     },
+    "taskDefinitions": [
+      {
+        "type": "saqutLab",
+        "required": ["session"],
+        "properties": {
+          "file": { "type": "string" },
+          "session": { "type": "string" }
+        },
+        "when": "false"
+      }
+    ],
     "breakpoints": [{ "language": "saqut" }],
     "debuggers": [{
       "type": "saqut",
@@ -71,6 +97,23 @@
       "language": "saqut",
       "scopeName": "source.saqut",
       "path": "./syntaxes/saqut.tmLanguage.json"
+    }],
+    "semanticTokenScopes": [{
+      "language": "saqut",
+      "scopes": {
+        "class": ["entity.name.type.saqut"],
+        "interface": ["entity.name.type.saqut"],
+        "struct": ["entity.name.type.saqut"],
+        "enum": ["entity.name.type.saqut"],
+        "typeParameter": ["entity.name.type.saqut"],
+        "function": ["entity.name.function.saqut"],
+        "method": ["entity.name.function.saqut"],
+        "enumMember": ["variable.other.enummember.saqut"],
+        "parameter": ["variable.parameter.saqut"],
+        "variable": ["variable.other.saqut"],
+        "variable.readonly": ["variable.other.constant.saqut"],
+        "property": ["variable.other.property.saqut"]
+      }
     }],
     "configurationDefaults": {
       "editor.tokenColorCustomizations": {

@@ -202,6 +202,8 @@ json::Value locationsJson(const std::vector<Location> &locations, const UriOf &u
 
 json::Value hoverJson(const LineIndex &lines, const Hover &hover) {
     std::string markdown = "```saqut\n" + hover.signature + "\n```";
+    if (!hover.body.empty())
+        markdown += "\n\n```saqut\n" + hover.body + "\n```";
     if (!hover.documentation.empty())
         markdown += "\n\n" + withLineBreaks(hover.documentation);
     return json::Object{

@@ -48,6 +48,7 @@ void runPanicDeferred(int32_t code) {
         return;
     if (thread->panicDeadline == 0)
         thread->panicDeadline = nowNanos() + config::kPanicDeferMillis * 1000000ll;
+    poisonOwnHeld(*currentMemory()); // DECISIONS.md K-120/6
     // a panic inside a body comes here again, on top of it, and goes on with the rest
     while (!thread->deferred.empty()) {
         auto [function, environment] = thread->deferred.back();

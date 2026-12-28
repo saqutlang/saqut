@@ -28,10 +28,14 @@ class ExpressionChecker : private CheckerPart {
     void warnNullState(frontend::DiagnosticCode code, const frontend::SyntaxNode &node,
                        std::string message, std::string hint);
     void checkCondition(const frontend::SyntaxNode &node);
+    std::string resultOperandHint() const;
     Ty binaryResult(const frontend::SyntaxNode &node, const std::string &op, Ty left, Ty right);
     Ty checkIndex(const frontend::SyntaxNode &node);
 
   private:
+    // The expression the recursion started at, and whether it was reported as too deep.
+    const frontend::SyntaxNode *outermost_ = nullptr;
+    bool tooDeepReported_ = false;
     bool checkFieldInitializer(const frontend::SyntaxNode &initializer, Ty hint,
                                std::vector<bool> &given);
     Ty checkShareKeyword(const frontend::SyntaxNode &node, Ty hint);

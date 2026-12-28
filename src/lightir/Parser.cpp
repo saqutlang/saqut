@@ -379,7 +379,7 @@ private:
                     mb.name = str();
                     auto ft = cur();
                     mb.field = (unsigned)expectUInt();
-                    if (mb.field >= t->layout->fields.size()) fail(ft, "layout'ta " + std::to_string(mb.field) + ". alan yok");
+                    if (mb.field >= t->layout->fields.size()) fail(ft, "the layout has no field " + std::to_string(mb.field));
                     mb.type = diRef();
                     mb.artificial = acceptId("artificial");
                     t->members.push_back(mb);
@@ -537,7 +537,7 @@ private:
         auto ft = cur();
         unsigned f = (unsigned)expectUInt();
         expectP(")");
-        if (!of->isStruct() || f >= of->fields.size()) fail(ft, "offsetof: " + of->str() + " tipinde " + std::to_string(f) + ". alan yok");
+        if (!of->isStruct() || f >= of->fields.size()) fail(ft, "offsetof: " + of->str() + " has no field " + std::to_string(f));
         return m_.offsetOf(of, f);
     }
 
@@ -602,7 +602,7 @@ private:
             auto st = next();
             g->bytes.assign(st.s.begin(), st.s.end());
             if (vt->kind != TypeKind::Array || vt->count != st.s.size())
-                fail(st, "string " + std::to_string(st.s.size()) + " bayt, tip " + vt->str());
+                fail(st, "string " + std::to_string(st.s.size()) + " bytes, type " + vt->str());
         } else if (acceptP("[")) {
             if (!atP("]")) do {
                     Type *et = parseType();

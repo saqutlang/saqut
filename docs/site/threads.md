@@ -38,6 +38,10 @@ Here the washing takes 50 milliseconds, so its line comes last. In general the o
 
 saQut threads are **green threads**: the program manages them itself, so starting one is much lighter than starting a thread of the operating system. There is no `async` or `await`: a thread that waits simply stops there while others run.
 
+The threads run on **workers**: operating system threads, one for each processor core unless set otherwise. In 2.0.0 a sleeping thread may never wake up when there are two or more workers and at least as many threads as workers compute without ever waiting; fixed in 2.0.1.
+
+To see how many green threads exist now, call [`threadCount()`](/thread-module/#threadcount) from the `thread` module (new in 2.0.1).
+
 Threads are in beta.
 
 ## The order of pages

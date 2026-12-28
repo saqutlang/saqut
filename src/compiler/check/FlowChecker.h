@@ -18,6 +18,9 @@ class FlowChecker : private CheckerPart {
     explicit FlowChecker(BodyChecker &check);
 
     bool checkBlock(const frontend::SyntaxNode &node, bool newScope);
+    // Drops the facts about what the `defer`s from the `from`th on assign.
+    void forgetDeferred(size_t from);
+    void recordBreak();
     Ty checkNull(const frontend::SyntaxNode &node, Ty hint);
     Ty checkCoalesce(const frontend::SyntaxNode &node, Ty hint);
     Ty checkNullComparison(const frontend::SyntaxNode &node);
