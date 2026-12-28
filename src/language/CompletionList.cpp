@@ -123,7 +123,8 @@ std::vector<Completion> listCompletions(const compiler::CheckedProgram &checked)
         fieldNames(items, probe.subject);
         break;
     case Probe::Kind::ExternBlock:
-        items.plain("load", "Result<void> load()", SymbolKind::Method);
+        items.plain("load", "Result<void> load()", SymbolKind::Method,
+                    compiler::foreignLoadMember().summary);
         break;
     case Probe::Kind::None:
         imports(items, checked);

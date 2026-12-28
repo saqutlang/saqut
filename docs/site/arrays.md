@@ -91,7 +91,7 @@ Members that may find nothing, such as `indexOf` and `pop`, give an [`opt`](/opt
 
 ## Arrays inside arrays, and prepared arrays
 
-`T.create(n)` makes an array of `n` zeros; `T.create(n, v)` fills it with `v`. It works for the basic types.
+`T.create(length)` makes an array of `length` zeros; `T.create(length, value)` fills it with `value`. It works for the basic types.
 
 ```saqut title="grid.sqt"
 int main() {

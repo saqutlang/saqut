@@ -16,7 +16,7 @@ Two more are part of the language:
 - `length : int`: the number of elements.
 - `push(value)`: adds at the end.
 
-Changing the number of elements while a member or `for..in` is walking over the array panics. `T.create(n)` and `T.create(n, value)` make an array for basic types; a negative `n` panics.
+Changing the number of elements while a member or `for..in` is walking over the array panics. `T.create(length)` and `T.create(length, value)` make an array for basic types; a negative `length` panics.
 
 Members that compare elements need them to be [`Equatable` or `Comparable`](/generics/).
 

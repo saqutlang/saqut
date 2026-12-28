@@ -119,7 +119,9 @@ std::optional<Hover> Analysis::hoverAt(const frontend::SourceFile &file, size_t 
     SignatureWriter writer(checked_);
     if (found == nullptr)
         return externBlockHover(checked_, writer, file, offset);
-    Hover hover{found->name, hoverSignature(checked_, writer, *found), {}};
+    std::string summary; // of a built-in member, which has no comment to read
+    std::string signature = hoverSignature(checked_, writer, *found, summary);
+    Hover hover{found->name, std::move(signature), std::move(summary)};
     if (hover.signature.empty())
         return std::nullopt;
     showNarrowed(checked_.program(), *found, hover.signature);

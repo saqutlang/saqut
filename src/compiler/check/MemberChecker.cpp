@@ -473,7 +473,7 @@ std::optional<MemberSignature> MemberChecker::enumMember(const SyntaxNode &node,
             return std::nullopt;
         }
         program_.builtinMembers[&node] = BuiltinMember::EnumFrom;
-        return MemberSignature{BuiltinMember::EnumFrom, true, Ty::resultOf(type), {Ty::Int}, 1};
+        return enumFromMember(type);
     }
     int index = info.memberIndex(name);
     if (index < 0 || asCall) {

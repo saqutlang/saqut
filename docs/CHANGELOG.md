@@ -22,6 +22,7 @@
 | `saqut <dosya>`, `run` ve `exec` uyarı basmaz (K-195) | ekranda yalnız program çıktısı, panic ve hata; `check` ve `build` uyarır | dalda, birleşmedi | cli, errors (depodaki sayfalar yazıldı; site deposuna işlenecek) |
 | Dil sunucusu çökünce nedenini yazar; yarım `export` bildirimi artık çökertmez (eklenti 0.2.6) | Output penceresinde sürüm, sinyal, işlenen istek, belge, imleç ve yığın izi; yalnız duran `true` satırı yok | dalda, birleşmedi | editor-setup: anlatılmadı |
 | `math`: `floor`, `ceil`, `round` `long` döndürür (K-196). **Eski kodu bozar** | `let d : double = floor(x)` derlenmez: `floor(x) as double`; `int` için `floor(x) as int` | dalda, birleşmedi | math (bu depoda yazıldı; site deposuna işlenecek) |
+| Editör gömülü üyelerde parametre adını ve tipini gösterir, altında bir satır açıklama | `byte[] create(length : int, value : byte)`, `void push(value : T)` | dalda, birleşmedi | anlatılmadı |
 | Değer atanmadan okunan değişkende ve alanda üyeler yine önerilir | `let h : HttpResponse; h.` (hata aynen kalır) | dalda, birleşmedi | anlatılmadı |
 
 ## 2.0.0 (2026-12-27)

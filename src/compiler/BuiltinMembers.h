@@ -29,7 +29,7 @@ enum class BuiltinMember {
     StructField,      // not built in: a user struct's field (TypedProgram::fieldIndices)
     ClassMethod,      // not built in: a class or interface method (TypedProgram::methodCalls)
     EnumValue,        // `Color.Red` (TypedProgram::enumValues)
-    StaticValue, // `Class.name`, a `static const`
+    StaticValue,      // `Class.name`, a `static const`
     EnumFrom,         // `Color.from(n : int) : Result<Color>`
     ValueText,        // `toString()` of an enum or an opt (emit/TextEmitter.cpp)
     ErrorStack,       // `e.stack` of the built-in Error: the text of its path (K-169)
@@ -42,7 +42,23 @@ struct MemberSignature {
     Ty result;                  // type of the property / return type of the method
     std::vector<Ty> parameters; // methods; T.create has an optional second parameter
     size_t requiredParameters = 0;
+    // What the editor shows. Every member of the built-in table has a name for each parameter and
+    // one line about what it does; the checker's own signatures (user members) leave them empty.
+    std::vector<std::string> names;
+    const char *summary = "";
 };
+
+// `length : int` for each of the first `count` parameters, as a declaration writes them.
+std::vector<std::string> writtenParameters(const MemberSignature &member, size_t count);
+// `byte[] create(length : int)`: a method with its first `count` parameters.
+std::string writtenMember(const MemberSignature &member, const std::string &name, size_t count);
+
+// The members no name lookup in the table finds: `Color.from(n)`, `toString()` of an enum or an
+// opt, and `close()` and `load()` of `extern` declarations.
+MemberSignature enumFromMember(Ty type);
+MemberSignature textMember();
+MemberSignature foreignCloseMember();
+MemberSignature foreignLoadMember();
 
 // `opt<T>` or `Result<T>`: the value has to be taken out before the members of T are reached. The
 // editor and the hints look through it; the language does not. mutation 1435: not through a Result
