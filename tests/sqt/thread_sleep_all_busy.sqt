@@ -1,0 +1,68 @@
+// As many computing threads as there are workers, none of which ever waits: a sleeping thread still
+// wakes up, `main` too, also when the computing threads only yield with preemption off.
+// PARALLEL
+// OUTPUT: 1 ok
+// OUTPUT: 2 ok
+// OUTPUT: 4 ok
+
+import { setMaxRunning, setPreemption, sleep, yieldNow } from "thread";
+
+void burn(stop : atomic<int>, done : channel<bool>) {
+    let x : long = 1;
+    while (stop.get() == 0) {
+        x = (x * 1103515245 + 12345) % 2147483648 + 1;
+    }
+    done.send(true);
+}
+
+void yielder(stop : atomic<int>, done : channel<bool>) {
+    while (stop.get() == 0) {
+        yieldNow();
+    }
+    done.send(true);
+}
+
+void sleeper(woke : channel<bool>) {
+    sleep(20);
+    woke.send(true);
+}
+
+void finish(count : int, stop : atomic<int>, done : channel<bool>) {
+    stop.set(1);
+    for (let i : int = 0; i < count; i += 1) {
+        done.receive();
+    }
+    stop.set(0);
+}
+
+int main() {
+    let stop : atomic<int> = atomic<int>(0);
+    let done : channel<bool> = channel<bool>(4);
+    let woke : channel<bool> = channel<bool>(1);
+    for (let count : int = 1; count <= 4; count *= 2) {
+        setMaxRunning(count);
+        // a sleeping thread
+        spawn sleeper(woke);
+        for (let i : int = 0; i < count; i += 1) {
+            spawn burn(stop, done);
+        }
+        woke.receive();
+        finish(count, stop, done);
+        // `main` sleeping
+        for (let i : int = 0; i < count; i += 1) {
+            spawn burn(stop, done);
+        }
+        sleep(20);
+        finish(count, stop, done);
+        // yielding with nothing else ready
+        setPreemption(false);
+        for (let i : int = 0; i < count; i += 1) {
+            spawn yielder(stop, done);
+        }
+        sleep(20);
+        finish(count, stop, done);
+        setPreemption(true);
+        print(count.toString() + " ok");
+    }
+    return 0;
+}
