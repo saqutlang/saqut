@@ -80,6 +80,28 @@ mkdir dir.sqt plain
 run run dir.sqt; expect "run a directory.sqt" 2 "it is a directory"
 run run plain; expect "run a directory" 2 "it is a directory"
 run run empty.sqt; expect "run an empty file" 1 "no main function"
+# a mistake says what was probably meant
+run biuld; expect "a typed command" 2 "saqut: unknown command 'biuld'. Did you mean \`build\`? (saqut help lists the commands)"
+run chek app.sqt; expect "a typed command with a file" 2 "Did you mean \`check\`?"
+run version; expect "version" 2 "Did you mean \`saqut --version\`?"
+run app; expect "a file named without .sqt" 2 "saqut: unknown command 'app'. To run the file: saqut app.sqt"
+for command in run build check fmt lab; do
+  run help $command; expect "help $command" 2 "saqut: there is no help page for '$command'; see \`saqut docs cli\`"
+done
+mkdir project; cp app.sqt project/main.sqt
+run check project; expect "check a folder with a main.sqt" 2 "check needs a file: saqut check project/main.sqt"
+run check project/; expect "check a folder with a slash" 2 "saqut check project/main.sqt"
+for command in fmt lint; do
+  run $command; expect "$command without a file" 2 "saqut: $command needs a file or a folder: saqut $command <file.sqt|folder>"
+done
+cp app.sqt keep.sqt
+for command in build lab; do
+  run $command app.sqt -o keep.sqt; expect "$command -o a source file" 2 "keep.sqt': it looks like a source file"
+done
+cmp -s app.sqt keep.sqt; check "-o left the source file alone" $? ""
+run build app.sqt -o new.sqt; expect "-o a new .sqt name" 2 "it looks like a source file"
+[ ! -e new.sqt ]; check "-o a new .sqt name writes nothing" $? ""
+
 # only `.lir` goes to the LightIR reader; a missing file says why, as for `.sqt`
 cp app.sqt hi; cp app.sqt notes.txt
 for command in run fmt; do

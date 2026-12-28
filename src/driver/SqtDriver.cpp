@@ -248,7 +248,7 @@ void notePlaces(const hir::Module &module, const std::vector<std::string> &files
 
 int sqtBuild(const char *path, const backend::JitOptions &options, const char *outPath,
              FunctionPlaces *places, CheckerWarnings warnings) {
-    if (!checkOutputPath(outPath, {path}))
+    if (!checkOutputPath(outPath, {path}, false))
         return 2;
     std::unique_ptr<hir::Module> module;
     std::vector<std::string> files, libraries;
