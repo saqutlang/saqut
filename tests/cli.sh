@@ -80,6 +80,16 @@ mkdir dir.sqt plain
 run run dir.sqt; expect "run a directory.sqt" 2 "it is a directory"
 run run plain; expect "run a directory" 2 "it is a directory"
 run run empty.sqt; expect "run an empty file" 1 "no main function"
+# only `.lir` goes to the LightIR reader; a missing file says why, as for `.sqt`
+cp app.sqt hi; cp app.sqt notes.txt
+for command in run fmt; do
+  run $command hi; expect "$command a file without .sqt" 2 "saqut: 'hi' is not a .sqt file (rename it to hi.sqt)"
+  run $command notes.txt; expect "$command a .txt file" 2 "rename it to notes.sqt"
+  for missing in yok yok.lir yok.hir ""; do
+    run $command "$missing"; expect "$command missing '$missing'" 2 "saqut: cannot open file '$missing': No such file or directory"
+  done
+done
+cmp -s app.sqt hi; check "a refused fmt leaves the file alone" $? ""
 run run app.sqt -o x; expect "-o with run" 2 "-o belongs to build"
 
 # check

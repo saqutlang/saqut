@@ -3,6 +3,7 @@
 
 #include "backend/CpuTarget.h"
 #include "driver/BenchCommand.h"
+#include "driver/CommandHints.h"
 #include "driver/DocsCommand.h"
 #include "driver/ExecCommand.h"
 #include "driver/FormatCommand.h"
@@ -181,6 +182,9 @@ int run(const Request &request) {
     if (request.isSource())
         return sqtRun(request.file, line.options, line.dumpLIR, line.timing, line.dumpHir,
                       line.programArgs);
+    // only `.lir` is read as LightIR; anything else would fail with its parser's words
+    if ((!request.isHeavyIr() && !request.isLightIr()) || access(request.file, R_OK) != 0)
+        return reportUnusableFile(request.file);
     if (request.isHeavyIr())
         return hirRun(request.file, line.options, line.dumpLIR, line.timing);
     return lirRun(request.file, line.options, line.dumpLIR, line.timing);
@@ -281,6 +285,9 @@ int runFileCommand(const Request &request) {
         return lint(request);
     if (isSourceFormat(request))
         return formatCommand(request.file, request.line.checkOnly);
+    if (command == "fmt" &&
+        ((!request.isHeavyIr() && !request.isLightIr()) || access(request.file, R_OK) != 0))
+        return reportUnusableFile(request.file);
     if (command == "fmt")
         return request.isHeavyIr() ? hirFmt(request.file) : lirFmt(request.file);
     if (!request.isHeavyIr())
