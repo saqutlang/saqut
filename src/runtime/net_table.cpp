@@ -63,6 +63,21 @@ bool netAttach(int64_t connection, const std::shared_ptr<NetAttachment> &attachm
     return true;
 }
 
+void netSetTransport(int64_t connection, std::shared_ptr<Transport> transport) {
+    if (auto record = netFind(connection, NetKind::Connection)) {
+        std::lock_guard<std::mutex> lock(record->lock);
+        record->transport = std::move(transport);
+    }
+}
+
+void netSpoil(int64_t connection) {
+    if (auto record = netFind(connection, NetKind::Connection)) {
+        std::lock_guard<std::mutex> lock(record->lock);
+        if (record->descriptor >= 0 && record->transport)
+            record->transport->spoil();
+    }
+}
+
 bool netIsQuiet(int64_t connection) {
     std::shared_ptr<NetRecord> record = netFind(connection, NetKind::Connection);
     if (!record)

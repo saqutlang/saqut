@@ -17,6 +17,8 @@ thread'ler sürer), **program ölür** (çıkış kodu 101 ya da sinyal).
 | Aynısı, ama başka bir thread ağda bekliyor (`accept`) | **kimse ölmez, `main` sonsuza kadar bekler**: kilitlenme görülmez | aynı |
 | Başlatılan ayrı süreç çöker (`startProcess`, `exec`) | **hata bile değil**: çıkış kodu gelir, program sürer | kodu denetle |
 | `https://` isteğinde sertifika kabul edilmez, el sıkışma başarısız, bağlantı `close_notify`'sız ve gövde bitmeden kesilir, OpenSSL yok | **hata**: `Result` döner; program sürer, `http://` çalışır | iletiyi oku; kendi sertifikan için `certificates` |
+| HTTPS sunucusunda sertifika/anahtar kullanılamaz ya da OpenSSL yok | **hata**: `httpListen` `Result` döner | iletiyi oku; PEM içeriğini denetle |
+| HTTPS sunucusunda el sıkışma başarısız, süresi dolmuş ya da istemci düz HTTP konuşuyor | yalnız o bağlantı kapanır; program haber almaz | — |
 
 ## `defer` ne zaman çalışır (K-192)
 

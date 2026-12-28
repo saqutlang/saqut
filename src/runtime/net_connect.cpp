@@ -57,7 +57,7 @@ int64_t addConnected(int descriptor, const SocketAddress &peer) {
     sendWithoutDelay(descriptor);
     auto connection = std::make_shared<NetRecord>();
     connection->descriptor = descriptor;
-    connection->transport = &plainTransport();
+    connection->transport = plainTransport();
     formatAddress(peer, connection->remoteAddress, connection->remotePort);
     return netAdd(connection);
 }

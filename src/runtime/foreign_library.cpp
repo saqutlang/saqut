@@ -11,6 +11,7 @@
 #include "runtime/terminal_mode.h"
 #include "support/CompilerMutation.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <dlfcn.h>
@@ -39,6 +40,7 @@ struct Block {
 struct Outcome {
     std::vector<void *> addresses;
     std::string failure; // empty: loaded
+    std::vector<std::string> symbols;
 };
 
 struct Loader {
@@ -181,6 +183,22 @@ void setForeignSearchFolders(std::string programFolder, std::string compilerFold
     loader().folders = {true, std::move(programFolder), std::move(compilerFolder)};
 }
 
+bool foreignOptionalSymbols(const char *const *names, void **addresses, size_t count) {
+    std::lock_guard<std::mutex> lock(optionalLock());
+    for (const auto &[location, outcome] : loader().optional) {
+        size_t found = 0;
+        for (; outcome.failure.empty() && found < count; ++found) {
+            auto at = std::find(outcome.symbols.begin(), outcome.symbols.end(), names[found]);
+            if (at == outcome.symbols.end())
+                break;
+            addresses[found] = outcome.addresses[static_cast<size_t>(at - outcome.symbols.begin())];
+        }
+        if (found == count)
+            return true;
+    }
+    return false;
+}
+
 extern "C" {
 
 using namespace saqut::rt;
@@ -214,7 +232,9 @@ void rt_foreign_open_optional(int32_t block) {
         state.failures.clear();
         openBlock();
         found =
-            state.optional.emplace(state.block.location, Outcome{state.addresses, state.failures})
+            state.optional
+                .emplace(state.block.location,
+                         Outcome{state.addresses, state.failures, state.block.symbols})
                 .first;
     }
     state.failures = found->second.failure;

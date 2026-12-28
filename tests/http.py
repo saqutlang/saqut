@@ -760,16 +760,16 @@ def main():
         built = subprocess.run([saqut, "build", str(client), "-o", str(fetcher)],
                                capture_output=True, timeout=300)
         # a program that fetches may be given an https:// address: `build` says what that needs
-        check("build of the client",
-              (0, b"optional at run time: libssl.so.3 or libssl.so.4, with the libcrypto of the "
-                  b"same OpenSSL (only for https:// addresses)\n"),
-              (built.returncode, built.stderr))
+        optional = (b"optional at run time: libssl.so.3 or libssl.so.4, with the libcrypto of "
+                    b"the same OpenSSL (only for HTTPS)\n")
+        check("build of the client", (0, optional), (built.returncode, built.stderr))
         stream = work / "stream.sqt"
         stream.write_text(http_stream.SERVER)
         streamer = work / "stream"
         built = subprocess.run([saqut, "build", str(stream), "-o", str(streamer)],
                                capture_output=True, timeout=300)
-        check("build of the streaming server", (0, b""), (built.returncode, built.stderr))
+        # `streamBodies` goes with the options that can also carry a certificate
+        check("build of the streaming server", (0, optional), (built.returncode, built.stderr))
         files = work / "files.sqt"
         files.write_text(http_files.SERVER)
         giver = work / "giver"

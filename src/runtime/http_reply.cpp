@@ -79,8 +79,10 @@ void httpAbandon(int64_t id) {
         }
     }
     cancelScheduled(exchange.timer);
-    if (started)
+    if (started) {
+        netSpoil(exchange.connection);
         return netCloseConnection(exchange.connection);
+    }
     if (compilerMutation() == 1009) // mutation 1009: no 500, the connection is just closed
         return netCloseConnection(exchange.connection);
     // every wait below is bounded: by the reply time, then by the linger time

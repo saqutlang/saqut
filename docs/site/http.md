@@ -7,7 +7,7 @@ tableOfContents:
 
 **HTTP** is the protocol of the web. A **server** waits for requests; a **client** (a browser, or your program) sends one and gets a **response** back: a status number such as `200` (fine) or `404` (not there), some **headers** (name and value lines) and a **body** (the content). The `http` module does both sides.
 
-**HTTPS** is HTTP over an encrypted connection. The client fetches `https://` addresses. The **server** speaks plain HTTP only: to offer a site over HTTPS, put a program such as nginx in front of it. See [HTTPS](#https).
+**HTTPS** is HTTP over an encrypted connection. The client fetches `https://` addresses, and the server speaks HTTPS when you give it a certificate and its key. See [HTTPS](#https).
 
 ## Reference
 
@@ -60,10 +60,12 @@ struct HttpServerOptions {
     idleTimeout : opt<int>;
     maxConnections : opt<int>;
     streamBodies : opt<bool>;
+    certificate : opt<byte[]>;
+    key : opt<byte[]>;
 }
 ```
 
-The limits of a server. Every field may be left out. A request over a limit is answered by the
+The limits of a server, and its certificate. Every field may be left out. A request over a limit is answered by the
 server itself and never reaches your program.
 
 **Fields**
@@ -74,6 +76,10 @@ server itself and never reaches your program.
 - **idleTimeout** (`opt<int>`, default 60000, at least 1): milliseconds a connection may stay quiet after a response before it is closed.
 - **maxConnections** (`opt<int>`, default 1024, at least 1): connections open at once. More clients wait.
 - **streamBodies** (`opt<bool>`, default `false`): `true` makes `accept` return before the body has arrived; read it with [`read`](/http/#httpexchangeread).
+- **certificate** (`opt<byte[]>`, default none): the server's certificate in PEM form, the content of the file, not its path. Certificates that lie between it and the one your visitors trust follow it in the same text.
+- **key** (`opt<byte[]>`, default none): the private key of that certificate in PEM form, without a password.
+
+With `certificate` and `key` the server speaks HTTPS only; with neither, plain HTTP. See [A server over HTTPS](#a-server-over-https).
 
 Two limits cannot be changed: a request has at most 100 header lines (else 431) and its first
 line at most 8000 bytes (else 414).
@@ -618,7 +624,7 @@ struct HttpFetch {
     timeout : opt<int>;
     maxRedirects : opt<int>;
     maxBody : opt<int>;
-    certificates : opt<string>;
+    certificates : opt<byte[]>;
 }
 ```
 
@@ -633,7 +639,7 @@ What the client should ask for. Only `url` is needed.
 - **timeout** (`opt<int>`, default 30000): milliseconds, more than 0.
 - **maxRedirects** (`opt<int>`, default 5): how many redirects are followed, 0 or more. With `0` the redirect itself is returned.
 - **maxBody** (`opt<int>`, default 16 MiB, 0 or more): the largest body that `httpFetch` collects. `httpOpen` does not use it.
-- **certificates** (`opt<string>`, default none): the path of a PEM file with further certificates to trust for an `https://` address, for a server with a certificate of its own. See [HTTPS](#https).
+- **certificates** (`opt<byte[]>`, default none): further certificates to trust for an `https://` address, in PEM form (the content of the file, not its path), for a server with a certificate of its own. See [HTTPS](#https).
 
 ### httpGet
 
@@ -1612,10 +1618,11 @@ saQut **always** checks the certificate: that it is signed by someone you trust,
 
 ### A server with a certificate of its own
 
-A test server in your company may have a certificate that no one else trusts. Do not look for a way to skip the check: give the certificate (or the one that signed it) as a file in PEM form, the text form that starts with `-----BEGIN CERTIFICATE-----`.
+A test server in your company may have a certificate that no one else trusts. Do not look for a way to skip the check: give the certificate (or the one that signed it) in PEM form, the text form that starts with `-----BEGIN CERTIFICATE-----`. You read the file yourself.
 
 ```saqut nocheck
-let fetch : HttpFetch = {url = "https://build.local/", certificates = "company.pem"};
+let company : byte[] = readFile("company.pem")?;
+let fetch : HttpFetch = {url = "https://build.local/", certificates = company};
 let response : HttpResponse = httpFetch(fetch)?;
 ```
 
@@ -1623,7 +1630,7 @@ These certificates are trusted **besides** the ones of your computer, for this r
 
 ### What it needs
 
-The encryption is done by **OpenSSL** 3 or newer (`libssl` and `libcrypto`), which almost every Linux computer has. The saQut download also contains a copy that `saqut run` uses when the computer has none. A program made with `saqut build` needs the two libraries on the computer that runs it, or beside the program; `build` says so. Without them, `https://` requests give an error and everything else works.
+The encryption is done by **OpenSSL** 3 or newer (`libssl` and `libcrypto`), which almost every Linux computer has. The saQut download also contains a copy that `saqut run` uses when the computer has none. A program made with `saqut build` needs the two libraries on the computer that runs it, or beside the program; `build` says so. Without them, `https://` requests and an HTTPS `httpListen` give an error and everything else works. `build` also names them for a server that calls `httpListen` with options, because those options can hold a certificate.
 
 The list of trusted organisations is the one of your computer. You can replace it with the environment variables `SSL_CERT_FILE` (a PEM file) and `SSL_CERT_DIR` (a folder made with `openssl rehash`).
 
@@ -1636,20 +1643,54 @@ The list of trusted organisations is the one of your computer. You can replace i
 
 ### A server over HTTPS
 
-`httpListen` does not encrypt. Let nginx hold the certificate and pass requests to your program on `127.0.0.1`. A minimal configuration, with your own names and certificate paths:
+A server needs a **certificate** and the **private key** that belongs to it. For a site on the internet you get them from a certificate authority such as Let's Encrypt. For trying things on your own computer, make a test certificate with the `openssl` command:
 
-```nginx
-server {
-    listen 443 ssl;
-    server_name example.com;
-    ssl_certificate     /etc/ssl/example.pem;
-    ssl_certificate_key /etc/ssl/example.key;
+```sh
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+    -keyout key.pem -out cert.pem -days 30 -subj "/CN=localhost" \
+    -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+```
 
-    location / {
-        proxy_pass http://127.0.0.1:8080;
+The program reads the two files and gives their **content** to `httpListen`. Everything after that is the same as with plain HTTP:
+
+```saqut nocheck
+import { httpListen, textResponse, HttpServer, HttpServerOptions, HttpExchange } from "http";
+import { readFile } from "fs";
+
+Result<void> serve() {
+    let certificate : byte[] = readFile("cert.pem")?;
+    let key : byte[] = readFile("key.pem")?;
+    let options : HttpServerOptions = {certificate = certificate, key = key};
+    let server : HttpServer = httpListen("127.0.0.1", 8443, options)?;
+    while (true) {
+        let next : opt<HttpExchange> = server.accept()?;
+        let exchange : HttpExchange = next else {
+            break;
+        };
+        exchange.reply(textResponse(200, "hello\n"))?;
     }
+    return;
+}
+
+int main() {
+    serve() catch e {
+        print(e.message);
+        return 1;
+    };
+    return 0;
 }
 ```
+
+Your browser does not know a test certificate and warns about it. `curl --cacert cert.pem https://localhost:8443/` trusts it for one request.
+
+`httpListen` returns an error at once when only one of the two is given, a text is not PEM, the key has a password, or the key does not belong to the certificate. The key is never part of an error message.
+
+Things to know about an HTTPS server:
+
+- TLS 1.2 is the oldest version accepted, and the protocol spoken is HTTP/1.1.
+- A client that speaks plain HTTP, or whose handshake fails, is disconnected. Your program hears nothing of it.
+- The handshake counts toward `requestTimeout`, and the connection toward `maxConnections`.
+- The certificate is read once, when the server starts. To use a new one, start the program again.
 
 ## Common mistake
 

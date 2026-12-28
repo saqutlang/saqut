@@ -26,6 +26,7 @@ CLIENT = r"""
 import { httpFetch, httpOpen, HttpFetch, HttpHeader, HttpResponse, HttpIncoming } from "http";
 import { sleep } from "thread";
 import { args } from "sys";
+import { readFile } from "fs";
 
 void show(request : HttpFetch) {
     let response : HttpResponse = httpFetch(request) catch e {
@@ -108,10 +109,11 @@ void crossed(request : HttpFetch) {
     print(done.receive() ?? "nothing");
 }
 
-void one(url : string, certificates : string, done : channel<bool>) {
+void one(url : string, certificates : opt<byte[]>, done : channel<bool>) {
     let request : HttpFetch = {url = url};
-    if (certificates != "") {
-        request.certificates = certificates;
+    if (certificates != null) {
+        let own : opt<byte[]> = copy certificates;
+        request.certificates = own;
     }
     let response : HttpResponse = httpFetch(request) catch e {
         print(e.message);
@@ -121,10 +123,10 @@ void one(url : string, certificates : string, done : channel<bool>) {
     done.send(response.status == 200);
 }
 
-void many(url : string, certificates : string, count : int) {
+void many(url : string, certificates : opt<byte[]>, count : int) {
     let done : channel<bool> = channel<bool>(count);
     for (let i : int = 0; i < count; i += 1) {
-        spawn one(url, certificates, done);
+        spawn one(url, copy certificates, done);
     }
     let good : int = 0;
     for (let i : int = 0; i < count; i += 1) {
@@ -133,6 +135,13 @@ void many(url : string, certificates : string, count : int) {
         }
     }
     print("good " + good.toString());
+}
+
+// The content of a file; a value that names none is the text itself.
+byte[] pem(value : string) {
+    return readFile(value) catch e {
+        yield value as byte[];
+    };
 }
 
 int number(text : string) {
@@ -151,7 +160,7 @@ int main() {
         let name : string = given[i];
         let value : string = given[i + 1];
         if (name == "@cert") {
-            request.certificates = value;
+            request.certificates = pem(value);
         } else if (name == "@method") {
             request.method = value;
         } else if (name == "@body") {
@@ -178,7 +187,7 @@ int main() {
     } else if (mode == "crossed") {
         crossed(request);
     } else if (mode == "many") {
-        many(request.url, request.certificates ?? "", part);
+        many(request.url, request.certificates, part);
     } else {
         show(request);
     }
@@ -409,7 +418,8 @@ def verification(run, folder):
               run("get", server.url + "/", environment={"SSL_CERT_DIR": str(hashed)}))
         has("SSL_CERT_FILE that is not there", "cannot read the certificates of SSL_CERT_FILE",
             run("get", server.url + "/", environment={"SSL_CERT_FILE": folder + "/none.pem"}))
-        for bad in (folder + "/none.pem", folder + "/good.key", folder, ""):
+        for bad in ("not a certificate", folder + "/good.key", "",
+                    "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"):
             has("`certificates` = %r" % bad, "error: InvalidArgument: ",
                 run("get", server.url + "/", "@cert", bad))
         # "127.1" reaches this machine but is a name to the certificate, not the address

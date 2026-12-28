@@ -194,7 +194,7 @@ void ModuleDeclarer::declareExternBlock(const SyntaxNode &block) {
     library.standard = module_->isStandard;
     // libssl brings its libcrypto, which no block names (std/http.sqt)
     if (module_->isStandard && !block.text.empty() && block.text == "httpTlsLibrary")
-        library.note = ", with the libcrypto of the same OpenSSL (only for https:// addresses)";
+        library.note = ", with the libcrypto of the same OpenSSL (only for HTTPS)";
     // A library that a std module needs is named at the user's `import`, with what to install.
     // Mutation 1126: at the line of std/*.sqt
     if (module_->isStandard && !module_->importedAt.empty() && compilerMutation() != 1126) {
