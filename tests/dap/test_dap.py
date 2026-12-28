@@ -318,7 +318,8 @@ def test_pause_and_breakpoint_while_running(directory):
     # while running: what needs a stopped program fails, the rest answers
     assert adapter.fails("stackTrace", {"threadId": 1})
     assert adapter.fails("evaluate", {"expression": "turns", "frameId": 1})
-    assert adapter.fails("next", {"threadId": 1})
+    for command in ("next", "stepIn", "stepOut"):
+        adapter.ok(command, {"threadId": 1})
     assert adapter.ok("threads")["threads"]
     adapter.ok("continue", {"threadId": 1})
     adapter.ok("pause", {"threadId": 1})
@@ -338,6 +339,42 @@ def test_pause_and_breakpoint_while_running(directory):
     adapter.event("terminated")
     assert adapter.ok("disconnect") == {}
     assert adapter.close() == 0
+
+
+def test_step_while_running(directory):
+    adapter = start(directory, SPIN)
+    time.sleep(0.3)
+    for command in ("next", "stepIn", "stepOut"):
+        response = adapter.request(command, {"threadId": 1})
+        assert response["success"], response
+    adapter.ok("pause", {"threadId": 1})
+    assert adapter.event("stopped")["reason"] == "pause"
+    adapter.ok("disconnect")
+
+
+def test_length_and_quiet_hover(directory):
+    source = """int main() {
+    let numbers : int[] = [4, 5, 6];
+    let none : int[] = [];
+    let name : string = "h\u00e9llo";
+    print(name);
+    print(numbers.length + none.length);
+    return 0;
+}
+"""
+    adapter = start(directory, source, [5])
+    stop = adapter.event("stopped")
+    top = frames(adapter, stop["threadId"])["stackFrames"][0]
+    for expression, length in (("numbers.length", "3"), ("none.length", "0"), ("name.length", "5")):
+        result = adapter.ok("evaluate", {"expression": expression, "frameId": top["id"],
+                                         "context": "hover"})
+        assert result["result"] == length, (expression, result)
+    for context, shown in (("hover", False), ("watch", True), ("repl", True)):
+        response = adapter.request("evaluate", {"expression": "numbers.size",
+                                                "frameId": top["id"], "context": context})
+        assert not response["success"] and "size" in response["message"], response
+        assert response["body"]["error"]["showUser"] is shown, (context, response)
+    adapter.ok("disconnect")
 
 
 def test_threads(directory):

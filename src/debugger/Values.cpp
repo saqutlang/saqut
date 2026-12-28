@@ -52,6 +52,8 @@ Variable Values::describe(const std::string &name, const ValueSource &source) {
     variable.value = std::move(text.value);
     variable.children = text.children;
     variable.indexedCount = text.indexed;
+    variable.object = text.object;
+    variable.isString = text.isString;
     return variable;
 }
 

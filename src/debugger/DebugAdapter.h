@@ -56,6 +56,7 @@ class DebugAdapter : public Listener {
         llvm::json::Object body = llvm::json::Object();
         std::string error;          // not empty: the request failed
         std::function<void()> then; // runs after the response is sent
+        bool showUser = true;       // false: the editor shows no box for this failure
     };
     static Reply success(llvm::json::Object body = llvm::json::Object()) {
         return Reply{std::move(body), std::string(), nullptr};
@@ -81,6 +82,7 @@ class DebugAdapter : public Listener {
     Reply scopes(const llvm::json::Object &arguments);
     Reply variables(const llvm::json::Object &arguments);
     Reply evaluate(const llvm::json::Object &arguments);
+    Reply evaluateExpression(const llvm::json::Object &arguments);
     Reply exceptionInfo();
     llvm::json::Object variableObject(const Variable &variable, const std::string &path);
     llvm::json::Object frameObject(const Frame &frame);

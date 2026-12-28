@@ -159,7 +159,14 @@ DebugAdapter::Reply DebugAdapter::variables(const json::Object &arguments) {
     return success(json::Object{{"variables", std::move(result)}});
 }
 
+// Resting the mouse on a word that cannot be evaluated is no mistake of the user's.
 DebugAdapter::Reply DebugAdapter::evaluate(const json::Object &arguments) {
+    Reply reply = evaluateExpression(arguments);
+    reply.showUser = arguments.getString("context").value_or("") != "hover";
+    return reply;
+}
+
+DebugAdapter::Reply DebugAdapter::evaluateExpression(const json::Object &arguments) {
     if (!stopped_)
         return failure("the program is not stopped");
     std::string expression = arguments.getString("expression").value_or("").trim().str();

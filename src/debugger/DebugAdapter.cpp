@@ -156,8 +156,8 @@ void DebugAdapter::handle(const json::Value &message) {
     if (!reply.error.empty()) {
         std::string error = json::fixUTF8(reply.error);
         response["message"] = error;
-        response["body"] =
-            json::Object{{"error", json::Object{{"id", 1}, {"format", error}, {"showUser", true}}}};
+        response["body"] = json::Object{
+            {"error", json::Object{{"id", 1}, {"format", error}, {"showUser", reply.showUser}}}};
     } else
         response["body"] = std::move(reply.body);
     if (reply.then && compilerMutation() == 300) // mutation 300: acting before answering
@@ -309,11 +309,9 @@ DebugAdapter::Reply DebugAdapter::resume(llvm::StringRef command, const json::Ob
     Reply reply = success();
     if (!step)
         reply.body["allThreadsContinued"] = true;
-    if (!stopped_) {
-        if (step)
-            reply.error = "the program is not stopped";
+    // a step asked of a running program does nothing, like `continue`: editors send it freely
+    if (!stopped_)
         return reply;
-    }
     uint64_t thread = uint64_t(arguments.getInteger("threadId").value_or(1));
     // the engine would run on without ever stopping for a thread that does not exist
     if (step) {
