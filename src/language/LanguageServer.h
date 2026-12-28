@@ -30,6 +30,10 @@ class LanguageServer {
     // The edits of `textDocument/formatting`; null when the document does not parse.
     llvm::json::Value formatting(const llvm::json::Object &params);
 
+    // prepareRename and rename; `refusal` says why nothing can be renamed.
+    llvm::json::Value rename(llvm::StringRef method, const llvm::json::Object &params,
+                             std::string &refusal);
+
     llvm::json::Value completion(const Analysis &analysis, const frontend::SourceFile &file,
                                  const std::string &uri, size_t offset, char typed);
     llvm::json::Value codeActions(const llvm::json::Object &params, const Analysis &analysis,
@@ -40,6 +44,7 @@ class LanguageServer {
     void didOpen(const llvm::json::Object &params);
     void didChange(const llvm::json::Object &params);
     void didClose(const llvm::json::Object &params);
+    void didChangeFolders(const llvm::json::Object &params);
     void flush();
 
     void reply(const llvm::json::Value &id, llvm::json::Value result);
@@ -50,6 +55,7 @@ class LanguageServer {
     DocumentStore documents_;
     ProjectIndex project_;
     DiagnosticPublisher publisher_;
+    std::vector<std::string> roots_; // the workspace folders
     bool initialized_ = false;
     bool shutdown_ = false;
     bool linkSupport_ = false;

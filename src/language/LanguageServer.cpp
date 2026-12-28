@@ -24,6 +24,7 @@ constexpr int kInvalidRequest = -32600;
 constexpr int kMethodNotFound = -32601;
 constexpr int kInternalError = -32603;
 constexpr int kServerNotInitialized = -32002;
+constexpr int kRequestFailed = -32803;
 constexpr int kRequestCancelled = -32800;
 
 bool isQuery(llvm::StringRef method) {
@@ -137,6 +138,14 @@ void LanguageServer::handleRequest(const json::Value &id, llvm::StringRef method
         shutdown_ = true;
         return reply(id, nullptr);
     }
+    if (method == "textDocument/prepareRename" || method == "textDocument/rename") {
+        flush();
+        std::string refusal;
+        json::Value result = rename(method, params, refusal);
+        if (!refusal.empty())
+            return replyError(id, kRequestFailed, refusal);
+        return reply(id, std::move(result));
+    }
     if (method == "textDocument/formatting")
         return reply(id, formatting(params));
     if (FeatureHandler feature = findFeature(method)) {
@@ -163,6 +172,8 @@ void LanguageServer::handleNotification(llvm::StringRef method, const json::Obje
         didClose(params);
     else if (method == "textDocument/didSave" || method == "workspace/didChangeWatchedFiles")
         documents_.markAll(); // the disk changed
+    else if (method == "workspace/didChangeWorkspaceFolders")
+        didChangeFolders(params);
 }
 
 json::Value LanguageServer::initialize(const json::Object &params) {
@@ -178,6 +189,7 @@ json::Value LanguageServer::initialize(const json::Object &params) {
         {"definitionProvider", true},
         {"hoverProvider", true},
         {"referencesProvider", true},
+        {"renameProvider", json::Object{{"prepareProvider", true}}},
         {"documentSymbolProvider", true},
         {"documentFormattingProvider", true},
         {"signatureHelpProvider", json::Object{{"triggerCharacters", json::Array{"(", ","}},
@@ -185,6 +197,8 @@ json::Value LanguageServer::initialize(const json::Object &params) {
         {"codeActionProvider", json::Object{{"codeActionKinds", json::Array{"quickfix"}}}},
         {"completionProvider", json::Object{{"triggerCharacters", json::Array{".", "\"", "/"}}}}};
     addFeatureCapabilities(capabilities);
+    capabilities["workspace"] = json::Object{
+        {"workspaceFolders", json::Object{{"supported", true}, {"changeNotifications", true}}}};
     return json::Object{
         {"capabilities", std::move(capabilities)},
         {"serverInfo", json::Object{{"name", "saqut"}, {"version", SAQUT_VERSION}}}};
@@ -203,8 +217,32 @@ void LanguageServer::readRoots(const json::Object &params) {
                 add(object->getString("uri"));
     if (roots.empty())
         add(params.getString("rootUri"));
+    roots_ = std::move(roots);
     if (compilerMutation() != 547) // mutation 547: the workspace is ignored
-        project_.setRoots(std::move(roots));
+        project_.setRoots(roots_);
+}
+
+// Folders added to or removed from the window after `initialize`.
+void LanguageServer::didChangeFolders(const json::Object &params) {
+    const json::Object *event = params.getObject("event");
+    if (!event)
+        return;
+    for (const char *kind : {"removed", "added"}) {
+        const json::Array *folders = event->getArray(kind);
+        if (!folders)
+            continue;
+        for (const json::Value &folder : *folders) {
+            const json::Object *object = folder.getAsObject();
+            std::optional<std::string> path =
+                object ? pathFromUri(object->getString("uri").value_or("")) : std::nullopt;
+            if (!path)
+                continue;
+            std::erase(roots_, *path);
+            if (llvm::StringRef(kind) == "added")
+                roots_.push_back(*path);
+        }
+    }
+    project_.setRoots(roots_);
 }
 
 void LanguageServer::didOpen(const json::Object &params) {
