@@ -65,6 +65,16 @@ void fillStrings(void *array, const std::vector<std::string> &strings) {
 
 extern "C" {
 
+// `count` bytes between two byte arrays that may be the same one (memmove). The std wrapper has
+// checked both ranges.
+void rt_bytes_move(void *to, int32_t toAt, void *from, int32_t fromAt, int32_t count) {
+    stackHeadroom();
+    if (count > 0)
+        std::memmove(static_cast<uint8_t *>(static_cast<ArrayHeader *>(to)->data) + toAt,
+                     static_cast<uint8_t *>(static_cast<ArrayHeader *>(from)->data) + fromAt,
+                     static_cast<size_t>(count));
+}
+
 void *rt_ffi_error_reason() {
     stackHeadroom();
     int error = currentThread()->foreignError;

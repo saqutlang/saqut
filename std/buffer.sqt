@@ -1,201 +1,196 @@
-// `import { newBuffer, newBufferReader, Buffer, BufferReader } from "buffer";`
-// Building and reading binary data: file formats, network messages. A Buffer grows while it is
-// written; a BufferReader walks over bytes. Numbers are little endian unless the other order is
-// asked for. Reading past the end is an Error and leaves the position where it was.
-// Panic codes: none.
+// `import { createBuffer, concat, Buffer } from "buffer";`
+// Numbers and text at fixed places in a byte[]: file formats, network messages. A Buffer is a
+// view of the caller's array: it owns no bytes of its own and never grows. Every multi byte
+// operation names its byte order. An operation that does not fit in the array panics before it
+// touches a byte (DECISIONS.md K-198).
+// Panic codes of `__panic`: 1 = index out of bounds, 2 = integer overflow.
 
-import { bitsOf, fromBits } from "math";
 import { decode } from "utf8";
+import { bitsOf, fromBits } from "math";
 
-// Bytes being written.
+// memmove between two byte arrays; the caller has checked both ranges.
+void bufferMove(to : byte[], toAt : int, source : byte[], sourceAt : int, count : int)
+    : rt_bytes_move from "runtime";
+uint bufferFloatBits(value : double) : rt_float_bits from "runtime";
+double bufferFloatFromBits(bits : uint) : rt_float_from_bits from "runtime";
+
 export struct Buffer {
-    data : byte[];
-    bigEndian : bool; // may be switched between two writes
+    bytes : byte[];
 }
 
-// Bytes being read.
-export struct BufferReader {
-    data : byte[];
-    at : int; // the position of the next byte
-    bigEndian : bool; // may be switched between two reads
+// A buffer over `bytes`. The array is not copied: a write shows in it and the other way round.
+export Buffer createBuffer(bytes : byte[]) {
+    return {bytes = bytes};
 }
 
-// An empty little endian buffer.
-export Buffer newBuffer() {
-    return newBuffer(false);
+// One new buffer with the bytes of all parts, in order.
+export Buffer concat(parts : Buffer[]) {
+    let total : long = 0;
+    for (const part : Buffer in parts) {
+        total += part.bytes.length as long;
+    }
+    if (total > 2147483647) {
+        __panic(2);
+    }
+    let out : byte[] = byte.create(total as int);
+    let at : int = 0;
+    for (const part : Buffer in parts) {
+        bufferMove(out, at, part.bytes, 0, part.bytes.length);
+        at += part.bytes.length;
+    }
+    return {bytes = out};
 }
 
-// An empty buffer; `true` writes numbers big endian (network byte order).
-export Buffer newBuffer(bigEndian : bool) {
-    let data : byte[] = [];
-    return {data = data, bigEndian = bigEndian};
+// `count` bytes from `offset` lie inside the array. No sum that could overflow.
+void bufferCheck(bytes : byte[], offset : int, count : int) {
+    if (offset < 0 || offset > bytes.length - count) {
+        __panic(1);
+    }
 }
 
-// A little endian reader from the first byte. The data is not copied.
-export BufferReader newBufferReader(data : byte[]) {
-    return {data = data, at = 0, bigEndian = false};
+// The low `count` bytes of `bits` at `offset`.
+void bufferPut(bytes : byte[], offset : int, bits : ulong, count : int, littleEndian : bool) {
+    bufferCheck(bytes, offset, count);
+    for (let i : int = 0; i < count; i += 1) {
+        let shift : int = 8 * i;
+        if (!littleEndian) {
+            shift = 8 * (count - 1 - i);
+        }
+        __array_set_unchecked(bytes, offset + i, ((bits >> shift as ulong) & 255) as byte);
+    }
 }
 
-// A reader; `true` reads numbers big endian.
-export BufferReader newBufferReader(data : byte[], bigEndian : bool) {
-    return {data = data, at = 0, bigEndian = bigEndian};
+// `count` bytes at `offset` as one number.
+ulong bufferGet(bytes : byte[], offset : int, count : int, littleEndian : bool) {
+    bufferCheck(bytes, offset, count);
+    let bits : ulong = 0;
+    for (let i : int = 0; i < count; i += 1) {
+        let shift : int = 8 * i;
+        if (!littleEndian) {
+            shift = 8 * (count - 1 - i);
+        }
+        bits = bits | ((bytes[offset + i] as ulong) << shift as ulong);
+    }
+    return bits;
 }
 
 // ======== writing
 
-// The low `width` bytes of `bits`, in the order of the buffer.
-void bufferPut(buffer : Buffer, bits : ulong, width : int) {
-    for (let i : int = 0; i < width; i += 1) {
-        let shift : int = 8 * i;
-        if (buffer.bigEndian) {
-            shift = 8 * (width - 1 - i);
-        }
-        buffer.data.push(((bits >> shift as ulong) & 255) as byte);
-    }
+export void writeByte(self : Buffer, offset : int, value : byte) {
+    bufferCheck(self.bytes, offset, 1);
+    __array_set_unchecked(self.bytes, offset, value);
 }
 
-export void writeByte(self : Buffer, value : byte) {
-    self.data.push(value);
+// The low 16 bits of the value.
+export void writeShort(self : Buffer, offset : int, value : int, littleEndian : bool) {
+    bufferPut(self.bytes, offset, value as ulong, 2, littleEndian);
 }
 
-// Two bytes: the low 16 bits of the value (0 ..= 65535).
-export void writeShort(self : Buffer, value : int) {
-    bufferPut(self, value as ulong, 2);
+export void writeInt(self : Buffer, offset : int, value : int, littleEndian : bool) {
+    bufferPut(self.bytes, offset, value as ulong, 4, littleEndian);
 }
 
-// Four bytes. A `uint` is written as `value as int`.
-export void writeInt(self : Buffer, value : int) {
-    bufferPut(self, value as ulong, 4);
+export void writeUint(self : Buffer, offset : int, value : uint, littleEndian : bool) {
+    bufferPut(self.bytes, offset, value as ulong, 4, littleEndian);
 }
 
-// Eight bytes. A `ulong` is written as `value as long`.
-export void writeLong(self : Buffer, value : long) {
-    bufferPut(self, value as ulong, 8);
+export void writeLong(self : Buffer, offset : int, value : long, littleEndian : bool) {
+    bufferPut(self.bytes, offset, value as ulong, 8, littleEndian);
 }
 
-// The eight bytes of the IEEE 754 form.
-export void writeDouble(self : Buffer, value : double) {
-    bufferPut(self, bitsOf(value), 8);
+export void writeUlong(self : Buffer, offset : int, value : ulong, littleEndian : bool) {
+    bufferPut(self.bytes, offset, value, 8, littleEndian);
 }
 
-// The bytes as they are, without a length.
-export void writeBytes(self : Buffer, data : byte[]) {
-    let size : int = data.length; // fixed first: `data` may be the buffer's own array
-    for (let i : int = 0; i < size; i += 1) {
-        self.data.push(data[i]);
-    }
+// Four bytes: the nearest IEEE 754 single precision number.
+export void writeFloat(self : Buffer, offset : int, value : double, littleEndian : bool) {
+    bufferPut(self.bytes, offset, bufferFloatBits(value) as ulong, 4, littleEndian);
 }
 
-// The length of the UTF-8 form in bytes (four bytes, as `writeInt`), then those bytes.
-export void writeString(self : Buffer, text : string) {
-    self.writeInt(text.byteLength);
-    for (const value : byte in text.bytes()) {
-        self.data.push(value);
-    }
+export void writeDouble(self : Buffer, offset : int, value : double, littleEndian : bool) {
+    bufferPut(self.bytes, offset, bitsOf(value), 8, littleEndian);
 }
 
-// A copy of everything written.
-export byte[] toBytes(self : Buffer) {
-    return self.data.slice(0, self.data.length);
+// The UTF-8 bytes of the text, without a length. Gives the number of bytes written.
+export int writeString(self : Buffer, offset : int, text : string) {
+    let data : byte[] = __string_to_bytes(text);
+    bufferCheck(self.bytes, offset, data.length);
+    bufferMove(self.bytes, offset, data, 0, data.length);
+    return data.length;
+}
+
+// All of `data` at `offset`; `data` may be the buffer's own array.
+export void set(self : Buffer, offset : int, data : byte[]) {
+    bufferCheck(self.bytes, offset, data.length);
+    bufferMove(self.bytes, offset, data, 0, data.length);
+}
+
+// All of this buffer into `target` at `offset`; the two may share their bytes.
+export void copy(self : Buffer, target : Buffer, offset : int) {
+    bufferCheck(target.bytes, offset, self.bytes.length);
+    bufferMove(target.bytes, offset, self.bytes, 0, self.bytes.length);
+}
+
+// A buffer with its own copy of the bytes.
+export Buffer clone(self : Buffer) {
+    return {bytes = self.bytes.slice(0, self.bytes.length)};
 }
 
 // ======== reading
 
-// The number of bytes not read yet.
-export int remaining(self : BufferReader) {
-    let left : int = self.data.length - self.at;
-    if (left < 0 || self.at < 0) {
-        return 0;
-    }
-    return left;
+export byte readByte(self : Buffer, offset : int) {
+    bufferCheck(self.bytes, offset, 1);
+    return self.bytes[offset];
 }
 
-string bufferShort(name : string, reader : BufferReader, wanted : int) {
-    return name + ": " + (wanted as string) + " bytes wanted at byte " + (reader.at as string) +
-           ", " + (reader.remaining() as string) + " left";
-}
-
-// The next `width` bytes as one number, in the order of the reader.
-Result<ulong> bufferTake(reader : BufferReader, name : string, width : int) {
-    if (reader.at < 0 || width > reader.remaining()) {
-        return Error(bufferShort(name, reader, width), ErrorType.InvalidData);
+// Two bytes as a signed number (-32768 ..= 32767).
+export int readShort(self : Buffer, offset : int, littleEndian : bool) {
+    let value : int = bufferGet(self.bytes, offset, 2, littleEndian) as int;
+    if (value > 32767) {
+        value -= 65536;
     }
-    let bits : ulong = 0;
-    for (let i : int = 0; i < width; i += 1) {
-        let shift : int = 8 * i;
-        if (reader.bigEndian) {
-            shift = 8 * (width - 1 - i);
-        }
-        bits = bits | ((reader.data[reader.at + i] as ulong) << shift as ulong);
-    }
-    reader.at = reader.at + width;
-    return bits;
-}
-
-export Result<byte> readByte(self : BufferReader) {
-    let bits : ulong = bufferTake(self, "readByte", 1)?;
-    return bits as byte;
+    return value;
 }
 
 // Two bytes as a number without a sign (0 ..= 65535).
-export Result<int> readShort(self : BufferReader) {
-    let bits : ulong = bufferTake(self, "readShort", 2)?;
-    return bits as int;
+export int readUshort(self : Buffer, offset : int, littleEndian : bool) {
+    return bufferGet(self.bytes, offset, 2, littleEndian) as int;
 }
 
-// Four bytes. For a `uint` use `value as uint`.
-export Result<int> readInt(self : BufferReader) {
-    let bits : ulong = bufferTake(self, "readInt", 4)?;
-    return bits as int;
+export int readInt(self : Buffer, offset : int, littleEndian : bool) {
+    return bufferGet(self.bytes, offset, 4, littleEndian) as int;
 }
 
-// Eight bytes. For a `ulong` use `value as ulong`.
-export Result<long> readLong(self : BufferReader) {
-    let bits : ulong = bufferTake(self, "readLong", 8)?;
-    return bits as long;
+export uint readUint(self : Buffer, offset : int, littleEndian : bool) {
+    return bufferGet(self.bytes, offset, 4, littleEndian) as uint;
 }
 
-export Result<double> readDouble(self : BufferReader) {
-    let bits : ulong = bufferTake(self, "readDouble", 8)?;
-    return fromBits(bits);
+export long readLong(self : Buffer, offset : int, littleEndian : bool) {
+    return bufferGet(self.bytes, offset, 8, littleEndian) as long;
 }
 
-// The next `count` bytes as a new array; a negative count is an error.
-export Result<byte[]> readBytes(self : BufferReader, count : int) {
-    if (count < 0) {
-        return Error("readBytes: a negative count (" + (count as string) + ") at byte " +
-                     (self.at as string), ErrorType.InvalidArgument);
-    }
-    if (self.at < 0 || count > self.remaining()) {
-        return Error(bufferShort("readBytes", self, count), ErrorType.InvalidData);
-    }
-    let out : byte[] = byte.create(count);
-    for (let i : int = 0; i < count; i += 1) {
-        out[i] = self.data[self.at + i];
-    }
-    self.at = self.at + count;
-    return out;
+export ulong readUlong(self : Buffer, offset : int, littleEndian : bool) {
+    return bufferGet(self.bytes, offset, 8, littleEndian);
 }
 
-// What `writeString` wrote. A length that is negative or larger than what is left, and bytes
-// that are not UTF-8, are errors; nothing is allocated for them.
-export Result<string> readString(self : BufferReader) {
-    let start : int = self.at;
-    if (start < 0 || self.remaining() < 4) {
-        return Error(bufferShort("readString", self, 4), ErrorType.InvalidData);
+export double readFloat(self : Buffer, offset : int, littleEndian : bool) {
+    return bufferFloatFromBits(bufferGet(self.bytes, offset, 4, littleEndian) as uint);
+}
+
+export double readDouble(self : Buffer, offset : int, littleEndian : bool) {
+    return fromBits(bufferGet(self.bytes, offset, 8, littleEndian));
+}
+
+// `length` bytes from `offset` as text. Bytes that are not UTF-8 are an Error; a range outside
+// the array panics.
+export Result<string> readString(self : Buffer, offset : int, length : int) {
+    if (length < 0) {
+        __panic(1);
     }
-    let size : int = self.readInt()?;
-    if (size < 0 || size > self.remaining()) {
-        self.at = start;
-        return Error("readString: the length " + (size as string) + " at byte " +
-                     (start as string) + " does not fit, " + (self.remaining() - 4) as string +
-                     " bytes follow it", ErrorType.InvalidData);
-    }
-    let data : byte[] = self.readBytes(size)?;
-    let text : string = decode(data) catch problem {
-        self.at = start;
-        return Error("readString: the string at byte " + (start as string) +
-                     " is not text: " + problem.message, problem);
+    bufferCheck(self.bytes, offset, length);
+    let text : string = decode(self.bytes.slice(offset, offset + length)) catch problem {
+        return Error("readString: the bytes at " + (offset as string) +
+                     " are not text: " + problem.message, problem);
     };
     return text;
 }
