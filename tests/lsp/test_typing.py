@@ -67,6 +67,27 @@ class TypingTest(typing_case.TypingCase):
                 self.assertEqual(sorted(names), ["Comparable", "Equatable", "Hashable",
                                                  "Serializable", "Shape"])
 
+    def labels(self, statements):
+        result = self.ask("signatureHelp", TYPES + "void main() {\n    " + statements + "\n}\n")
+        return [] if result is None else [s["label"] for s in result["signatures"]]
+
+    def test_signatures_show_the_receivers_types(self):
+        for statements, expected in (
+                ("let p : Point[] = [];\n    p.slice(|",
+                 "Point[] slice(start : int, stop : int)"),
+                ("let p : Point[] = [];\n    p.push(|", "void push(value : Point)"),
+                ("let c : channel<Point> = channel<Point>(1);\n    c.send(|",
+                 "bool send(value : Point)")):
+            with self.subTest(statements):
+                self.assertEqual(self.labels(statements), [expected])
+        self.assertEqual(self.labels("let m = new Map<string, int>();\n    m.set(|"),
+                         ["void set(key : string, value : int)"])
+
+    def test_signature_of_error(self):
+        self.assertEqual(self.labels("let e = Error(|"),
+                         ["Error Error(message : string, type : ErrorType, code : string)",
+                          "Error Error(message : string, cause : Error)"])
+
     def test_extends_and_implements(self):
         self.assertEqual(sorted(self.names(TYPES + "class A extends |\n")),
                          ["Base", "Map", "Meter"])  # classes only
