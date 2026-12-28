@@ -29,6 +29,7 @@
 | Hata ayıklayıcı: program çalışırken adım isteği hata kutusu çıkarmaz; `x.length` değerini gösterir, üstüne gelmek kutu çıkarmaz | `accept()` beklerken F10; `bitmap.length` | birleşti (yerel) | anlatılmaz |
 | Değer atanmadan okunan değişkende ve alanda üyeler yine önerilir | `let h : HttpResponse; h.` (hata aynen kalır) | birleşti (yerel) | anlatılmadı |
 | `buffer` yeniden yazıldı (K-198). **Eski kodu bozar** | `createBuffer(data)` verilen `byte[]` üstüne oturur; `b.writeInt(0, 7, true)`, `b.readInt(0, true)`; karşılıklar aşağıda | birleşti (yerel) | buffer (yayında) |
+| `saqut help` `lab`'ın `--live` bayrağını ve rapor dosyasını (`-o`) yazar | `saqut lab app.sqt --live now.json` | birleşti (yerel) | anlatılmadı |
 
 ### `buffer`: eski ve yeni
 

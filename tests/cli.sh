@@ -44,7 +44,7 @@ run --help; expect "--help" 0 ""; help_text=$out
 for command in run build check ir bench fmt exec docs lsp dap help; do
   [[ "$help_text" == *$'\n  '"$command "* ]]; check "help lists the command $command" $? "$help_text"
 done
-for word in -o --fn --asm -O0 --debug --version ' -- '; do
+for word in -o --live --fn --asm -O0 --debug --version ' -- '; do
   [[ "$help_text" == *"$word"* ]]; check "help names $word" $? "$help_text"
 done
 for word in .hir .lir lower --dump --cycles --no-rc-opt --time --preempt DECISIONS; do
