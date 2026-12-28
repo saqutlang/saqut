@@ -76,9 +76,13 @@ ulong bufferGet(bytes : byte[], offset : int, count : int, littleEndian : bool) 
 
 // ======== writing
 
+// `writeByte` and `readByte` index the field itself: handing `self.bytes` on to a helper costs a
+// count up and down on every byte of a loop.
 export void writeByte(self : Buffer, offset : int, value : byte) {
-    bufferCheck(self.bytes, offset, 1);
-    __array_set_unchecked(self.bytes, offset, value);
+    if (offset < 0 || offset >= self.bytes.length) {
+        __panic(1);
+    }
+    self.bytes[offset] = value;
 }
 
 // The low 16 bits of the value.
@@ -139,7 +143,9 @@ export Buffer clone(self : Buffer) {
 // ======== reading
 
 export byte readByte(self : Buffer, offset : int) {
-    bufferCheck(self.bytes, offset, 1);
+    if (offset < 0 || offset >= self.bytes.length) {
+        __panic(1);
+    }
     return self.bytes[offset];
 }
 
