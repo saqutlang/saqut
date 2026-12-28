@@ -81,7 +81,8 @@ std::optional<Ty> CallChecker::checkInferredNew(const SyntaxNode &node, StructIn
         if (!types_.accepts(expected, actual[i])) {
             report(DiagnosticCode::TypeMismatch, *node.children[i + 1],
                    "argument " + std::to_string(i + 1) + " of `" + generic.name + "`: expected " +
-                       tyName(expected) + ", found " + tyName(actual[i]));
+                       tyName(expected) + ", found " + tyName(actual[i]),
+                   TypeResolver::resultHint(expected, actual[i], check_.canPropagate()));
             ok = false;
         }
     }
@@ -123,7 +124,8 @@ Ty CallChecker::checkGenericCall(const SyntaxNode &node, const FunctionInfo &tar
         if (!types_.accepts(expected, actual[i])) {
             report(DiagnosticCode::TypeMismatch, *node.children[i - first + 1],
                    "argument " + std::to_string(i - first + 1) + " of `" + target.name +
-                       "`: expected " + tyName(expected) + ", found " + tyName(actual[i]));
+                       "`: expected " + tyName(expected) + ", found " + tyName(actual[i]),
+                   TypeResolver::resultHint(expected, actual[i], check_.canPropagate()));
             ok = false;
         }
     }

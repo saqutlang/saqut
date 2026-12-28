@@ -130,7 +130,8 @@ bool CallChecker::checkArguments(const SyntaxNode &node, const FunctionInfo &tar
         report(DiagnosticCode::TypeMismatch, argument,
                "argument " + std::to_string(i + 1) + " of `" + target.name + "`: expected " +
                    tyName(expected) + ", found " + tyName(actual),
-               wholeArray ? "pass `...` before the array to spread it" : "");
+               wholeArray ? "pass `...` before the array to spread it"
+                          : TypeResolver::resultHint(expected, actual, check_.canPropagate()));
     }
     return true;
 }

@@ -22,6 +22,8 @@ class BodyChecker : private CheckerPart {
         : CheckerPart(context), types(types), uses(uses), standard(standard) {}
 
     CheckContext &context() { return context_; }
+    // whether `?` compiles here
+    bool canPropagate() const;
     void checkFunctionBody(FunctionInfo &info);
     void checkModuleValue(ModuleValueInfo &value);
     void checkFieldDefaults(StructInfo &info);

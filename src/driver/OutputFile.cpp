@@ -28,7 +28,8 @@ bool refuse(const std::string &path, const char *why) {
 
 } // namespace
 
-bool checkOutputPath(const std::string &path, const std::vector<std::string> &sources) {
+bool checkOutputPath(const std::string &path, const std::vector<std::string> &sources,
+                     bool refuseSourceName) {
     std::error_code error;
     if (path.empty())
         return refuse(path, "the output name is empty");
@@ -36,14 +37,17 @@ bool checkOutputPath(const std::string &path, const std::vector<std::string> &so
         return refuse(path, "it is a directory");
     if (!fs::is_directory(directoryOf(path), error))
         return refuse(path, "its directory does not exist");
+    bool sourceName = refuseSourceName && path.ends_with(".sqt");
     if (!fs::exists(path, error))
-        return true;
+        return sourceName ? refuse(path, "it looks like a source file") : true;
     // renaming over a device or a pipe would replace it with a plain file
     if (!fs::is_regular_file(path, error))
         return refuse(path, "it is not a regular file");
     for (const std::string &source : sources) // mutation 462: a source file is overwritten
         if (compilerMutation() != 462 && fs::equivalent(path, source, error))
             return refuse(path, "it is a source file of the program");
+    if (sourceName)
+        return refuse(path, "it looks like a source file");
     return true;
 }
 

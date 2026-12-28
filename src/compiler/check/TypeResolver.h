@@ -28,7 +28,10 @@ class TypeResolver : private CheckerPart {
     bool requireSendable(const frontend::SyntaxNode &at, Ty type, const std::string &use);
     bool accepts(Ty target, Ty actual) const;
     // the hint of a value of the wrong type: `as`, or for a `Map` or a `Set` what gives an array
-    static std::string conversionHint(Ty target, Ty actual);
+    static std::string conversionHint(Ty target, Ty actual, bool canPropagate);
+    // how to open a `Result` that stands where its value is needed; "" if `actual` is none.
+    // `?` is offered only where it compiles (`canPropagate`).
+    static std::string resultHint(Ty target, Ty actual, bool canPropagate);
     Ty errorType() const;
     void unify(Ty parameter, Ty actual, const FunctionInfo &target, TypeBindings &bindings);
     static FunctionInfo boundSignature(const FunctionInfo &function, Ty owner);

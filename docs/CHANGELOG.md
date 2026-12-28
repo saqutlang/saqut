@@ -29,6 +29,11 @@
 | Hata ayıklayıcı: program çalışırken adım isteği hata kutusu çıkarmaz; `x.length` değerini gösterir, üstüne gelmek kutu çıkarmaz | `accept()` beklerken F10; `bitmap.length` | birleşti (yerel) | anlatılmaz |
 | Değer atanmadan okunan değişkende ve alanda üyeler yine önerilir | `let h : HttpResponse; h.` (hata aynen kalır) | birleşti (yerel) | anlatılmadı |
 | `buffer` yeniden yazıldı (K-198). **Eski kodu bozar** | `createBuffer(data)` verilen `byte[]` üstüne oturur; `b.writeInt(0, 7, true)`, `b.readInt(0, true)`; karşılıklar aşağıda | birleşti (yerel) | buffer (yayında) |
+| `run --debug` sonundaki `saqut-desc:` satırı artık basılmaz | yalnız programın çıktısı | birleşti (yerel) | anlatılmaz |
+| `Result<T>` değeri `T` yerinde kullanılınca ipucu `?`, `?? value`, `catch` biçimlerini söyler | eskiden "`as` ile çevir" | birleşti (yerel) | anlatılmadı |
+| Bayrak komuttan ya da dosyadan önce de yazılabilir | `saqut --debug app.sqt`, `saqut -O0 run app.sqt` | birleşti (yerel) | cli: güncellendi (repo), yayında değil |
+| `run` ve `fmt`: `.sqt` uzantısız ya da olmayan dosyada açık hata, çıkış 2 | `'hi' is not a .sqt file (rename it to hi.sqt)` | birleşti (yerel) | anlatılmadı |
+| Yanlış komutta öneri; `help run`; `check klasör` ne yazılacağını söyler; `-o x.sqt` reddedilir | `saqut biuld` → `Did you mean \`build\`?` | birleşti (yerel) | anlatılmadı |
 
 ### `buffer`: eski ve yeni
 
