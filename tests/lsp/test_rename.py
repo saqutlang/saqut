@@ -369,6 +369,113 @@ class RenameTest(Case):
         self.assertEqual(changed["main.sqt"], text.replace("count", "sum"))
 
 
+EDGES = """class Box<T> {
+    public value : T;
+    public Box(value : T) {
+        this.value = value;
+    }
+    public T get() {
+        return this.value;
+    }
+    public static int zero() {
+        return 0;
+    }
+}
+
+let total : int = 0;
+
+int apply(change : int(int), start : int) {
+    return change(start);
+}
+
+int triple(n : int) {
+    return n * 3;
+}
+
+void work(jobs : channel<int>, done : channel<int>) {
+    for (const job : int in jobs) {
+        done.send(job);
+    }
+}
+
+Result<int> parse(text : string) {
+    return int.parse(text);
+}
+
+int main() {
+    let box : Box<int> = new Box(5);
+    let step : int = 2;
+    print(apply(int(n : int) { return n + step + total; }, box.get()));
+    print(triple(box.value) + Box<int>.zero());
+    let parsed : int = parse("x") catch problem {
+        print(problem.message);
+        yield 4;
+    };
+    let jobs : channel<int> = channel<int>(4);
+    let done : channel<int> = channel<int>(4);
+    spawn work(jobs, done);
+    jobs.send(parsed);
+    jobs.close();
+    total += 1;
+    print(done.receive() ?? 0);
+    return 0;
+}
+"""
+
+
+class EdgeTest(Case):
+    files = {"main.sqt": EDGES}
+
+    def test_every_kind_of_local_and_global(self):
+        for marker, new, skip in [("step : int", "stride", 0), ("n : int) { return", "m", 0),
+                                  ("job : int", "item", 0), ("problem {", "failure", 0),
+                                  ("total : int", "sum", 0), ("jobs : channel<int> = ", "queue", 0),
+                                  ("triple(box", "thrice", 0), ("work(jobs, done)", "drain", 0),
+                                  ("Box(5)", "Holder", 0), ("T get", "Item", 0),
+                                  ("value;\n    }\n    public static", "content", 0),
+                                  ("zero());", "none", 0), ("change(start)", "operation", 0)]:
+            with self.subTest(marker):
+                self.write("main.sqt", EDGES)
+                self.server.open(uri_of(self.root / "main.sqt"), EDGES)
+                changed = self.rename("main.sqt", marker, new, skip)
+                self.assertIn(new, changed["main.sqt"])
+                self.server.notify("textDocument/didClose",
+                                   {"textDocument": {"uri": uri_of(self.root / "main.sqt")}})
+
+    def test_unsaved_buffer_without_a_file(self):
+        uri = "untitled:Untitled-1"
+        text = "int main() {\n    let a : int = 1;\n    return a;\n}\n"
+        self.server.open(uri, text)
+        reply = self.server.request("textDocument/rename", {
+            "textDocument": {"uri": uri}, "position": {"line": 2, "character": 11},
+            "newName": "b"})
+        self.assertEqual(apply(text, reply["result"]["changes"][uri]),
+                         text.replace(" a", " b"))
+
+
+class FamilyTest(Case):
+    """A class links two members without writing their name: it inherits one and implements the
+    other."""
+    files = {
+        "a.sqt": "export interface Shown {\n    string show();\n}\n",
+        "b.sqt": 'export class Base {\n    public string show() {\n        return "b";\n'
+                 "    }\n}\n",
+        "c.sqt": 'import { Shown } from "a.sqt";\nimport { Base } from "b.sqt";\n'
+                 "export class Both extends Base implements Shown {}\n",
+        "main.sqt": 'import { Shown } from "a.sqt";\nimport { Both } from "c.sqt";\n'
+                    "int main() {\n    let item : Shown = new Both();\n"
+                    "    print(item.show());\n    return 0;\n}\n",
+        "unrelated.sqt": "class Other {\n    public string show() {\n"
+                         '        return "o";\n    }\n}\n',
+        "broken.sqt": "int oops( {\n",
+    }
+
+    def test_the_whole_family_is_renamed_and_nothing_else(self):
+        self.open("a.sqt")
+        changed = self.rename("a.sqt", "show()", "render")
+        self.assertEqual(sorted(changed), ["a.sqt", "b.sqt", "main.sqt"])
+
+
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit("usage: python3 test_rename.py <path-to-saqut> [unittest args]")
