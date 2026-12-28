@@ -30,6 +30,7 @@
 | Değer atanmadan okunan değişkende ve alanda üyeler yine önerilir | `let h : HttpResponse; h.` (hata aynen kalır) | birleşti (yerel) | anlatılmadı |
 | `buffer` yeniden yazıldı (K-198). **Eski kodu bozar** | `createBuffer(data)` verilen `byte[]` üstüne oturur; `b.writeInt(0, 7, true)`, `b.readInt(0, true)`; karşılıklar aşağıda | birleşti (yerel) | buffer (yayında) |
 | Hata düzeltmesi: işçi sayısı kadar thread hiç beklemeden hesap yaparken `sleep` eden thread (ve `main`) uyanır | `sleep(100)` hiç dönmüyordu; `while` içinde yalnız `yieldNow()` eden thread’ler de uyuyanı bekletmez | birleşti (yerel) | anlatılmaz |
+| Hata düzeltmesi: program beklemeye geçince `print` çıktısı dosyaya ya da boruya gider | `print("listening"); sleep(5000);` sırasında TERM ile durdurulan sunucunun günlüğü boş kalıyordu | birleşti (yerel) | anlatılmaz |
 
 ### `buffer`: eski ve yeni
 

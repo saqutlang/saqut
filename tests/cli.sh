@@ -679,5 +679,42 @@ if [ "$(uname -m)" = x86_64 ]; then
   run ir ir.sqt --cpu v9; expect "ir --cpu v9" 2 "unknown --cpu 'v9'"
 fi
 
+# what was printed goes out when the program has nothing left to run, to a file as to a pipe: a
+# server stopped by a signal has not lost its log
+printf 'import { sleep } from "thread";\nint main() { print("listening"); sleep(60000); return 0; }\n' >idle.sqt
+printf 'import { sleep } from "thread";\nvoid other() { sleep(60000); }\nint main() { spawn other(); sleep(20); print("listening"); sleep(60000); return 0; }\n' >idle_many.sqt
+printf 'import { sleep } from "thread";\nint main() { print("a"); sleep(100); print("b"); return 0; }\n' >unread.sqt
+logged() { # name, workers, command...
+  local name=$1 workers=$2 line='' pid
+  shift 2
+  : >log
+  SAQUT_WORKERS=$workers "$@" >log 2>/dev/null &
+  pid=$!
+  for _ in $(seq 100); do [ -s log ] && break; read -r -t 0.1 <> <(:); done
+  kill -TERM $pid; wait $pid 2>/dev/null
+  [ "$(cat log)" = listening ]; check "$name, a file" $? "$(cat log)"
+  rm -f fifo; mkfifo fifo; exec 3<>fifo
+  SAQUT_WORKERS=$workers "$@" >fifo 2>/dev/null &
+  pid=$!
+  read -r -t 10 line <&3
+  kill -TERM $pid; wait $pid 2>/dev/null; exec 3>&-
+  [ "$line" = listening ]; check "$name, a pipe" $? "$line"
+}
+for program in idle idle_many; do
+  run build $program.sqt -o $program.elf
+  for workers in 1 4; do
+    logged "idle output of run $program, $workers workers" $workers "$SAQUT" run $program.sqt
+    logged "idle output of built $program, $workers workers" $workers ./$program.elf
+  done
+done
+# a pipe whose reader left ends the program where it did before: at the end, by SIGPIPE
+run build unread.sqt -o unread.elf
+for command in "$SAQUT run unread.sqt" ./unread.elf; do
+  rm -f fifo; mkfifo fifo; exec 3<>fifo 4>fifo 3>&-
+  env --default-signal=PIPE $command >&4 2>.err; code=$?
+  exec 4>&-
+  [ $code = 141 ]; check "output nobody reads: $command" $? "$code"
+done
+
 if [ "$failures" = 0 ]; then echo "cli tests: $checks checks passed"; else echo "cli tests: $failures failed"; fi
 exit $((failures != 0))

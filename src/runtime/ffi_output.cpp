@@ -7,6 +7,7 @@
 #include "runtime/ffi.h"
 #include "runtime/heap.h"
 #include "runtime/rt.h"
+#include "runtime/scheduler.h"
 #include "runtime/sigpipe.h"
 #include "runtime/terminal_mode.h"
 #include "runtime/tsan.h"
@@ -16,7 +17,9 @@
 #include <csignal>
 #include <cstdio>
 #include <ctime>
+#include <poll.h>
 #include <pthread.h>
+#include <stdio_ext.h>
 #include <unistd.h>
 
 namespace saqut::rt {
@@ -48,6 +51,32 @@ bool writeTo(int32_t stream, const void *bytes, size_t length) {
 }
 
 } // namespace
+
+bool idleOutputPending() {
+    // mutation 1387: an idle worker leaves the output in the buffer
+    if (compilerMutation() == 1387 || ftrylockfile(stdout) != 0)
+        return false; // whoever holds the stream is running and comes by here later
+    tsanLocked(stdout);
+    bool pending = __fpending(stdout) != 0;
+    tsanUnlocking(stdout);
+    funlockfile(stdout);
+    return pending;
+}
+
+void flushIdleOutput() {
+    if (ftrylockfile(stdout) != 0)
+        return;
+    tsanLocked(stdout);
+    // Only when the write cannot wait and cannot fail: room in a pipe is at least the buffer. A
+    // pipe without a reader stays untouched, so it ends the program where it did before.
+    pollfd out{fileno(stdout), POLLOUT, 0};
+    if (poll(&out, 1, 0) == 1 && out.revents == POLLOUT) {
+        HoldSigpipe hold; // the reader left just now
+        fflush_unlocked(stdout);
+    }
+    tsanUnlocking(stdout);
+    funlockfile(stdout);
+}
 
 extern "C" {
 

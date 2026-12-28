@@ -123,6 +123,11 @@ inline bool sleeperDue(const Scheduler &scheduler) {
 void setWorkerOfThisOsThread(Worker *worker);
 Worker *workerOfThisOsThread();
 void startSysmon();
+// What `print` left in the buffer of standard output (ffi_output.cpp): a worker that is about to
+// wait sends it, or a program killed while it waits would lose it. Neither call blocks on a lock or
+// a full pipe; the second writes, so not under the scheduler lock.
+bool idleOutputPending();
+void flushIdleOutput();
 
 // Context switch (context.cpp): saves the registers on the running stack and its pointer in
 // `*save`, then continues on the stack `*load` points to.
