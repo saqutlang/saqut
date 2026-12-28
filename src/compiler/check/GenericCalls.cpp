@@ -12,6 +12,23 @@ using frontend::SyntaxNode;
 
 namespace {
 
+// What to write when `sortBy` of the library is given a comparison instead of a key function.
+std::string sortByHint(const FunctionInfo &target, const TypeBindings &bindings) {
+    if (target.name != "sortBy" || target.module == nullptr || !target.module->isStandard)
+        return {};
+    std::string element = "T";
+    for (const auto &[parameter, type] : bindings)
+        if (parameter == target.typeParameters.front())
+            element = tyName(type);
+    return "`sortBy` takes a function that gives the key of one element; to compare two elements "
+           "write `sort(int(a : " +
+           element + ", b : " + element + ") { ... })`";
+}
+
+} // namespace
+
+namespace {
+
 // `[1, 2]`: nothing but number literals, so it can take the type another argument shows.
 bool isLiteralArray(const SyntaxNode &node) {
     if (node.kind != NodeKind::ArrayLiteral || node.children.empty())
@@ -123,7 +140,8 @@ Ty CallChecker::checkGenericCall(const SyntaxNode &node, const FunctionInfo &tar
         if (!types_.accepts(expected, actual[i])) {
             report(DiagnosticCode::TypeMismatch, *node.children[i - first + 1],
                    "argument " + std::to_string(i - first + 1) + " of `" + target.name +
-                       "`: expected " + tyName(expected) + ", found " + tyName(actual[i]));
+                       "`: expected " + tyName(expected) + ", found " + tyName(actual[i]),
+                   actual[i].is(TyKind::Function) ? sortByHint(target, bindings) : std::string());
             ok = false;
         }
     }
@@ -235,7 +253,8 @@ std::optional<std::vector<Ty>> CallChecker::typeArgumentsOf(const SyntaxNode &no
                    tyName(bound) + " is not " +
                        TypeResolver::constraintName(parameter->constraint) + " (needed by `" +
                        parameter->name + "` of `" + target.name + "`)" +
-                       TypeResolver::constraintReason(bound, parameter->constraint));
+                       TypeResolver::constraintReason(bound, parameter->constraint),
+                   bound == Ty::Bool ? sortByHint(target, bindings) : std::string());
             return std::nullopt;
         }
         arguments.push_back(bound);

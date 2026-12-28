@@ -1,0 +1,10 @@
+// A program's own `sortBy` gets no hint about the one of the library.
+void sortBy<T, K : Comparable>(values : T[], key : K(T)) {
+}
+
+int main() {
+    let numbers : int[] = [3, 1];
+    sortBy(numbers, bool(a : int) { return a < 0; });
+    return 0;
+}
+// ERROR: 7:5: error: bool is not Comparable (needed by `K` of `sortBy`) [TypeMismatch]
