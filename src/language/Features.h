@@ -29,4 +29,9 @@ llvm::json::Object semanticTokensCapability();
 // RangeFormatting.cpp
 llvm::json::Value rangeFormatting(FeatureContext &context, const llvm::json::Object &params);
 
+// CallHierarchy.cpp
+llvm::json::Value prepareCallHierarchy(FeatureContext &context, const llvm::json::Object &params);
+llvm::json::Value incomingCalls(FeatureContext &context, const llvm::json::Object &params);
+llvm::json::Value outgoingCalls(FeatureContext &context, const llvm::json::Object &params);
+
 } // namespace saqut::language
