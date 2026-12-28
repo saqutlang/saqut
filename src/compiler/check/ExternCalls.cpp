@@ -17,11 +17,13 @@ bool isHandleType(Ty type) {
     return value.is(TyKind::Struct) && value.structInfo()->externHandle;
 }
 
-std::string argumentHint(Ty expected, Ty actual) {
+std::string argumentHint(Ty expected, Ty actual, bool canPropagate) {
+    if (actual.is(TyKind::Result))
+        return TypeResolver::resultHint(expected, actual, canPropagate);
     if (isNumericTy(expected) && isNumericTy(actual))
         return "write `value as " + tyName(expected) + "`";
     if (actual.is(TyKind::Optional))
-        return TypeResolver::conversionHint(expected, actual);
+        return TypeResolver::conversionHint(expected, actual, canPropagate);
     return "";
 }
 
@@ -65,7 +67,7 @@ Ty CallChecker::checkExternCall(const SyntaxNode &node, FunctionInfo &target) {
             report(DiagnosticCode::TypeMismatch, argument,
                    "argument " + std::to_string(i + 1) + " of `" + target.name + "`: expected " +
                        tyName(expected) + ", found " + tyName(actual),
-                   argumentHint(expected, actual));
+                   argumentHint(expected, actual, check_.canPropagate()));
     }
     // an `out` handle gives its variable a value: only now, the later arguments are read before C
     // runs

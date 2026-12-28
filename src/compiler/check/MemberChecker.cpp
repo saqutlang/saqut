@@ -400,7 +400,8 @@ bool MemberChecker::checkMemberArguments(const SyntaxNode &node, const MemberSig
         } else if (!types_.accepts(expected, actual)) {
             report(DiagnosticCode::TypeMismatch, *node.children[i + 1],
                    "argument " + std::to_string(i + 1) + " of `" + std::string(callee.text) +
-                       "`: expected " + tyName(expected) + ", found " + tyName(actual));
+                       "`: expected " + tyName(expected) + ", found " + tyName(actual),
+                   TypeResolver::resultHint(expected, actual, check_.canPropagate()));
             ok = false;
         }
     }

@@ -85,7 +85,13 @@ void BodyChecker::checkModuleValue(ModuleValueInfo &value) {
         report(DiagnosticCode::TypeMismatch, *value.value,
                "cannot initialize " + tyName(value.type) +
                    (value.isConst ? " const `" : " variable `") + value.name + "` with " +
-                   tyName(type));
+                   tyName(type),
+               TypeResolver::resultHint(value.type, type, false));
+}
+
+bool BodyChecker::canPropagate() const {
+    const FunctionInfo *current = body_.function.current;
+    return current != nullptr && !current->isDefer && current->returnType.is(TyKind::Result);
 }
 
 // The field defaults of a class, typed once (they run at the start of its constructor).
@@ -105,7 +111,8 @@ void BodyChecker::checkFieldDefaults(StructInfo &info) {
         if (actual != Ty::Error && expected != Ty::Error && !types.accepts(expected, actual))
             report(DiagnosticCode::TypeMismatch, *value,
                    "field `" + info.fields[i].name + "`: expected " + tyName(expected) +
-                       ", found " + tyName(actual));
+                       ", found " + tyName(actual),
+                   TypeResolver::resultHint(expected, actual, false));
     }
     body_ = BodyState{};
 }

@@ -288,6 +288,15 @@ void ExpressionChecker::checkCondition(const SyntaxNode &node) {
                "write the comparison explicitly, for example `x != 0`");
 }
 
+// An operator works on the value, not on the `Result` around it.
+std::string ExpressionChecker::resultOperandHint() const {
+    std::string others = "`(x ?? value)` or `(x catch e { yield value; })`";
+    if (check_.canPropagate())
+        return "this can fail: open the Result first, with `x?`, " + others;
+    return "this can fail: open the Result first, with " + others +
+           " (`?` needs a function that returns a Result)";
+}
+
 // The result type of `left op right` once both operand types are known and equal.
 Ty ExpressionChecker::binaryResult(const SyntaxNode &node, const std::string &op, Ty left,
                                    Ty right) {
@@ -297,12 +306,15 @@ Ty ExpressionChecker::binaryResult(const SyntaxNode &node, const std::string &op
         report(DiagnosticCode::TypeMismatch, node,
                "operator `" + op + "` needs operands of the same type, found " + tyName(left) +
                    " and " + tyName(right),
-               "convert one side explicitly with `as`");
+               left.is(TyKind::Result) || right.is(TyKind::Result)
+                   ? resultOperandHint()
+                   : std::string("convert one side explicitly with `as`"));
         return Ty::Error;
     }
     auto invalid = [&]() {
         report(DiagnosticCode::InvalidOperandType, node,
-               "operator `" + op + "` cannot be applied to " + std::string(tyName(left)));
+               "operator `" + op + "` cannot be applied to " + std::string(tyName(left)),
+               left.is(TyKind::Result) ? resultOperandHint() : std::string());
         return Ty::Error;
     };
     if (left.is(TyKind::TypeParameter)) { // DECISIONS.md L-7.10: only what the constraint allows

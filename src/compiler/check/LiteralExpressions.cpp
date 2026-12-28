@@ -33,7 +33,8 @@ Ty ExpressionChecker::checkArrayLiteral(const SyntaxNode &node, Ty hint) {
             ok = false;
         } else if (!types_.accepts(element, actual) && compilerMutation() != 37) { // mutation 37
             report(DiagnosticCode::TypeMismatch, *item,
-                   "array element: expected " + tyName(element) + ", found " + tyName(actual));
+                   "array element: expected " + tyName(element) + ", found " + tyName(actual),
+                   TypeResolver::resultHint(element, actual, check_.canPropagate()));
             ok = false;
         }
     }
@@ -132,7 +133,8 @@ bool ExpressionChecker::checkFieldInitializer(const SyntaxNode &initializerNode,
     Ty actual = checkValue(*initializer->children[0], expected);
     if (actual != Ty::Error && expected != Ty::Error && !types_.accepts(expected, actual)) {
         report(DiagnosticCode::TypeMismatch, *initializer->children[0],
-               "field `" + name + "`: expected " + tyName(expected) + ", found " + tyName(actual));
+               "field `" + name + "`: expected " + tyName(expected) + ", found " + tyName(actual),
+               TypeResolver::resultHint(expected, actual, check_.canPropagate()));
         ok = false;
     }
     return ok;

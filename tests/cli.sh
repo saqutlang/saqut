@@ -142,6 +142,47 @@ printf 'int main() { print("never"); return 1; }\n' > never.sqt
 run check never.sqt; [ "$code" = 0 ] && [ -z "$out" ]; check "check does not run the program" $? "$code $out"
 "$SAQUT" check app.sqt >&-; code=$?; [ "$code" = 0 ]; check "check with stdout closed" $? "$code"
 
+# a `Result` where its value is needed: `as` cannot open it, the hint names what does, and every
+# form it names compiles
+result_case() { # name, return type of f, body with USE for the expression, hint part
+  printf 'int take(v : int) { return v; }\n%s f() {\n    %s\n}\nint main() { return 0; }\n' "$2" "${3//USE/int.parse(\"1\")}" > r.sqt
+  run check r.sqt; [ "$code" = 1 ] && [[ "$err" == *"hint: "*"$4"* && "$err" != *'with `as`'* && "$err" != *'explicitly with `as`'* ]]
+  check "Result: $1: the hint" $? "$code $err"
+}
+result_compiles() { # name, return type of f, body
+  printf 'int take(v : int) { return v; }\n%s f() {\n    %s\n}\nint main() { return 0; }\n' "$2" "$3" > r.sqt
+  run check r.sqt; [ "$code" = 0 ]; check "Result: $1 compiles" $? "$code $err"
+}
+declare -A uses=(
+  [declaration]='let n : int = USE; return N;'
+  [assignment]='let n : int = 0; n = USE; return N;'
+  [argument]='let n : int = take(USE); return N;'
+  [return]='return WRAP;'
+  [operator]='let n : int = USE + 1; return N;'
+)
+for place in declaration assignment argument return operator; do
+  body=${uses[$place]}
+  body=${body//WRAP/USE}
+  plain=${body//N;/n;}
+  # in a function that returns no Result, `?` is not offered
+  result_case "$place" int "$plain" '(`?` needs a function that returns a Result)'
+  [[ "$err" != *'x?`'* ]]; check "Result: $place: no ? without a Result to return" $? "$err"
+  if [ $place = return ]; then continue; fi # in a Result function `return x` is no error
+  result_case "$place in a Result function" 'Result<int>' "$plain" 'x?`'
+  p='int.parse("1")'
+  forms=("$p?" "$p ?? 0" "$p catch e { yield 0; }")
+  [ $place = operator ] && forms=("$p?" "($p ?? 0)" "($p catch e { yield 0; })")
+  for form in "${forms[@]}"; do
+    result_compiles "$place: $form" 'Result<int>' "${plain//USE/$form}"
+  done
+  for form in "${forms[@]:1}"; do
+    result_compiles "$place in int: $form" int "${plain//USE/$form}"
+  done
+done
+for form in 'int.parse("1") ?? 0' 'int.parse("1") catch e { yield 0; }'; do
+  result_compiles "return in int: $form" int "return $form;"
+done
+
 # warnings: an ignored `Result` is shown by `check` and `build`; `run` shows only the program's
 # output, panics and errors (K-195)
 printf 'Result<void> work() { return; }\nint main() { work(); print("done"); return 3; }\n' > warn.sqt

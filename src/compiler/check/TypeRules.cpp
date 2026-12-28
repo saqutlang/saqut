@@ -156,7 +156,26 @@ bool TypeResolver::accepts(Ty target, Ty actual) const {
            compilerMutation() != 46; // mutation 46: no T -> opt<T>
 }
 
-std::string TypeResolver::conversionHint(Ty target, Ty actual) {
+std::string TypeResolver::resultHint(Ty target, Ty actual, bool canPropagate) {
+    if (!actual.is(TyKind::Result) || target.is(TyKind::Result))
+        return "";
+    Ty value = actual.element();
+    if (value == Ty::Void)
+        return "a `Result<void>` has no value: it only says whether the call failed";
+    bool fits = value == target || isClassSubtype(value, target) ||
+                (target.is(TyKind::Optional) &&
+                 (target.element() == value || isClassSubtype(value, target.element())));
+    std::string start = fits ? "this can fail: " : "this can fail, take the value out first: ";
+    std::string fallback = "give a fallback with `x ?? value`";
+    std::string handle = "handle it with `x catch e { yield value; }`";
+    if (canPropagate)
+        return start + "write `x?` to pass the failure up, " + fallback + " or " + handle;
+    return start + fallback + " or " + handle + " (`?` needs a function that returns a Result)";
+}
+
+std::string TypeResolver::conversionHint(Ty target, Ty actual, bool canPropagate) {
+    if (actual.is(TyKind::Result) && !target.is(TyKind::Result))
+        return resultHint(target, actual, canPropagate);
     if (actual.is(TyKind::Optional) && !target.is(TyKind::Optional) &&
         (actual.element() == target || isClassSubtype(actual.element(), target)))
         return "it may be `null`: take the value out with `x else { ... }`, or give another one "

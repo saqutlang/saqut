@@ -51,7 +51,8 @@ bool ThreadChecker::checkSendArgument(const SyntaxNode &call, Ty channel) {
         return false;
     if (!types_.accepts(expected, actual)) {
         report(DiagnosticCode::TypeMismatch, argument,
-               "argument 1 of `send`: expected " + tyName(expected) + ", found " + tyName(actual));
+               "argument 1 of `send`: expected " + tyName(expected) + ", found " + tyName(actual),
+               TypeResolver::resultHint(expected, actual, check_.canPropagate()));
         return false;
     }
     program_.sendCalls.insert(&call);
