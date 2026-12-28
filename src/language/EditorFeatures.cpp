@@ -21,6 +21,7 @@ constexpr Feature kFeatures[] = {
     {"workspace/symbol", workspaceSymbols},
     {"textDocument/foldingRange", foldingRanges},
     {"textDocument/selectionRange", selectionRanges},
+    {"textDocument/inlayHint", inlayHints},
     {"textDocument/semanticTokens/full", semanticTokensFull},
     {"textDocument/semanticTokens/range", semanticTokensRange},
     {"textDocument/rangeFormatting", rangeFormatting},
@@ -46,6 +47,7 @@ void addFeatureCapabilities(json::Object &capabilities) {
     capabilities["workspaceSymbolProvider"] = true;
     capabilities["foldingRangeProvider"] = true;
     capabilities["selectionRangeProvider"] = true;
+    capabilities["inlayHintProvider"] = true;
     capabilities["semanticTokensProvider"] = semanticTokensCapability();
     capabilities["documentRangeFormattingProvider"] = true;
     capabilities["callHierarchyProvider"] = true;
