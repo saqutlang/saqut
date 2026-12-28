@@ -5,7 +5,7 @@
 // OUTPUT: 200 POST /p data
 // OUTPUT: 160
 // OUTPUT: 200 GET /s
-// OUTPUT: httpFetch "https://example.com/": https is not supported
+// OUTPUT: httpFetch "ftp://example.com/": only http:// and https:// addresses can be fetched, not ftp://
 // OUTPUT: httpFetch "nonsense": parseUrl: expected `scheme://`
 // OUTPUT: read: `max` must be at least 1
 // OUTPUT: httpFetch "http://127.0.0.1:1/": `maxBody` must be at least 0
@@ -91,7 +91,7 @@ Result<void> run(base : string) {
     }
     incoming.close();
     print(incoming.status.toString() + " " + all as string);
-    let bad : string[] = ["https://example.com/", "nonsense"];
+    let bad : string[] = ["ftp://example.com/", "nonsense"];
     for (const url : string in bad) {
         let none : HttpResponse = httpGet(url) catch e {
             print(shortened(e.message));

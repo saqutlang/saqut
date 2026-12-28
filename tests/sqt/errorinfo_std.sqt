@@ -18,8 +18,8 @@
 // OUTPUT: regex InvalidArgument []
 // OUTPUT: silent TimedOut []
 // OUTPUT: closed Closed []
-// OUTPUT: https Unsupported []
-// OUTPUT: https cause Unsupported []
+// OUTPUT: scheme Unsupported []
+// OUTPUT: scheme cause Unsupported []
 import { readFile, mkdir, rmdir, writeFile } from "fs";
 import { tcpConnect, tcpListen, Listener, Connection } from "net";
 import { httpFetch } from "http";
@@ -95,10 +95,10 @@ int main() {
     };
     server.close();
     // the accept side never answers
-    httpFetch({url = "https://example.invalid/"}) catch e {
-        show("https", e);
+    httpFetch({url = "ftp://example.invalid/"}) catch e {
+        show("scheme", e);
         let cause : Error = e.cause ?? Error("none");
-        show("https cause", cause);
+        show("scheme cause", cause);
     };
     return 0;
 }
