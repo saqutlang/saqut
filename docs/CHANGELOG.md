@@ -25,6 +25,31 @@
 | Editör gömülü üyelerde parametre adını ve tipini gösterir, altında bir satır açıklama | `byte[] create(length : int, value : byte)`, `void push(value : T)` | dalda, birleşmedi | anlatılmadı |
 | Hata ayıklayıcı: program çalışırken adım isteği hata kutusu çıkarmaz; `x.length` değerini gösterir, üstüne gelmek kutu çıkarmaz | `accept()` beklerken F10; `bitmap.length` | dalda, birleşmedi | anlatılmaz |
 | Değer atanmadan okunan değişkende ve alanda üyeler yine önerilir | `let h : HttpResponse; h.` (hata aynen kalır) | dalda, birleşmedi | anlatılmadı |
+| `buffer` yeniden yazıldı (K-198). **Eski kodu bozar** | `createBuffer(data)` verilen `byte[]` üstüne oturur; `b.writeInt(0, 7, true)`, `b.readInt(0, true)`; karşılıklar aşağıda | dalda, birleşmedi | buffer (bu depoda yazıldı; site deposuna işlenecek) |
+
+### `buffer`: eski ve yeni
+
+2.0.0'daki büyüyen `Buffer` ve `BufferReader` kalktı. Yenisi dizinizin üstünde bir görünümdür: büyümez, her işlem yeri ve bayt sırasını alır (`true` küçük uçlu), sığmayan işlem panic'tir.
+
+| 2.0.0 | 2.0.1 |
+|---|---|
+| `newBuffer()` | `createBuffer(byte.create(n))` |
+| `newBuffer(true)` (büyük uçlu) | `createBuffer(byte.create(n))`, her çağrıda `false` |
+| `out.writeByte(v)` | `b.writeByte(at, v)` |
+| `out.writeShort(v)`, `writeInt`, `writeLong`, `writeDouble` | `b.writeShort(at, v, true)` … |
+| `out.writeInt(u as int)`, `writeLong(u as long)` | `b.writeUint(at, u, true)`, `b.writeUlong(at, u, true)` |
+| `out.writeBytes(data)` | `b.set(at, data)` |
+| `out.writeString(s)` (uzunluk + metin) | `b.writeInt(at, s.byteLength, true); b.writeString(at + 4, s);` |
+| `out.toBytes()` | `b.bytes` (kopyasız), kopya için `b.clone().bytes` |
+| `out.data.length` | `b.bytes.length` |
+| `newBufferReader(data)` | `createBuffer(data)` |
+| `input.readByte()?` | `b.readByte(at)` (`Result` değil) |
+| `input.readShort()?` (işaretsiz) | `b.readUshort(at, true)`; işaretli: `b.readShort(at, true)` |
+| `input.readInt()?`, `readLong`, `readDouble` | `b.readInt(at, true)` … |
+| `input.readBytes(n)?` | `b.bytes.slice(at, at + n)` |
+| `input.readString()?` | `b.readString(at + 4, b.readInt(at, true))` |
+| `input.remaining()` | `b.bytes.length - at` |
+| (yoktu) | `readUint`, `readUlong`, `writeFloat`, `readFloat`, `a.copy(hedef, at)`, `clone`, `concat([a, b])` |
 
 ## 2.0.0 (2026-12-27)
 

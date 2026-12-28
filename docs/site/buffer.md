@@ -1,407 +1,368 @@
 ---
 title: "buffer"
-description: "Build and read binary data: numbers and text as bytes."
+description: "Read and write numbers and text at fixed places in a byte array."
 tableOfContents:
   maxHeadingLevel: 4
 ---
 
-A file format or a network message is often a sequence of bytes with numbers at fixed places. The `buffer` module writes such bytes and reads them back.
+A file format or a network message is often a sequence of bytes with numbers at fixed places. A `Buffer` reads and writes such numbers in a `byte[]` of yours.
 
 ```saqut title="first.sqt"
-import { newBuffer, newBufferReader, Buffer, BufferReader } from "buffer";
-
-Result<void> work() {
-    let out : Buffer = newBuffer();
-    out.writeInt(7);
-    out.writeString("hi");
-    let data : byte[] = out.toBytes();
-    print(data.toString());
-
-    let input : BufferReader = newBufferReader(data);
-    print(input.readInt()?);
-    print(input.readString()?);
-    print(input.remaining());
-    return;
-}
+import { createBuffer, Buffer } from "buffer";
 
 int main() {
-    work() catch e {
-        print(e.message);
-    };
+    let data : byte[] = byte.create(8);
+    let out : Buffer = createBuffer(data);
+    out.writeInt(0, 7, true);
+    out.writeInt(4, 7, false);
+    print(data.toString());
+    print(out.readInt(4, false));
     return 0;
 }
 ```
 
 ```text output
-[7, 0, 0, 0, 2, 0, 0, 0, 104, 105]
+[7, 0, 0, 0, 0, 0, 0, 7]
 7
-hi
-0
 ```
 
-`writeInt` writes four bytes. `writeString` writes the length of the text (four bytes) and then its bytes, so `readString` knows where the text ends. Read in the same order you wrote.
+`createBuffer` does not copy: the buffer and `data` are the same bytes. It does not grow either. Make the array as large as you need with `byte.create(n)`, or add to it with `push`; the buffer sees the new bytes.
 
-The number 7 appears as `7, 0, 0, 0`: the lowest byte comes first. This order is called **little endian**. The other order, **big endian**, puts the highest byte first; many network formats use it.
+Every operation says **where**: the first argument is the offset, counted from 0. Numbers of more than one byte also say their **byte order**. With `true` the lowest byte comes first (**little endian**); with `false` the highest byte comes first (**big endian**, common in network formats). There is no default.
+
+## Outside the buffer
+
+An operation that does not fit in the array is a panic, like an index outside an array. The message shows your line, and no byte is written. A negative offset is outside too.
+
+Data from a file or a network may be too short. Check its length first:
+
+```saqut title="check.sqt"
+import { createBuffer, Buffer } from "buffer";
+
+int main() {
+    let input : Buffer = createBuffer([1, 0]);
+    if (input.bytes.length < 4) {
+        print("too short");
+        return 0;
+    }
+    print(input.readInt(0, true));
+    return 0;
+}
+```
+
+```text output
+too short
+```
 
 ## Reference
 
-Every name needs an import from `"buffer"`; methods need none.
+`createBuffer`, `concat` and `Buffer` need an import from `"buffer"`; methods need none.
 
-**Error types**: an entry names the `type` of its [error](/errors/).
-
-### newBuffer
+### createBuffer
 
 ```saqut signature
-Buffer newBuffer()
-Buffer newBuffer(bigEndian : bool)
+Buffer createBuffer(bytes : byte[])
 ```
 
-Gives an empty buffer.
+Gives a buffer over `bytes`. The array is not copied.
 
 **Parameters**
 
-- **bigEndian** (`bool`): `true` writes numbers big endian; the default is little endian
+- **bytes** (`byte[]`): the bytes to read and write
+
+### concat
+
+```saqut signature
+Buffer concat(parts : Buffer[])
+```
+
+Gives one new buffer with the bytes of all parts, in order.
+
+**Parameters**
+
+- **parts** (`Buffer[]`): the buffers to join
 
 ### Buffer
 
 ```saqut signature
 struct Buffer {
-    data : byte[];
-    bigEndian : bool;
+    bytes : byte[];
 }
 ```
 
-Bytes being written. Make one with [`newBuffer`](/buffer/#newbuffer).
+A view of a byte array. It can be sent to a thread like any struct.
 
 **Fields**
 
-- **data** (`byte[]`): the bytes written so far
-- **bigEndian** (`bool`): byte order of numbers; you may change it between two writes
+- **bytes** (`byte[]`): the array under the buffer
 
 #### Buffer.writeByte
 
 ```saqut signature
-void writeByte(value : byte)
+void writeByte(offset : int, value : byte)
 ```
 
 Writes one byte.
 
-**Parameters**
-
-- **value** (`byte`): the byte
-
 #### Buffer.writeShort
 
 ```saqut signature
-void writeShort(value : int)
+void writeShort(
+    offset : int,
+    value : int,
+    littleEndian : bool
+)
 ```
 
-Writes two bytes: the low 16 bits of the value (70000 reads back as 4464).
-
-**Parameters**
-
-- **value** (`int`): a number from 0 to 65535
+Writes two bytes: the low 16 bits of the value. `-1` and `65535` write the same bytes.
 
 #### Buffer.writeInt
 
 ```saqut signature
-void writeInt(value : int)
+void writeInt(
+    offset : int,
+    value : int,
+    littleEndian : bool
+)
 ```
 
-Writes four bytes. Write a `uint` as `value as int`.
+Writes four bytes.
 
-**Parameters**
+#### Buffer.writeUint
 
-- **value** (`int`): the number
+```saqut signature
+void writeUint(
+    offset : int,
+    value : uint,
+    littleEndian : bool
+)
+```
+
+Writes four bytes.
 
 #### Buffer.writeLong
 
 ```saqut signature
-void writeLong(value : long)
+void writeLong(
+    offset : int,
+    value : long,
+    littleEndian : bool
+)
 ```
 
-Writes eight bytes. Write a `ulong` as `value as long`.
+Writes eight bytes.
 
-**Parameters**
+#### Buffer.writeUlong
 
-- **value** (`long`): the number
+```saqut signature
+void writeUlong(
+    offset : int,
+    value : ulong,
+    littleEndian : bool
+)
+```
+
+Writes eight bytes.
+
+#### Buffer.writeFloat
+
+```saqut signature
+void writeFloat(
+    offset : int,
+    value : double,
+    littleEndian : bool
+)
+```
+
+Writes the value as a four byte IEEE 754 number. Digits that do not fit are lost; a value too large becomes infinity.
 
 #### Buffer.writeDouble
 
 ```saqut signature
-void writeDouble(value : double)
+void writeDouble(
+    offset : int,
+    value : double,
+    littleEndian : bool
+)
 ```
 
 Writes a `double` as eight bytes.
 
-**Parameters**
-
-- **value** (`double`): the number
-
-#### Buffer.writeBytes
-
-```saqut signature
-void writeBytes(data : byte[])
-```
-
-Writes the bytes as they are, without a length.
-
-**Parameters**
-
-- **data** (`byte[]`): the bytes
-
 #### Buffer.writeString
 
 ```saqut signature
-void writeString(text : string)
+int writeString(offset : int, text : string)
 ```
 
-Writes the length of the UTF-8 form (four bytes) and then the bytes.
+Writes the UTF-8 bytes of the text and gives their number. The length is not written; write it yourself if the reader needs it.
 
-**Parameters**
-
-- **text** (`string`): the text
-
-#### Buffer.toBytes
+#### Buffer.set
 
 ```saqut signature
-byte[] toBytes()
+void set(offset : int, data : byte[])
 ```
 
-Gives a copy of everything written.
+Writes all of `data` at `offset`. `data` may be the buffer's own array.
 
-### newBufferReader
+#### Buffer.copy
 
 ```saqut signature
-BufferReader newBufferReader(data : byte[])
-BufferReader newBufferReader(
-    data : byte[],
-    bigEndian : bool
-)
+void copy(target : Buffer, offset : int)
 ```
 
-Gives a reader that starts at the first byte. The data is not copied.
+Writes all of this buffer into `target` at `offset`. The two may share their bytes.
 
-**Parameters**
-
-- **data** (`byte[]`): bytes to read
-- **bigEndian** (`bool`): `true` reads numbers big endian; the default is little endian
-
-### BufferReader
+#### Buffer.clone
 
 ```saqut signature
-struct BufferReader {
-    data : byte[];
-    at : int;
-    bigEndian : bool;
-}
+Buffer clone()
 ```
 
-Bytes being read. Make one with [`newBufferReader`](/buffer/#newbufferreader).
+Gives a buffer with its own copy of the bytes.
 
-**Fields**
-
-- **data** (`byte[]`): the bytes to read
-- **at** (`int`): position of the next byte
-- **bigEndian** (`bool`): byte order of numbers; you may change it between two reads
-
-#### BufferReader.remaining
+#### Buffer.readByte
 
 ```saqut signature
-int remaining()
-```
-
-Gives the number of bytes not read yet.
-
-#### BufferReader.readByte
-
-```saqut signature
-Result<byte> readByte()
+byte readByte(offset : int)
 ```
 
 Reads one byte.
 
-**Errors**: Not enough bytes left. The position does not move.
-
-**Error type**: `InvalidData`.
-
-#### BufferReader.readShort
+#### Buffer.readShort
 
 ```saqut signature
-Result<int> readShort()
+int readShort(offset : int, littleEndian : bool)
+```
+
+Reads two bytes as a number from -32768 to 32767.
+
+#### Buffer.readUshort
+
+```saqut signature
+int readUshort(offset : int, littleEndian : bool)
 ```
 
 Reads two bytes as a number from 0 to 65535.
 
-**Errors**: Not enough bytes left. The position does not move.
-
-**Error type**: `InvalidData`.
-
-#### BufferReader.readInt
+#### Buffer.readInt
 
 ```saqut signature
-Result<int> readInt()
+int readInt(offset : int, littleEndian : bool)
 ```
 
-Reads four bytes. For a `uint` use `value as uint`.
+Reads four bytes.
 
-**Errors**: Not enough bytes left. The position does not move.
-
-**Error type**: `InvalidData`.
-
-#### BufferReader.readLong
+#### Buffer.readUint
 
 ```saqut signature
-Result<long> readLong()
+uint readUint(offset : int, littleEndian : bool)
 ```
 
-Reads eight bytes. For a `ulong` use `value as ulong`.
+Reads four bytes as a number without a sign.
 
-**Errors**: Not enough bytes left. The position does not move.
-
-**Error type**: `InvalidData`.
-
-#### BufferReader.readDouble
+#### Buffer.readLong
 
 ```saqut signature
-Result<double> readDouble()
+long readLong(offset : int, littleEndian : bool)
+```
+
+Reads eight bytes.
+
+#### Buffer.readUlong
+
+```saqut signature
+ulong readUlong(offset : int, littleEndian : bool)
+```
+
+Reads eight bytes as a number without a sign.
+
+#### Buffer.readFloat
+
+```saqut signature
+double readFloat(offset : int, littleEndian : bool)
+```
+
+Reads a four byte IEEE 754 number.
+
+#### Buffer.readDouble
+
+```saqut signature
+double readDouble(offset : int, littleEndian : bool)
 ```
 
 Reads a `double` from eight bytes.
 
-**Errors**: Not enough bytes left. The position does not move.
+#### Buffer.readString
+
+```saqut signature
+Result<string> readString(offset : int, length : int)
+```
+
+Reads `length` bytes as text.
+
+**Errors**: The bytes are not UTF-8 text. A range outside the buffer is a panic, not an error.
 
 **Error type**: `InvalidData`.
 
-#### BufferReader.readBytes
+## A message with parts
 
-```saqut signature
-Result<byte[]> readBytes(count : int)
-```
+The lengths are known only after you have the parts, so build the parts first and join them.
 
-Gives the next `count` bytes as a new array.
-
-**Parameters**
-
-- **count** (`int`): how many bytes
-
-**Errors**: `count` is negative, or not enough bytes are left. The position does not move.
-
-**Error type**: `InvalidArgument` for a negative `count`, `InvalidData` when bytes are missing.
-
-#### BufferReader.readString
-
-```saqut signature
-Result<string> readString()
-```
-
-Reads what [`Buffer.writeString`](/buffer/#bufferwritestring) wrote.
-
-**Errors**: The length does not fit what is left, or the bytes are not UTF-8 text. The position does not move.
-
-**Error type**: `InvalidData`.
-
-## Writing and reading every type
-
-```saqut title="all.sqt"
-import { newBuffer, newBufferReader, Buffer, BufferReader } from "buffer";
-
-Result<void> work() {
-    let out : Buffer = newBuffer(true); // big endian
-    out.writeByte(1);
-    out.writeShort(258);
-    out.writeLong(5000000000);
-    out.writeDouble(2.5);
-    out.writeBytes([9, 8]);
-    let data : byte[] = out.toBytes();
-    print(data.length);
-    print(data.slice(0, 3).toString());
-
-    let input : BufferReader = newBufferReader(data, true);
-    print(input.readByte()?);
-    print(input.readShort()?);
-    print(input.readLong()?.toString());
-    print(input.readDouble()?.toString());
-    print(input.readBytes(2)?.toString());
-    return;
-}
+```saqut title="message.sqt"
+import { createBuffer, concat, Buffer } from "buffer";
 
 int main() {
-    work() catch e {
+    let body : byte[] = byte.create(32);
+    let used : int = createBuffer(body).writeString(0, "hello");
+
+    let head : Buffer = createBuffer(byte.create(4));
+    head.writeInt(0, used, false);
+
+    let message : Buffer = concat([head, createBuffer(body.slice(0, used))]);
+    print(message.bytes.toString());
+
+    let size : int = message.readInt(0, false);
+    let text : string = message.readString(4, size) catch e {
         print(e.message);
+        return 1;
     };
+    print(text);
     return 0;
 }
 ```
 
 ```text output
-21
-[1, 1, 2]
-1
-258
-5000000000
-2.5
-[9, 8]
-```
-
-## Not enough bytes
-
-Reading past the end is an error, and the position does not move.
-
-```saqut title="short.sqt"
-import { newBufferReader, BufferReader } from "buffer";
-
-int main() {
-    let input : BufferReader = newBufferReader([1, 0]);
-    let number : int = input.readInt() catch e {
-        print(e.message);
-        yield -1;
-    };
-    print(number);
-    print(input.remaining());
-    return 0;
-}
-```
-
-```text output
-readInt: 4 bytes wanted at byte 0, 2 left
--1
-2
+[0, 0, 0, 5, 104, 101, 108, 108, 111]
+hello
 ```
 
 ## Exercise
 
-Write two names into a buffer and read them back with a loop.
+Write three numbers of two bytes each into an array and read them back with a loop.
 
 <details>
 <summary>Answer</summary>
 
 ```saqut title="ans.sqt"
-import { newBuffer, newBufferReader, Buffer, BufferReader } from "buffer";
-
-Result<void> work() {
-    let out : Buffer = newBuffer();
-    for (const name : string in ["Ada", "Kim"]) {
-        out.writeString(name);
-    }
-    let input : BufferReader = newBufferReader(out.toBytes());
-    while (input.remaining() > 0) {
-        print(input.readString()?);
-    }
-    return;
-}
+import { createBuffer, Buffer } from "buffer";
 
 int main() {
-    work() catch e {
-        print(e.message);
-    };
+    let numbers : int[] = [10, 20, 30];
+    let b : Buffer = createBuffer(byte.create(numbers.length * 2));
+    for (let i : int = 0; i < numbers.length; i += 1) {
+        b.writeShort(i * 2, numbers[i], true);
+    }
+    for (let at : int = 0; at < b.bytes.length; at += 2) {
+        print(b.readShort(at, true));
+    }
     return 0;
 }
 ```
 
 ```text output
-Ada
-Kim
+10
+20
+30
 ```
 
 </details>
