@@ -18,6 +18,7 @@ constexpr Feature kFeatures[] = {
     {"textDocument/documentHighlight", documentHighlights},
     {"textDocument/typeDefinition", typeDefinition},
     {"textDocument/implementation", implementations},
+    {"workspace/symbol", workspaceSymbols},
 };
 
 } // namespace
@@ -33,6 +34,7 @@ void addFeatureCapabilities(json::Object &capabilities) {
     capabilities["documentHighlightProvider"] = true;
     capabilities["typeDefinitionProvider"] = true;
     capabilities["implementationProvider"] = true;
+    capabilities["workspaceSymbolProvider"] = true;
 }
 
 } // namespace saqut::language
