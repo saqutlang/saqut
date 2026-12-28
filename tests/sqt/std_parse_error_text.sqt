@@ -1,0 +1,40 @@
+// The error of `int.parse` and its kin shows the text it could not read, cut when long.
+void show(text : string) {
+    print(int.parse(text) catch e {
+        print(e.message);
+        yield 0;
+    });
+}
+
+void main() {
+    show("12a");
+    show("");
+    show("99999999999");
+    show("1234567890123456789012345678901234567890x");
+    show("ğüşığüşığüşığüşığüşığüşığüşığüşığüşığüşığ");
+    let d : double = double.parse("1,5") catch e {
+        print(e.message);
+        yield 0.0;
+    };
+    let m : decimal = decimal.parse("abc") catch e {
+        print(e.message);
+        yield 0.0;
+    };
+    let b : byte = byte.parse("300") catch e {
+        print(e.message);
+        yield 0;
+    };
+}
+// OUTPUT: the text is not a valid number: "12a"
+// OUTPUT: 0
+// OUTPUT: the text is not a valid number: ""
+// OUTPUT: 0
+// OUTPUT: the number does not fit the target type: "99999999999"
+// OUTPUT: 0
+// OUTPUT: the number does not fit the target type: "1234567890123456789012345678901234567890..."
+// OUTPUT: 0
+// OUTPUT: the text is not a valid number: "ğüşığüşığüşığüşığüşığüşığüşığüşığüşığüşı..."
+// OUTPUT: 0
+// OUTPUT: the text is not a valid number: "1,5"
+// OUTPUT: the text is not a valid number: "abc"
+// OUTPUT: the number does not fit the target type: "300"
