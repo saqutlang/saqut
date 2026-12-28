@@ -30,6 +30,10 @@ class LanguageServer {
     // The edits of `textDocument/formatting`; null when the document does not parse.
     llvm::json::Value formatting(const llvm::json::Object &params);
 
+    // prepareRename and rename; `refusal` says why nothing can be renamed.
+    llvm::json::Value rename(llvm::StringRef method, const llvm::json::Object &params,
+                             std::string &refusal);
+
     llvm::json::Value completion(const Analysis &analysis, const frontend::SourceFile &file,
                                  const std::string &uri, size_t offset, char typed);
     llvm::json::Value codeActions(const llvm::json::Object &params, const Analysis &analysis,

@@ -23,6 +23,7 @@ constexpr int kInvalidRequest = -32600;
 constexpr int kMethodNotFound = -32601;
 constexpr int kInternalError = -32603;
 constexpr int kServerNotInitialized = -32002;
+constexpr int kRequestFailed = -32803;
 constexpr int kRequestCancelled = -32800;
 
 bool isQuery(llvm::StringRef method) {
@@ -136,6 +137,14 @@ void LanguageServer::handleRequest(const json::Value &id, llvm::StringRef method
         shutdown_ = true;
         return reply(id, nullptr);
     }
+    if (method == "textDocument/prepareRename" || method == "textDocument/rename") {
+        flush();
+        std::string refusal;
+        json::Value result = rename(method, params, refusal);
+        if (!refusal.empty())
+            return replyError(id, kRequestFailed, refusal);
+        return reply(id, std::move(result));
+    }
     if (method == "textDocument/formatting")
         return reply(id, formatting(params));
     if (method == "saqut/standardSource" || isQuery(method)) {
@@ -174,6 +183,7 @@ json::Value LanguageServer::initialize(const json::Object &params) {
         {"definitionProvider", true},
         {"hoverProvider", true},
         {"referencesProvider", true},
+        {"renameProvider", json::Object{{"prepareProvider", true}}},
         {"documentSymbolProvider", true},
         {"documentFormattingProvider", true},
         {"signatureHelpProvider", json::Object{{"triggerCharacters", json::Array{"(", ","}},

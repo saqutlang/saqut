@@ -221,7 +221,7 @@ class LspTest(unittest.TestCase):
         self.assertIsNone(reply["result"])
 
     def test_unknown_request_and_cancel(self):
-        self.assertEqual(self.server.request("textDocument/rename")["error"]["code"], -32601)
+        self.assertEqual(self.server.request("saqut/noSuchMethod")["error"]["code"], -32601)
         self.server.notify("$/unknownNotification")
         self.open("a.sqt", GOOD)
         # the cancellation is noted before the request's turn comes
