@@ -1,5 +1,6 @@
 // Parser helpers: token access, node creation, diagnostics, depth and progress guards
 // (issue #311 steps 3, 5). The file entry points (parseSourceUnit/parseSingleExpression) live here.
+#include "frontend/ForeignWordHints.h"
 #include "frontend/FrontendMutation.h"
 #include "frontend/Parser.h"
 #include "frontend/ReservedNames.h"
@@ -100,8 +101,27 @@ void Parser::error(DiagnosticCode code, SourceSpan span, std::string message,
     if ((span.begin == lastDiagnosticOffset_ || sinkHasSameOffset) && frontendMutation() != 40)
         return;
     lastDiagnosticOffset_ = span.begin;
+    if (code == DiagnosticCode::ExpectedToken || code == DiagnosticCode::ExpectedSemicolon) {
+        // `a and b`: the word stands where the expression before it should have ended
+        if (isForeignOperator(position_)) {
+            suggestion = foreignOperatorHint(current().text);
+            fixSpan = current().span;
+            fixText = operatorOrBranchFor(current().text);
+        } else if (position_ > 0 && isForeignOperator(position_ - 1)) {
+            suggestion.clear(); // what follows the word is not a missing `;`
+            fixSpan = {};
+            fixText = {};
+        }
+    }
     sink_->report({Severity::Error, code, span, std::move(message), std::move(suggestion), fixSpan,
                    std::string(fixText)});
+}
+
+// `and` or `or` of another language, behind an expression on the same line.
+bool Parser::isForeignOperator(size_t index) const {
+    const Token &token = tokens_[index];
+    return index > 0 && token.kind == TokenKind::Identifier && !token.newlineBefore &&
+           (token.text == "and" || token.text == "or") && !declaresWord(tokens_, token.text);
 }
 
 void Parser::warning(DiagnosticCode code, SourceSpan span, std::string message) {

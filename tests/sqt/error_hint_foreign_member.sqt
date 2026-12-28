@@ -1,0 +1,62 @@
+// Members of other languages on a string and an array: the hint names what saQut has.
+int main() {
+    let s : string = "abc";
+    let a : int[] = [1];
+    let b : byte[] = s as byte[];
+    s.toBytes();
+    s.getBytes();
+    s.encode();
+    s.size();
+    s.len();
+    s.substring(0, 1);
+    s.substr(0, 1);
+    s.charAt(0);
+    s.toUpperCase();
+    s.toLowerCase();
+    s.includes("a");
+    s.parseInt();
+    a.append(2);
+    a.add(2);
+    a.size();
+    a.len();
+    a.includes(1);
+    b.decode();
+    b.asString();
+    s.length();
+    print(parseInt(s));
+    return 0;
+}
+// ERROR: 6:5: error: `string` has no member `toBytes`
+// STDERR: write `text as byte[]`
+// ERROR: 7:5: error: `string` has no member `getBytes`
+// ERROR: 8:5: error: `string` has no member `encode`
+// ERROR: 9:5: error: `string` has no member `size`
+// STDERR: the length is a member: write `.length`
+// ERROR: 10:5: error: `string` has no member `len`
+// ERROR: 11:5: error: `string` has no member `substring`
+// STDERR: write `.slice(start, stop)`
+// ERROR: 12:5: error: `string` has no member `substr`
+// STDERR: the second number is where it stops
+// ERROR: 13:5: error: `string` has no member `charAt`
+// STDERR: write `.at(index)`
+// ERROR: 14:5: error: `string` has no member `toUpperCase`
+// STDERR: write `.toUpper()`
+// ERROR: 15:5: error: `string` has no member `toLowerCase`
+// STDERR: write `.toLower()`
+// ERROR: 16:5: error: `string` has no member `includes`
+// STDERR: write `.contains(part)`
+// ERROR: 17:5: error: `string` has no member `parseInt`
+// STDERR: write `int.parse(text)`
+// ERROR: 18:5: error: `int[]` has no member `append`
+// STDERR: write `.push(value)`
+// ERROR: 19:5: error: `int[]` has no member `add`
+// ERROR: 20:5: error: `int[]` has no member `size`
+// ERROR: 21:5: error: `int[]` has no member `len`
+// ERROR: 22:5: error: `int[]` has no member `includes`
+// STDERR: write `.contains(value)`
+// ERROR: 23:5: error: `byte[]` has no member `decode`
+// STDERR: write `bytes as string`
+// ERROR: 24:5: error: `byte[]` has no member `asString`
+// ERROR: 25:5: error: `length` is not a method: remove the `(...)`
+// ERROR: 26:11: error: unknown function `parseInt`
+// STDERR: write `int.parse(text)`: it returns a `Result<int>`

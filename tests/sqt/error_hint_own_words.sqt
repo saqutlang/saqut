@@ -1,0 +1,37 @@
+// A program's own `len`, `println`, `and`, `or` and `elif`: no hint about other languages.
+int len(a : int, b : int) {
+    return a + b;
+}
+
+int and(a : int) {
+    return a;
+}
+
+int elif(a : int) {
+    return a;
+}
+
+class Printer {
+    public void println() {
+    }
+
+    public void run() {
+        println("x");
+    }
+}
+
+int main() {
+    let or : int = 1;
+    let x : bool = true;
+    print(len([1]));
+    if (x and x) {
+    }
+    let y : int = 2 or;
+    elif(1) {
+    }
+    return 0;
+}
+// ERROR: 27:11: error: `)` expected (`if` condition closing), found: `and` [ExpectedToken]
+// ERROR: 27:14: error: `;` expected (end of statement), found: `x` [ExpectedSemicolon]
+// ERROR: 29:20: error: `;` expected (end of statement), found: `or` [ExpectedSemicolon]
+// ERROR: 30:12: error: `;` expected (end of statement), found: `{` [ExpectedSemicolon]

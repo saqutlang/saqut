@@ -8,10 +8,10 @@
 // OUTPUT: uint 4294967295 7 7
 // OUTPUT: long 9223372036854775807 -9223372036854775808 7
 // OUTPUT: ulong 18446744073709551615 7
-// OUTPUT: the text is not a valid number
+// OUTPUT: the text is not a valid number: "x"
 // OUTPUT: 0
 // OUTPUT: 12
-// OUTPUT: the number does not fit the target type
+// OUTPUT: the number does not fit the target type: "2147483648"
 // OUTPUT: 0
 // OUTPUT: 15
 // OUTPUT: -1

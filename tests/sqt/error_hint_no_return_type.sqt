@@ -1,0 +1,12 @@
+// A function without its return type: one error each, at the name.
+add(a : int) {
+    return a;
+}
+
+main() {
+    print(add(1));
+}
+// ERROR: 2:1: error: `add` has no return type
+// STDERR: write the type before the name: `int add(...)`, or `void add(...)`
+// ERROR: 6:1: error: `main` has no return type
+// STDERR: write the type before the name: `int main() { ... }` or `void main() { ... }`

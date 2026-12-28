@@ -1,6 +1,7 @@
 // CallChecker: a name with several functions is resolved by exact parameter types (#309 round 7).
 #include "compiler/check/BodyChecker.h"
 #include "compiler/check/NumericRules.h"
+#include "frontend/ForeignWordHints.h"
 #include "support/CompilerMutation.h"
 #include "support/EditDistance.h"
 
@@ -32,6 +33,20 @@ std::string CallChecker::similarExternFunction(const std::string &name) const {
         }
     }
     return similar.empty() ? "" : "did you mean `" + similar + "`?";
+}
+
+// What to write for `println` or `len`; nothing when the program has that name somewhere.
+std::string CallChecker::foreignFunctionCallHint(const SyntaxNode &node,
+                                                 const std::string &name) const {
+    for (const auto &module : program_.modules)
+        if (!module->isStandard &&
+            (module->functions.count(name) != 0 || module->values.count(name) != 0))
+            return {};
+    if (TypeResolver::findMethod(body_.currentClass, name) != nullptr)
+        return {};
+    bool named = node.children.size() == 2 && node.children[1]->kind == NodeKind::Name;
+    return frontend::foreignCallHint(name, node.children.size() - 1,
+                                     named ? node.children[1]->text : std::string_view());
 }
 
 Ty CallChecker::checkCall(const SyntaxNode &node) {
@@ -75,6 +90,8 @@ Ty CallChecker::checkCall(const SyntaxNode &node) {
         if (hint.empty() && body_.staticContext &&
             TypeResolver::findMethod(body_.currentClass, name) != nullptr)
             hint = "`" + name + "` belongs to an object: write `object." + name + "(...)`";
+        if (hint.empty())
+            hint = foreignFunctionCallHint(node, name);
         report(DiagnosticCode::UndefinedFunction, callee, "unknown function `" + name + "`",
                hint.empty() ? similarExternFunction(name) : hint);
         for (size_t i = 1; i < node.children.size(); ++i)

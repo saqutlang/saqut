@@ -1,0 +1,10 @@
+// The two hints that were written in Turkish.
+int main() {
+    let x : double = .5;
+    let y : int = int(3);
+    return 0;
+}
+// ERROR: 3:22: error: a decimal number needs a digit before the point [InvalidNumber]
+// STDERR: hint: write `0.5`
+// ERROR: 4:19: error: `int(...)` cannot be a call: a type keyword is not a function [TypeKeywordCall]
+// STDERR: for a lambda write `int(name : type) { ... }`

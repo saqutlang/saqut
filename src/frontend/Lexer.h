@@ -36,6 +36,7 @@ class Lexer {
     Token lexOperator();
     Token lexUnexpected();
     Token lexNumber();
+    std::string_view methodAfterPoint() const;
     Token lexString();
     // lexString helpers (LexerString.cpp)
     bool scanEscape();

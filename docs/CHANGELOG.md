@@ -43,6 +43,9 @@
 | `run` ve `fmt`: `.sqt` uzantısız ya da olmayan dosyada açık hata, çıkış 2 | `'hi' is not a .sqt file (rename it to hi.sqt)` | birleşti (yerel) | anlatılmadı |
 | Yanlış komutta öneri; `help run`; `check klasör` ne yazılacağını söyler; `-o x.sqt` reddedilir | `saqut biuld` → `Did you mean \`build\`?` | birleşti (yerel) | anlatılmadı |
 | Hata düzeltmesi: işçi sayısı kadar thread hiç beklemeden hesap yaparken `sleep` eden thread (ve `main`) uyanır | `sleep(100)` hiç dönmüyordu; `while` içinde yalnız `yieldNow()` eden thread’ler de uyuyanı bekletmez | birleşti (yerel) | anlatılmaz |
+| `saqut help` `lab`'ın `--live` bayrağını ve rapor dosyasını (`-o`) yazar | `saqut lab app.sqt --live now.json` | birleşti (yerel) | anlatılmadı |
+| Başka dilden gelen yazımlarda ne yazılacağını söyleyen tanılar; kalmış Türkçe ipuçları İngilizce | `int x = 5;`, `main() {`, `int f(int n)`, `println`, `len`, `and`, `elif`, `0..10`, `1.toString()`, `"a".toBytes()` | birleşti (yerel) | anlatılmadı |
+| `int.parse` ailesinin hatası okunamayan metni gösterir | `the text is not a valid number: "12a"` | birleşti (yerel) | anlatılmadı |
 
 ### `buffer`: eski ve yeni
 

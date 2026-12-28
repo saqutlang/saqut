@@ -1,0 +1,10 @@
+// `1.toString()`: the point belongs to the number; the hint says to use parentheses.
+int main() {
+    print(1.toString());
+    print(0x1F.toString());
+    return 0;
+}
+// ERROR: 3:11: error: a decimal number needs a digit after the point [InvalidNumber]
+// STDERR: write `(1).toString()`
+// ERROR: 4:11: error: hexadecimal numbers cannot have a fraction [InvalidNumber]
+// STDERR: write `(0x1F).toString()`
