@@ -21,6 +21,8 @@ constexpr Feature kFeatures[] = {
     {"workspace/symbol", workspaceSymbols},
     {"textDocument/foldingRange", foldingRanges},
     {"textDocument/selectionRange", selectionRanges},
+    {"textDocument/semanticTokens/full", semanticTokensFull},
+    {"textDocument/semanticTokens/range", semanticTokensRange},
 };
 
 } // namespace
@@ -39,6 +41,7 @@ void addFeatureCapabilities(json::Object &capabilities) {
     capabilities["workspaceSymbolProvider"] = true;
     capabilities["foldingRangeProvider"] = true;
     capabilities["selectionRangeProvider"] = true;
+    capabilities["semanticTokensProvider"] = semanticTokensCapability();
 }
 
 } // namespace saqut::language

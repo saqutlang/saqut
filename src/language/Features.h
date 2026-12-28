@@ -21,4 +21,9 @@ llvm::json::Value foldingRanges(FeatureContext &context, const llvm::json::Objec
 // SelectionRanges.cpp
 llvm::json::Value selectionRanges(FeatureContext &context, const llvm::json::Object &params);
 
+// SemanticTokens.cpp
+llvm::json::Value semanticTokensFull(FeatureContext &context, const llvm::json::Object &params);
+llvm::json::Value semanticTokensRange(FeatureContext &context, const llvm::json::Object &params);
+llvm::json::Object semanticTokensCapability();
+
 } // namespace saqut::language
