@@ -740,7 +740,8 @@ def main():
                 return made.stdout.decode("utf-8", "replace")
             return run
 
-        run = runner([str(built)])
+        mutated = os.environ.get("SAQUT_COMPILER_MUTATE")  # a built program has no mutations
+        run = runner([saqut, "run", str(source), "--"] if mutated else [str(built)])
         probe = subprocess.run([str(built), "get", "https://127.0.0.1:1/"], capture_output=True,
                                text=True, timeout=60, env=base)
         if "cannot load the C library" in probe.stdout:

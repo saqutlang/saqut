@@ -602,8 +602,8 @@ MUTATIONS+=" 1431 1432 1433 1434 1435 1436 1437 1438 1439 1453"
 MUTATIONS+=" $(seq 1440 1451)"
 MUTATIONS+=" $(seq 1376 1381)"
 # HTTPS server (tests/https_server.py, ctest https-server): 1382 ALPN, 1383 a cut off response,
-# 1384 close_notify
-MUTATIONS+=" 1382 1383 1384"
+# 1384 close_notify, 1385 setCertificate
+MUTATIONS+=" 1382 1383 1384 1385"
 # SHARD=i/n runs every n-th mutation starting at the i-th (1-based); the control runs in each shard.
 SHARD=${SHARD:-1/1}
 [ -z "${ONLY:-}" ] || MUTATIONS=$ONLY # ONLY="0 2": just these
@@ -734,6 +734,8 @@ for n in $MUTATIONS; do
     1174) binary="$(dirname "$0")/../tests/docs.sh"; suite=$saqut; label='^docs tests' ;;
     1118|1120|118[789]) binary="$(dirname "$0")/../tests/lsp/test_lsp.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
     123[1-9]|124[0-3]) binary="$(dirname "$0")/../tests/format/test_format.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
+    137[6-9]|138[01]) binary="$(dirname "$0")/../tests/https.py"; suite=$saqut; label='^https tests: [0-9]' ;;
+    138[2-5]) binary="$(dirname "$0")/../tests/https_server.py"; suite=$saqut; label='^https server tests: [0-9]' ;;
     127[1346-9]|137[45]|126[1-8]) binary="$(dirname "$0")/../tests/check.sh"; suite=$saqut; label='^check: ' ;;
     128[1-9]|137[1-3]) binary="$(dirname "$0")/../tests/lint.sh"; suite=$saqut; label='^lint: ' ;;
     1269) binary="$(dirname "$0")/../tests/lsp/test_lsp.py"; suite=$saqut; label='^Ran [0-9]'; marker='^FAIL:\|^ERROR:' ;;
