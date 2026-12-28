@@ -37,4 +37,13 @@ cmake -S . -B build-asan -G Ninja -DSAQUT_ASAN=ON
 cmake --build build-asan
 ./build-asan/saqut-tests all
 ```
+Tek test (dosya adının bir parçası yeter; eşleşme yoksa çıkış 2):
+```
+./build/saqut-tests sqt arithmetic_int     # tests/sqt; SAQUT_SQT_ONLY=ad de çalışır
+./build/saqut-tests hir fib                # tests/hir, neg-hir, rcopt; yalnız biri için neg-hir / rcopt
+./build/frontendtest number_
+ctest --test-dir build -R '^lint$'
+```
+Ayrıntı: [MAINTENANCE.md](MAINTENANCE.md).
+
 Test paketi 120 sn'yi aşabilir. Kararlar: [DECISIONS.md](DECISIONS.md).

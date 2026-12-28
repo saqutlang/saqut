@@ -230,6 +230,7 @@ Design notes for people who work on the compiler are **in Turkish**:
 - [Architecture](docs/ARCHITECTURE.md)
 - [Design decisions](docs/DECISIONS.md) and [their reasons](docs/ADR.md)
 - [Plans and open questions](docs/PLAN.md)
+- [Maintenance guide](docs/MAINTENANCE.md) (Turkish): building, testing, finding bugs, releasing
 
 ## Testing
 
