@@ -27,6 +27,7 @@ constexpr Feature kFeatures[] = {
     {"textDocument/prepareCallHierarchy", prepareCallHierarchy},
     {"callHierarchy/incomingCalls", incomingCalls},
     {"callHierarchy/outgoingCalls", outgoingCalls},
+    {"textDocument/documentLink", documentLinks},
 };
 
 } // namespace
@@ -48,6 +49,7 @@ void addFeatureCapabilities(json::Object &capabilities) {
     capabilities["semanticTokensProvider"] = semanticTokensCapability();
     capabilities["documentRangeFormattingProvider"] = true;
     capabilities["callHierarchyProvider"] = true;
+    capabilities["documentLinkProvider"] = json::Object{};
 }
 
 } // namespace saqut::language

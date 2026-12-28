@@ -34,4 +34,7 @@ llvm::json::Value prepareCallHierarchy(FeatureContext &context, const llvm::json
 llvm::json::Value incomingCalls(FeatureContext &context, const llvm::json::Object &params);
 llvm::json::Value outgoingCalls(FeatureContext &context, const llvm::json::Object &params);
 
+// DocumentLinks.cpp
+llvm::json::Value documentLinks(FeatureContext &context, const llvm::json::Object &params);
+
 } // namespace saqut::language
