@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """The HTTPS server of std `http`: tests/https_server.py <saqut>
 
 One saQut server, driven by Python's `ssl` with certificates made here. Everything stays on
